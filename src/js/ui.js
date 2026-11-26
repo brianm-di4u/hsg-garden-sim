@@ -92,9 +92,11 @@ export function hotbar(gm) {
   if (last.hot === sig) return;
   last.hot = sig;
   const cap = D.CAN_CAP[S.tier];
-  qs('#hotbar').innerHTML = S.inv.slice(0, sim.HOTBAR).map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}" data-act="hot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + (it.n > 1 ? ' ×' + it.n : '') : 'empty'}${i === S.sel ? ' (selected)' : ''}">
+  const hb = qs('#hotbar');
+  hb.innerHTML = S.inv.slice(0, sim.HOTBAR).map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}" data-act="hot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + (it.n > 1 ? ' ×' + it.n : '') : 'empty'}${i === S.sel ? ' (selected)' : ''}">
       <span class="k">${i + 1}</span>${it ? `${icon(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}
       ${it && it.id === 'can' ? `<span class="jug"><i style="width:${Math.round(S.can / cap * 100)}%"></i></span>` : ''}</button>`).join('');
+  if (hb.scrollWidth > hb.clientWidth) hb.querySelector('.slot.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 export function resetHud() {
   for (const k of Object.keys(last)) delete last[k];
@@ -181,8 +183,10 @@ export function titleScreen(hasSave, saveInfo) {
       <button class="btn" data-act="open" data-arg="help">Help</button>
       <button class="btn" data-act="open" data-arg="about">About</button>
     </div>
-    ${saveInfo ? `<div class="title-note">${esc(saveInfo)}</div>` : ''}
-    <div class="title-note">A gardening and grounds-keeping sim set at the real Garvan Woodland Gardens in Hot Springs, Arkansas. Staff and prices are invented; garden facts cite their sources.</div>
+    <div class="title-notes">
+      ${saveInfo ? `<div class="title-note">${esc(saveInfo)}</div>` : ''}
+      <div class="title-note">A gardening and grounds-keeping sim set at the real Garvan Woodland Gardens in Hot Springs, Arkansas. Staff and prices are invented; garden facts cite their sources.</div>
+    </div>
   </div>`, 'title');
 }
 

@@ -26,16 +26,16 @@ export function setup(canvas) {
 export function resize() {
   const c = R.canvas;
   R.cssW = c.clientWidth || window.innerWidth; R.cssH = c.clientHeight || window.innerHeight;
-  R.dpr = Math.min(R.cssW < 700 ? 1.5 : 2, window.devicePixelRatio || 1);
+  R.mobile = R.cssW < 700 || R.cssH < 520;
+  R.dpr = Math.min(R.mobile ? 1.5 : 2, window.devicePixelRatio || 1);
   c.width = Math.round(R.cssW * R.dpr); c.height = Math.round(R.cssH * R.dpr);
-  R.mobile = R.cssW < 700;
-  const ts = R.mobile ? 38 : (R.cssW >= 1100 ? 60 : 54);
+  const ts = R.mobile ? (R.cssW <= 384 ? 36 : 38) : (R.cssW >= 1100 ? 60 : 54);
   if (ts !== R.ts || Math.round(ts * R.dpr) !== R.u) {
     R.ts = ts; R.u = Math.round(ts * R.dpr);
     R.cu = Math.min(R.u, Math.round(ts * 1.5));
     R.chunks.clear(); clearArt();
   }
-  R.offsetY = R.mobile ? -R.cssH * 0.1 : 0;
+  R.offsetY = R.mobile ? (R.cssH < 520 ? -R.cssH * 0.04 : -R.cssH * 0.1) : 0;
   R.night = null;
 }
 
