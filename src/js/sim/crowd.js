@@ -78,12 +78,7 @@ function stepVisitor(gm, v, z) {
   if (S.tick === (v.id % 12)) {
     const tx0 = Math.floor(v.x), ty0 = Math.floor(v.y - 0.1);
     const zi = gm.world.zone[ty0 * W + tx0];
-    const s = z[zi];
-    let score = s.score;
-    if (ZONES[zi].id === 'parking') score = Math.max(score, 70);
-    const d = doy(S);
-    if (D.inEvent('lights', d)) score = Math.round(score * 0.5 + lightsScore(gm) * 0.5);
-    else if (D.inEvent('fallShow', d) || D.inEvent('tulips', d)) score = Math.min(100, score + 5);
+    const score = sampleScore(gm, z, zi, doy(S));
     v.sat += score; v.n++;
     if (rnd(S.crs) < 0.006) dropLitter(gm, tx0, ty0, 'litter');
     if (v.dog && rnd(S.crs) < 0.006) dropLitter(gm, tx0 + (rnd(S.crs) < 0.5 ? 1 : -1), ty0, 'dog');
@@ -92,6 +87,13 @@ function stepVisitor(gm, v, z) {
     else if (!v.emoteT && score > 88 && rnd(S.crs) < 0.05) { v.emote = '✿'; v.emoteT = 100; }
   }
   return false;
+}
+function sampleScore(gm, z, zi, d) {
+  let score = z[zi].score;
+  if (ZONES[zi].id === 'parking') score = Math.max(score, 70);
+  if (D.inEvent('lights', d)) score = Math.round(score * 0.5 + lightsScore(gm) * 0.5);
+  else if (D.inEvent('fallShow', d) || D.inEvent('tulips', d)) score = Math.min(100, score + 5);
+  return score;
 }
 function dropLitter(gm, x, y, kind) {
   const S = gm.S, k = key(x, y);
@@ -110,11 +112,32 @@ function lightsScore(gm) {
   for (const m of gm.world.markers) if (m.show === 'hl') { total++; if (S.disp[m.id] && S.disp[m.id].st === 'ok') ok++; }
   return total ? Math.round(ok / total * 100) : 0;
 }
+function routeScore(gm, z, routeName, d) {
+  const pts = gm.world.routes[routeName];
+  if (!pts || !pts.length) return 0;
+  let sum = 0;
+  for (const [x, y] of pts) sum += sampleScore(gm, z, gm.world.zone[y * W + x], d);
+  return sum / pts.length;
+}
+// Deterministic closing sweep when clocking out before enough visitors finish on an open day.
+export function closingScore(gm) {
+  const S = gm.S, d = doy(S), h = hours(S);
+  gm.zcache = null;
+  const z = zoneStats(gm);
+  if (h.mode === 'lights') return routeScore(gm, z, 'lights', d);
+  return routeScore(gm, z, 'loop', d) * 0.6 + routeScore(gm, z, 'short', d) * 0.4;
+}
 // End of the day: the Garden Rating (0-5) from today's visitors, plus orders.
 export function dayRating(gm) {
-  const S = gm.S;
-  if (!S.rate.n) return null;
-  const base = S.rate.sum / S.rate.n;
+  const S = gm.S, h = hours(S);
+  let sum = S.rate.sum, n = S.rate.n;
+  if (h.mode !== 'closed' && n < 3) {
+    const sweep = closingScore(gm);
+    sum += sweep * (3 - n);
+    n = 3;
+  }
+  if (!n) return null;
+  const base = sum / n;
   return Math.max(0, Math.min(5, Math.round((base / 20 + S.rateBonus / 40) * 10) / 10));
 }
 

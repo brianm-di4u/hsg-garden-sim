@@ -186,4 +186,80 @@ export const tests = [
       t.equal(s.orders[0].prog, 0, 'strike order stays at 0');
     },
   },
+  {
+    name: 'W1-P-N01: pre-opening clock-out records closing rating, applies order penalties, judges Holiday Lights, and keeps mid-walk peafowl bonus',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Pre-9 AM clock-out on an open day records a real rating and applies unfinished-order penalties.
+      await garden(t, { seed: 7, day: 3, time: 420, at: 'start' });
+      await t.game('setState', { orders: [] });
+      await t.game('act', 'sleepSkip');
+      const sClean = await t.state();
+      t.expect(typeof sClean.summary.rating === 'number', `pre-9 AM open day records numeric rating (${sClean.summary.rating})`);
+      t.equal(sClean.ys.ratingDays, 1, 'pre-9 AM open day increments ratingDays');
+      t.equal(await t.page.evaluate(() => window.__gwApp.gm.S.ratingHist.length), 1, 'pre-9 AM open day pushes to ratingHist');
+
+      await garden(t, { seed: 7, day: 3, time: 420, at: 'start' });
+      const sixOpen = Array.from({ length: 6 }, (_, i) => ({ id: 'open' + i, type: 'litter', zone: 'welcome', n: 2, prog: 0, done: false, pay: 6, title: 'Open ' + i, unit: 'pieces' }));
+      await t.game('setState', { orders: sixOpen });
+      await t.game('act', 'sleepSkip');
+      const sPen = await t.state();
+      t.expect(typeof sPen.summary.rating === 'number', `pre-9 AM with open orders records rating (${sPen.summary.rating})`);
+      t.expect(sPen.summary.rating < sClean.summary.rating, `unfinished-order penalty lowers pre-9 AM rating (${sPen.summary.rating} < ${sClean.summary.rating})`);
+
+      // 2) Pre-5 PM Holiday Lights clock-out records a real rating weighted 50% by lightsScore.
+      await garden(t, { seed: 7, day: yd('fa', 26), time: 960, at: 'start' });
+      await t.game('setState', { disp: {}, orders: [] });
+      await t.game('act', 'sleepSkip');
+      const sDark = await t.state();
+      t.expect(typeof sDark.summary.rating === 'number', `pre-5 PM Holiday Lights dark day records rating (${sDark.summary.rating})`);
+      t.equal(sDark.ys.ratingDays, 1, 'pre-5 PM Holiday Lights increments ratingDays');
+
+      await garden(t, { seed: 7, day: yd('fa', 26), time: 960, at: 'start' });
+      const ms = await t.game('act', 'markers');
+      const allLit = {};
+      ms.filter((m) => m.show === 'hl').forEach((m) => { allLit[m.id] = { st: 'ok' }; });
+      await t.game('setState', { disp: allLit, orders: [] });
+      await t.game('act', 'sleepSkip');
+      const sLit = await t.state();
+      t.expect(typeof sLit.summary.rating === 'number', `pre-5 PM Holiday Lights lit day records rating (${sLit.summary.rating})`);
+      t.expect(sLit.summary.rating >= sDark.summary.rating + 1.5, `lit Holiday Lights scores much higher than dark on pre-5 PM clock-out (${sLit.summary.rating} vs ${sDark.summary.rating})`);
+
+      // 3) Closed days (January closure & Thanksgiving) still return null rating and do not inflate ratingDays.
+      await garden(t, { seed: 7, day: yd('wi', 14), time: 600, at: 'start' });
+      await t.game('act', 'sleepSkip');
+      const sClosed = await t.state();
+      t.equal(sClosed.summary.rating, null, 'closed January day still has null rating');
+      t.equal(sClosed.ys.ratingDays, 0, 'closed January day does not increment ratingDays');
+
+      // 4) Mid-walk visitors at sleep() preserve the +8 peafowl sighting bonus (matching crowd.js finish()).
+      await garden(t, { seed: 7, day: 3, time: 700, at: 'start' });
+      await t.page.evaluate(() => {
+        const S = window.__gwApp.gm.S;
+        S.orders = [];
+        S.visitors = [
+          { id: 1, sat: 700, n: 10, saw: 0 },
+          { id: 2, sat: 700, n: 10, saw: 0 },
+          { id: 3, sat: 700, n: 10, saw: 0 },
+        ];
+      });
+      await t.game('act', 'sleepSkip');
+      const rNoBird = (await t.state()).summary.rating;
+
+      await garden(t, { seed: 7, day: 3, time: 700, at: 'start' });
+      await t.page.evaluate(() => {
+        const S = window.__gwApp.gm.S;
+        S.orders = [];
+        S.visitors = [
+          { id: 1, sat: 700, n: 10, saw: 1 },
+          { id: 2, sat: 700, n: 10, saw: 1 },
+          { id: 3, sat: 700, n: 10, saw: 1 },
+        ];
+      });
+      await t.game('act', 'sleepSkip');
+      const rWithBird = (await t.state()).summary.rating;
+      t.equal(rNoBird, 3.5, 'mid-walk visitors without peafowl rate 3.5');
+      t.equal(rWithBird, 3.9, 'mid-walk visitors with peafowl keep +8 bonus (3.9)');
+    },
+  },
 ];

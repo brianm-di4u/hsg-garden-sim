@@ -495,7 +495,7 @@ export function give(gm, id, itemId) {
 // Clock out (or pass out at 2:00): pay, the Garden Rating, the overnight garden, then the next morning.
 export function sleep(gm, opts = {}) {
   const S = gm.S;
-  for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n); S.rate.n++; }
+  for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n + (v.saw ? 8 : 0)); S.rate.n++; }
   S.stats.visitors += S.visitors.length;
   const open = S.orders.filter((o) => !o.done);
   S.rateBonus -= open.length;
