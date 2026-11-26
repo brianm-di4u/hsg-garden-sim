@@ -64,10 +64,15 @@ export function target(gm) {
 export const markerAt = (gm, x, y) => gm.markerMap[key(x, y)] || null;
 export const tulipBedAt = (gm, x, y) => gm.bedMap[key(x, y)] || null;
 
-// Energy spend; false (with a toast) when too tired.
+// Energy pre-check and spend; false (with a toast) when too tired.
+export function canSpend(SOrGm, what) {
+  const S = SOrGm && SOrGm.S ? SOrGm.S : SOrGm;
+  const c = typeof what === 'number' ? what : (D.ENERGY[what] || 0);
+  return S.energy >= c;
+}
 export function spend(gm, what) {
-  const S = gm.S, c = D.ENERGY[what] || 0;
-  if (S.energy < c) { toast(gm, 'Too tired. Grab something at the Chipmunk Café, or clock out.', 'warn'); sound(gm, 'nope'); return false; }
+  const S = gm.S, c = typeof what === 'number' ? what : (D.ENERGY[what] || 0);
+  if (!canSpend(S, c)) { toast(gm, 'Too tired. Grab something at the Chipmunk Café, or clock out.', 'warn'); sound(gm, 'nope'); return false; }
   S.energy -= c;
   return true;
 }

@@ -4,7 +4,7 @@
 // few pieces each night; the player carries the rest, tests every piece and fixes faults during the run.
 import * as D from './data.js';
 import { stream, rnd, pick } from './rng.js';
-import { key, toast, sound, emit, addItem, removeItem, count } from './core.js';
+import { key, toast, sound, emit, addItem, removeItem, count, spend } from './core.js';
 import { doy } from './calendar.js';
 
 // Phase windows (day of year). Game choice informed by research/garvan-operations.md.
@@ -38,39 +38,48 @@ export function counts(gm, show) {
 // Use a display item on a tile.
 export function placePiece(gm, m, itemId, record) {
   const S = gm.S, d = doy(S), ph = phase(m.show, d);
+  if (!count(S, itemId)) return { none: true };
   if (m.item !== itemId) { toast(gm, `This spot is marked for a ${D.itemName(m.item).toLowerCase()}.`); return { none: true }; }
   if (ph !== 'install' && !(ph === 'live' && m.show === 'fall')) { toast(gm, `${SHOWS[m.show].name} pieces go out during the install window.`); return { none: true }; }
   if (S.disp[m.id]) { toast(gm, 'That piece is already in place.'); return { none: true }; }
+  if (!spend(gm, 'place')) return { none: true };
   S.disp[m.id] = { st: m.show === 'fall' ? 'ok' : 'set' };
   record('install', null, 1);
   sound(gm, 'place');
-  return { used: true, fx: 'spark', energy: 'place' };
+  return { used: true, fx: 'spark' };
 }
 // The light reel on a marker: wrap a tree (install), test a set piece, repair a dark one, or strike at teardown.
 export function reelOn(gm, m, record) {
   const S = gm.S, d = doy(S), ph = phase(m.show, d), st = S.disp[m.id];
   if (ph === 'strike' && st) {
+    if (!spend(gm, 'reel')) return { none: true };
     delete S.disp[m.id];
     if (!m.wrap) addItem(S, m.item, 1);
     record('strike', null, 1); sound(gm, 'pickup');
-    return { done: true, fx: 'spark', energy: 'reel' };
+    return { done: true, fx: 'spark' };
   }
   if (m.wrap && !st) {
     if (ph !== 'install') { toast(gm, 'Trees are wrapped during the Holiday Lights install (from mid-September).'); return { none: true }; }
+    if (!spend(gm, 'reel')) return { none: true };
     S.disp[m.id] = { st: 'set' };
     record('install', null, 1); sound(gm, 'place');
-    return { done: true, fx: 'spark', energy: 'reel' };
+    return { done: true, fx: 'spark' };
   }
   if (!st) return null;
   if (st.st === 'set') {
+    if (!spend(gm, 'reel')) return { none: true };
     const r = stream(S.seed, 'test', m.id, S.day, S.time);
     st.st = rnd(r) < 0.12 ? 'dark' : 'ok';
     record('test', null, 1);
     if (st.st === 'dark') { toast(gm, 'A dead strand. Use the reel again to swap it.', 'warn'); sound(gm, 'nope'); }
     else sound(gm, 'quest');
-    return { done: true, fx: 'spark', energy: 'reel' };
+    return { done: true, fx: 'spark' };
   }
-  if (st.st === 'dark') { st.st = 'ok'; record('repair', null, 1); sound(gm, 'quest'); return { done: true, fx: 'spark', energy: 'reel' }; }
+  if (st.st === 'dark') {
+    if (!spend(gm, 'reel')) return { none: true };
+    st.st = 'ok'; record('repair', null, 1); sound(gm, 'quest');
+    return { done: true, fx: 'spark' };
+  }
   if (st.st === 'ok') { toast(gm, m.show === 'hl' ? 'Lit and working.' : 'Looking good.'); return { done: true }; }
   return null;
 }

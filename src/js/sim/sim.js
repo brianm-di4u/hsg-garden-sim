@@ -28,6 +28,7 @@ export const target = C.target;
 export const HOTBAR = C.HOTBAR;
 export const zoneAt = C.zoneAt;
 export const markerAt = C.markerAt;
+export const canSpend = C.canSpend;
 export const season = cal.season;
 export const dayOfSeason = cal.dayOfSeason;
 export const yearNo = cal.yearNo;
@@ -308,9 +309,9 @@ export function useItemAt(gm, x, y) {
   if (!sel) { if (S.litter[k]) return garden.careAt(gm, x, y, 'grabber', record); return { none: true }; }
   const def = D.ITEMS[sel.id];
   if (def.kind === 'tool') {
-    if (sel.id === 'reel') { if (m && (m.show === 'hl' || m.show === 'fall')) return withEnergy(gm, disp.reelOn(gm, m, record)); toast(gm, 'The light reel works on Holiday Lights pieces and the trees marked for wrapping.'); return { none: true }; }
+    if (sel.id === 'reel') { if (m && (m.show === 'hl' || m.show === 'fall')) return disp.reelOn(gm, m, record) || { none: true }; toast(gm, 'The light reel works on Holiday Lights pieces and the trees marked for wrapping.'); return { none: true }; }
     const r = garden.careAt(gm, x, y, sel.id, record);
-    if (r) return withEnergy(gm, r);
+    if (r) return r;
     if (sel.id === 'grabber' && S.litter[k] === undefined) return { none: true };
     return { none: true };
   }
@@ -324,14 +325,8 @@ export function useItemAt(gm, x, y) {
   if (def.kind === 'wear') { S.player.hat = def.hat; S.player.hatColor = def.hatColor; toast(gm, `You put on the ${def.name.toLowerCase()}.`); return { done: true }; }
   return { none: true };
 }
-function withEnergy(gm, r) {
-  if (!r || !r.energy) return r;
-  if (!C.spend(gm, r.energy)) return { none: true };
-  return r;
-}
 function consume(gm, id, r) {
   if (!r || !r.used) return r || { none: true };
-  if (r.energy && !C.spend(gm, r.energy)) return { none: true };
   removeItem(gm.S, id, 1);
   sound(gm, 'place');
   return { done: true, fx: r.fx };

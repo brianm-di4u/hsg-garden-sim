@@ -3,7 +3,7 @@
 import * as D from './data.js';
 import { W, H, G, ZONES, ZONE_INDEX, isWalkway, isWater, tulipDesign } from './world.js';
 import { stream, rnd, ri, chance, pick } from './rng.js';
-import { key, unkey, ground, zoneAt, objAt, blocked, toast, sound, emit } from './core.js';
+import { key, unkey, ground, zoneAt, objAt, blocked, toast, sound, emit, spend, count } from './core.js';
 import { doy, season, yearNo } from './calendar.js';
 
 // ---------- plant states ----------
@@ -212,43 +212,55 @@ export function careAt(gm, x, y, tool, record) {
   switch (tool) {
     case 'grabber': {
       if (!S.litter[k]) return null;
+      if (!spend(gm, 'grabber')) return { none: true };
       const kind = S.litter[k]; delete S.litter[k];
       S.stats.litter++; record('litter', z.id, 1); touchStats(gm);
       sound(gm, 'pickup');
       return { done: true, fx: 'pick', pop: kind === 'dog' ? null : 'litter' };
     }
     case 'trowel': {
-      if (S.weeds[k]) { delete S.weeds[k]; record('weed', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt', energy: 'trowel' }; }
+      if (S.weeds[k]) {
+        if (!spend(gm, 'trowel')) return { none: true };
+        delete S.weeds[k]; record('weed', z.id, 1); touchStats(gm); sound(gm, 'till');
+        return { done: true, fx: 'dirt' };
+      }
       const b = S.beds[k], L = bedLook(S, b, doy(S));
-      if (L && (L.stage === 'spent' || L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], doy(S)))) { delete S.beds[k]; record('pullBulbs', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt', energy: 'trowel' }; }
-      if (L && (L.stage === 'tired')) { delete S.beds[k]; record('pullAnnuals', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt', energy: 'trowel' }; }
+      if (L && (L.stage === 'spent' || L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], doy(S)))) {
+        if (!spend(gm, 'trowel')) return { none: true };
+        delete S.beds[k]; record('pullBulbs', z.id, 1); touchStats(gm); sound(gm, 'till');
+        return { done: true, fx: 'dirt' };
+      }
+      if (L && (L.stage === 'tired')) {
+        if (!spend(gm, 'trowel')) return { none: true };
+        delete S.beds[k]; record('pullAnnuals', z.id, 1); touchStats(gm); sound(gm, 'till');
+        return { done: true, fx: 'dirt' };
+      }
       if (o && o.t === 'plant' && o.k === 'privet') { toast(gm, 'Privet roots are too tough for a trowel. Use the saw.'); return { none: true }; }
       return null;
     }
     case 'rake': {
-      const tiles = tier >= 2 ? lineTiles(S, x, y) : [[x, y]];
-      let n = 0;
+      const tiles = (tier >= 2 ? lineTiles(S, x, y) : [[x, y]]).filter(([tx, ty]) => S.leaves[key(tx, ty)]);
+      if (!tiles.length) return null;
+      if (!spend(gm, 'rake')) return { none: true };
       for (const [tx, ty] of tiles) {
         const kk = key(tx, ty);
-        if (!S.leaves[kk]) continue;
         const gg = ground(gm, tx, ty);
         if (gg === G.POND) record('koi', 'pinewind', 1);
         else if (gg === G.RAIL) record('track', 'cafe', 1);
         else record('rake', zoneAt(gm, tx, ty).id, 1);
-        delete S.leaves[kk]; n++;
+        delete S.leaves[kk];
       }
-      if (!n) return null;
       touchStats(gm); sound(gm, 'swish');
-      return { done: true, fx: 'leaf', energy: 'rake' };
+      return { done: true, fx: 'leaf' };
     }
     case 'mower': {
       if (g !== G.LAWN) return null;
-      const tiles = tier >= 2 ? [[x, y], ...sideTiles(S, x, y)] : [[x, y]];
-      let n = 0;
-      for (const [tx, ty] of tiles) { const kk = key(tx, ty); if (ground(gm, tx, ty) === G.LAWN && S.grass[kk]) { delete S.grass[kk]; record('mow', zoneAt(gm, tx, ty).id, 1); n++; } }
-      if (!n) { toast(gm, 'That lawn is already mown.'); return { none: true }; }
+      const tiles = (tier >= 2 ? [[x, y], ...sideTiles(S, x, y)] : [[x, y]]).filter(([tx, ty]) => ground(gm, tx, ty) === G.LAWN && S.grass[key(tx, ty)]);
+      if (!tiles.length) { toast(gm, 'That lawn is already mown.'); return { none: true }; }
+      if (!spend(gm, 'mower')) return { none: true };
+      for (const [tx, ty] of tiles) { delete S.grass[key(tx, ty)]; record('mow', zoneAt(gm, tx, ty).id, 1); }
       touchStats(gm); sound(gm, 'mow');
-      return { done: true, fx: 'grass', energy: 'mower' };
+      return { done: true, fx: 'grass' };
     }
     case 'can': {
       if (isWater(g)) { S.can = D.CAN_CAP[tier]; sound(gm, 'splash'); toast(gm, `${tier >= 2 ? 'Hose reel' : 'Can'} filled.`); return { done: true }; }
@@ -257,12 +269,13 @@ export function careAt(gm, x, y, tool, record) {
       if (!plantHere && !annual) return null;
       if (S.watered[k]) { toast(gm, 'Already watered today.'); return { none: true }; }
       if (S.can <= 0) { toast(gm, 'Empty. Refill at any pond, stream or the lake.', 'warn'); return { none: true }; }
+      if (!spend(gm, 'can')) return { none: true };
       S.can--; S.watered[k] = 1;
       if (annual) S.beds[k].dry = false;
       if (plantHere) o.hp = Math.min(100, (o.hp ?? 80) + 10);
       record(o && o.k === 'bonsai' ? 'bonsai' : 'water', z.id, 1); touchStats(gm);
       sound(gm, 'water');
-      return { done: true, fx: 'water', energy: 'can' };
+      return { done: true, fx: 'water' };
     }
     case 'pruners': {
       if (!o || (o.t !== 'plant' && !(o.t === 'tree' && o.k === 'jmaple'))) return null;
@@ -270,16 +283,18 @@ export function careAt(gm, x, y, tool, record) {
       if (!P.prune) { toast(gm, `${P.name}s don't need pruning.`); return { none: true }; }
       if (!D.inWindow(P.prune, doy(S))) { toast(gm, `Not now: prune ${P.name.toLowerCase()}s ${pruneWhen(P)}.`); return { none: true }; }
       if (o.pr === yearNo(S)) { toast(gm, 'Already pruned this year.'); return { none: true }; }
+      if (!spend(gm, 'pruners')) return { none: true };
       o.pr = yearNo(S); o.pry = yearNo(S);
       record('prune', z.id, 1); touchStats(gm); sound(gm, 'snip');
-      return { done: true, fx: 'leaf', energy: 'pruners' };
+      return { done: true, fx: 'leaf' };
     }
     case 'saw': {
       if (!o) return null;
       if (o.t === 'limb' || (o.t === 'plant' && o.k === 'privet')) {
+        if (!spend(gm, 'saw')) return { none: true };
         o.hp = (o.hp ?? 2) - (tier >= 2 ? 2 : 1); sound(gm, 'chop');
         if (o.hp <= 0) { delete S.objs[k]; gm.navVersion++; record(o.t === 'limb' ? 'debris' : 'invasive', z.id, 1); touchStats(gm); if (o.t === 'limb') S.stats.limbs++; }
-        return { done: true, fx: 'chip', energy: 'saw' };
+        return { done: true, fx: 'chip' };
       }
       if (o.t === 'tree' || o.t === 'plant') { toast(gm, 'The garden\'s plants stay. Only storm debris and invasive privet come out.'); return { none: true }; }
       return null;
@@ -301,38 +316,43 @@ function sideTiles(S, x, y) {
 export function materialAt(gm, x, y, id, record) {
   const S = gm.S, k = key(x, y), g = ground(gm, x, y), z = zoneAt(gm, x, y), d = doy(S);
   const bed = gm.bedMap[k];
+  if (!count(S, id)) return { none: true };
   if (id === 'straw') {
     if (g !== G.BED) { toast(gm, 'Pine straw goes on the planting beds.'); return { none: true }; }
     if (S.day - (S.mulch[k] ?? -999) < 20) { toast(gm, 'That bed was mulched recently.'); return { none: true }; }
+    if (!spend(gm, 'place')) return { none: true };
     S.mulch[k] = S.day; record('mulch', z.id, 1); touchStats(gm);
-    return { used: true, fx: 'straw', energy: 'place' };
+    return { used: true, fx: 'straw' };
   }
   if (id.startsWith('bulb:')) {
     if (!bed) { toast(gm, 'Tulips go in the display beds (the marked string-line beds).'); return { none: true }; }
     if (!D.inWindow([D.yd('wi', 1), D.yd('wi', 19)], d)) { toast(gm, 'Tulips are planted in December and January, while the garden is closed.', 'warn'); return { none: true }; }
     if (S.beds[k]) { toast(gm, 'Something is already planted there.'); return { none: true }; }
     if (S.weeds[k]) { toast(gm, 'Weed the bed first.'); return { none: true }; }
+    if (!spend(gm, 'trowel')) return { none: true };
     const c = id.slice(5), want = tulipDesign(bed, x, y, yearNo(S));
     S.beds[k] = { p: 'tulip', c, ok: c === want };
     S.stats.bulbs++;
     record('plantBulbs', z.id, 1); touchStats(gm);
     if (c !== want) toast(gm, `That tile is marked for ${want} in this year's design.`, 'warn');
-    return { used: true, fx: 'dirt', energy: 'trowel' };
+    return { used: true, fx: 'dirt' };
   }
   if (id === 'annuals') {
     if (!bed) { toast(gm, 'Annuals go in the display beds.'); return { none: true }; }
     if (!D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d)) { toast(gm, 'Summer annuals go in after the tulips come out (late spring).'); return { none: true }; }
     if (S.beds[k]) { toast(gm, bedLook(S, S.beds[k], d).stage === 'spent' ? 'Pull the spent tulips first (trowel).' : 'Something is already planted there.'); return { none: true }; }
+    if (!spend(gm, 'trowel')) return { none: true };
     S.beds[k] = { p: 'annual', c: (x * 7 + y * 3) % 4 };
     record('plantAnnuals', z.id, 1); touchStats(gm);
-    return { used: true, fx: 'dirt', energy: 'trowel' };
+    return { used: true, fx: 'dirt' };
   }
   if (id === 'cloth') {
     const b = S.beds[k];
     if (!b || b.p !== 'tulip') { toast(gm, 'Frost cloth protects tulip beds.'); return { none: true }; }
     if (S.covered[k]) { toast(gm, 'Already covered.'); return { none: true }; }
+    if (!spend(gm, 'place')) return { none: true };
     S.covered[k] = 1; record('cover', z.id, 1);
-    return { used: true, fx: 'straw', energy: 'place' };
+    return { used: true, fx: 'straw' };
   }
   return null;
 }
