@@ -12,7 +12,36 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 let app = null;
 let FACT = new Map();
-export function init(a, facts) { app = a; FACT = new Map(facts.map((f) => [f.id, f])); }
+let questExpanded = false;
+let hudBound = false;
+export function syncHudHeight() {
+  const el = document.getElementById('hud');
+  if (!el || el.hidden) return;
+  const h = Math.round(el.offsetHeight);
+  if (h > 0 && last.hudH !== h) { last.hudH = h; document.documentElement.style.setProperty('--hud-h', h + 'px'); }
+}
+function toggleQuest() {
+  questExpanded = !questExpanded;
+  const qEl = qs('#h-quest');
+  if (!qEl) return;
+  qEl.classList.toggle('expanded', questExpanded);
+  qEl.setAttribute('aria-expanded', questExpanded ? 'true' : 'false');
+  const chev = qEl.querySelector('.q-chev');
+  if (chev) chev.textContent = questExpanded ? '▴' : '▾';
+  syncHudHeight();
+}
+export function init(a, facts) {
+  app = a; FACT = new Map(facts.map((f) => [f.id, f]));
+  if (!hudBound) {
+    hudBound = true;
+    const qEl = qs('#h-quest');
+    if (qEl) {
+      qEl.addEventListener('click', toggleQuest);
+      qEl.addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); toggleQuest(); } });
+    }
+    window.addEventListener('resize', syncHudHeight);
+  }
+}
 export const fact = (id) => FACT.get(id);
 
 // ---------- theme ----------
@@ -43,8 +72,17 @@ export function hud(gm) {
   const sig = S.orders.map((o) => o.id + o.prog + (o.done ? 1 : 0)).join('|') + zone.name;
   if (last.quest !== sig) {
     last.quest = sig;
-    qs('#h-quest').innerHTML = `<div class="zone">${esc(zone.name)}</div><b>Work orders · ${S.orders.length - open.length}/${S.orders.length}</b>` + (open.length ? open.slice(0, 3).map((o) => `<div class="q">◇ ${esc(o.title)} <span class="muted">${esc(sim.progressText(o))}</span></div>`).join('') + (open.length > 3 ? `<div class="q muted">+${open.length - 3} more on the board</div>` : '')
-      : `<div class="q">✓ Board clear. Walk the garden, or clock out at the barn.</div>`);
+    const qEl = qs('#h-quest');
+    const done = S.orders.length - open.length;
+    const chev = open.length > 1 ? `<span class="q-chev" aria-hidden="true">${questExpanded ? '▴' : '▾'}</span>` : '';
+    const headHtml = `<div class="q-head"><div class="zone">${esc(zone.name)}</div><div class="q-meta"><b>Work orders · ${done}/${S.orders.length}</b>${chev}</div></div>`;
+    const listHtml = open.length
+      ? `<div class="q-list">${open.map((o) => `<div class="q"><span class="q-t">◇ ${esc(o.title)}</span><span class="q-p muted">${esc(sim.progressText(o))}</span></div>`).join('')}</div>` + (open.length > 3 ? `<div class="q-more muted">+${open.length - 3} more</div>` : '')
+      : `<div class="q-list"><div class="q"><span class="q-t">✓ Board clear. Walk the garden, or clock out at the barn.</span></div></div>`;
+    qEl.innerHTML = headHtml + listHtml;
+    qEl.classList.toggle('expanded', questExpanded);
+    qEl.setAttribute('aria-expanded', questExpanded ? 'true' : 'false');
+    syncHudHeight();
   }
   hotbar(gm);
 }
@@ -58,7 +96,12 @@ export function hotbar(gm) {
       <span class="k">${i + 1}</span>${it ? `${icon(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}
       ${it && it.id === 'can' ? `<span class="jug"><i style="width:${Math.round(S.can / cap * 100)}%"></i></span>` : ''}</button>`).join('');
 }
-export function resetHud() { for (const k of Object.keys(last)) delete last[k]; }
+export function resetHud() {
+  for (const k of Object.keys(last)) delete last[k];
+  questExpanded = false;
+  const qEl = qs('#h-quest');
+  if (qEl) { qEl.classList.remove('expanded'); qEl.setAttribute('aria-expanded', 'false'); }
+}
 const nameOf = (S, id) => (D.ITEMS[id] && D.ITEMS[id].kind === 'tool' ? D.toolName(id, S.tier) : D.itemName(id));
 
 // ---------- prompt ----------
