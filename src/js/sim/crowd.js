@@ -1,7 +1,7 @@
 import * as D from './data.js';
 import {W,H,G,ZONES,isWater} from './world.js';
 import {rnd,ri,pick,chance} from './rng.js';
-import {key,ground,blocked,zoneAt,toast,sound,emit,placeOf} from './core.js';
+import {key,ground,blocked,zoneAt,toast,sound,emit,placeOf,hasPerk,almanacBonus} from './core.js';
 import {doy,season,hours,isOpen} from './calendar.js';
 import {zoneStats} from './garden.js';
 const MAX_VISITORS=26,V_SPEED=2.1/60;
@@ -69,7 +69,7 @@ else if(D.inEvent('fallShow',d)||D.inEvent('tulips',d))score=Math.min(100,score+
 return score;
 }
 function dropLitter(gm,x,y,kind){const S=gm.S,k=key(x,y);if(!S.litter[k]&&!blocked(gm,x,y)&&!isWater(ground(gm,x,y)))S.litter[k]=kind;}
-function finish(gm,v){if(!v.n)return;gm.S.rate.sum+=Math.min(100,v.sat/v.n+(v.saw?8:0));gm.S.rate.n++;}
+function finish(gm,v){if(!v.n)return;gm.S.rate.sum+=Math.min(100,v.sat/v.n+(v.saw?8:0)+almanacBonus(gm.S));gm.S.rate.n++;}
 export function lightsScore(gm){
 const S=gm.S;let total=0,ok=0;
 for(const m of gm.world.markers)if(m.show==='hl'){total++;if(S.disp[m.id]&&S.disp[m.id].st==='ok')ok++;}
@@ -82,7 +82,8 @@ return sum/pts.length;
 }
 export function closingScore(gm){
 const S=gm.S,d=doy(S),h=hours(S);gm.zcache=null;const z=zoneStats(gm);
-return h.mode==='lights'?routeScore(gm,z,'lights',d):routeScore(gm,z,'loop',d)*0.6+routeScore(gm,z,'short',d)*0.4;
+const base=h.mode==='lights'?routeScore(gm,z,'lights',d):routeScore(gm,z,'loop',d)*0.6+routeScore(gm,z,'short',d)*0.4;
+return Math.min(100,base+almanacBonus(S));
 }
 export function lowestVisitorZone(gm){
 const z=zoneStats(gm);let best=null;
@@ -115,7 +116,7 @@ const lowestZone=lowestVisitorZone(gm);
 if(!n)return {rating:null,lowestZone};
 const base=sum/n,baseStars=Math.round((base/20)*100)/100,bonusStars=Math.round((S.rateBonus/40)*100)/100;
 const rating=Math.max(0,Math.min(5,Math.round((base/20+S.rateBonus/40)*10)/10));
-return {rating,visitorAvg:Math.round(base),baseStars,earnedBonus,openPenalty,bonusStars,lightsPct:h.mode==='lights'?lightsScore(gm):null,sweepUsed,lowestZone};
+return {rating,visitorAvg:Math.round(base),baseStars,earnedBonus,openPenalty,bonusStars,lightsPct:h.mode==='lights'?lightsScore(gm):null,almanacBonus:almanacBonus(S),sweepUsed,lowestZone};
 }
 export function peafowlTick(gm){
 const S=gm.S;if(S.tick%3)return;
@@ -153,11 +154,13 @@ b.tx=tx+0.5;b.ty=ty+0.9;b.mode='walk';break;
 if(rnd(S.crs)<0.04)emit(gm,'sound',{id:'peacock',x:b.x,y:b.y});
 }
 const out={};
-for(const b of S.peafowl){if(b.mode==='roost')continue;const k=key(Math.floor(b.x),Math.floor(b.y-0.1));if(S.beds[k]&&S.beds[k].p==='tulip')out[b.id]=true;}
-for(const id of Object.keys(out))if(!S.peafowlInBeds[id]){
+for(const b of S.peafowl){if(b.mode==='roost')continue;const tx=Math.floor(b.x),ty=Math.floor(b.y-0.1),k=key(tx,ty);if(S.beds[k]&&S.beds[k].p==='tulip')out[b.id]={zone:zoneAt(gm,tx,ty)};}
+for(const[id,info] of Object.entries(out))if(!S.peafowlInBeds[id]){
 S.peafowlInBeds[id]=true;
-S.orders.push({id:'peafowl:'+id+S.time,type:'peafowl',zone:null,n:1,prog:0,done:false,pay:6,title:`Shoo ${id === 'george' ? 'George' : 'a peahen'} out of the tulip beds`,unit:'bird',bird:id,spawnedAt:S.time});
-toast(gm,`${id === 'george' ? 'George is' : 'A peahen is'} scratching in the tulip beds!`,'warn');
+const opal=hasPerk(S,'opal'),who=id==='george'?'George':'a peahen',whoCap=id==='george'?'George is':'A peahen is';
+const where=opal&&info.zone?` (${info.zone.name})`:'';
+S.orders.push({id:'peafowl:'+id+S.time,type:'peafowl',zone:null,n:1,prog:0,done:false,pay:6,title:`Shoo ${who} out of the tulip beds${where}`,unit:'bird',bird:id,spawnedAt:S.time});
+toast(gm,opal&&info.zone?`Opal radios: ${whoCap} scratching in the tulip beds at ${info.zone.name}!`:`${whoCap} scratching in the tulip beds!`,'warn');
 }
 for(const id of Object.keys(S.peafowlInBeds||{}))if(S.peafowlInBeds[id]&&!out[id]){delete S.peafowlInBeds[id];S.orders=S.orders.filter((o)=>!(o.type==='peafowl'&&o.bird===id&&!o.done));}
 }

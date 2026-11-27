@@ -1,6 +1,6 @@
 import * as D from './data.js';
 import { stream, rnd, pick } from './rng.js';
-import { key, toast, sound, emit, addItem, removeItem, count, spend } from './core.js';
+import { key, toast, sound, emit, addItem, removeItem, count, spend, hasPerk } from './core.js';
 import { doy, hours } from './calendar.js';
 export const SHOWS = {
   hl: { name: 'Holiday Lights', install: [D.yd('fa', 5), D.yd('fa', 25)], live: [D.yd('fa', 26), D.yd('wi', 10)], strike: [D.yd('wi', 11), D.yd('wi', 19)], crewIn: 1, crewOut: 2 },
@@ -91,8 +91,15 @@ export function nightly(gm, sum) {
     }
     if (!ph) for (const m of mine) if (S.disp[m.id]) { delete S.disp[m.id]; sum.leftover = (sum.leftover || 0) + 1; }
     if (show === 'hl' && ph === 'live') {
-      const p = S.weather === 'rain' || S.weather === 'ice' || S.weather === 'storm' ? 0.08 : 0.035;
-      for (const m of mine) { const st = S.disp[m.id]; if (st && st.st === 'ok' && rnd(r) < p) { st.st = 'dark'; sum.dark = (sum.dark || 0) + 1; } }
+      const dale = hasPerk(S, 'dale');
+      const baseP = S.weather === 'rain' || S.weather === 'ice' || S.weather === 'storm' ? 0.08 : 0.035;
+      const p = dale ? baseP * 0.6 : baseP;
+      const cap = dale ? 3 : 4;
+      for (const m of mine) {
+        if ((sum.dark || 0) >= cap) break;
+        const st = S.disp[m.id];
+        if (st && st.st === 'ok' && rnd(r) < p) { st.st = 'dark'; sum.dark = (sum.dark || 0) + 1; }
+      }
     }
   }
 }

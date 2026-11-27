@@ -1,7 +1,7 @@
 import * as D from './data.js';
 import { W, H, G, ZONES, ZONE_INDEX, isWalkway, isWater, tulipDesign } from './world.js';
 import { stream, rnd, ri, chance, pick } from './rng.js';
-import { key, unkey, ground, zoneAt, objAt, blocked, toast, sound, emit, spend, count, addItem, canFit } from './core.js';
+import { key, unkey, ground, zoneAt, objAt, blocked, toast, sound, emit, spend, count, addItem, canFit, hasPerk } from './core.js';
 import { doy, season, yearNo } from './calendar.js';
 export function plantLook(o, d, year) {
 const P = D.PLANTS[o.k];
@@ -58,7 +58,10 @@ s.plants++;
 if ((o.hp ?? 100) < 50) s.dry++;
 if (o.t === 'plant' && P.thirsty && o.k !== 'bonsai' && !S.watered[k]) s.waterable++;
 if (P.size !== 'tree' && needsPrune(o, d, yr)) s.shaggy++;
-if (plantLook(o, d).bloom) s.bloom++;
+if (plantLook(o, d).bloom) {
+const prunedBoost = o.pry != null && (o.pry === yr - 1 || (o.pry === yr && P.prune && d > P.prune[1]));
+s.bloom += prunedBoost ? 1.25 : 1;
+}
 }
 for (const [k, b] of Object.entries(S.beds)) {
 const L = bedLook(S, b, d);
@@ -84,7 +87,10 @@ export const touchStats = (gm) => { gm.statsBump = ((gm.statsBump || 0) + 1) % 1
 export function overnight(gm, sum) {
 const S = gm.S, d = doy(S), sea = season(S), seed = S.seed, day = S.day, wx = S.weather;
 const rw = stream(seed, 'weeds', day), weedRate = { sp: 0.05, su: 0.06, fa: 0.03, wi: 0.004 }[sea];
-for (const k of gm.bedTiles) if (rnd(rw) < weedRate) S.weeds[k] = Math.min(3, (S.weeds[k] || 0) + 1);
+for (const k of gm.bedTiles) {
+const freshMulch = (day - (S.mulch[k] ?? -999)) <= 40;
+if (rnd(rw) < (freshMulch ? weedRate * 0.5 : weedRate)) S.weeds[k] = Math.min(3, (S.weeds[k] || 0) + 1);
+}
 if (sea === 'sp' || sea === 'su' || (sea === 'fa' && (d % 28) < 14)) {
 const rg = stream(seed, 'grass', day);
 for (const k of gm.lawnTiles) if (rnd(rg) < 0.35) S.grass[k] = Math.min(3, (S.grass[k] || 0) + 1);
@@ -101,15 +107,18 @@ if (g === G.DEEP || g === G.WATER || g === G.STREAM || g === G.ROCK || g === G.G
 const kk = key(tx, ty); S.leaves[kk] = Math.min(3, (S.leaves[kk] || 0) + 1);
 }
 }
+const bevBoost = hasPerk(S, 'bev') ? 0.15 : 0;
 const rv = stream(seed, 'crew', 'tidy', day);
+let volCleared = 0;
 for (const [k, v] of Object.entries(S.leaves)) {
 const [x, y] = unkey(k), gg = ground(gm, x, y);
-if ((gg === G.GRASS || gg === G.SAND) && rnd(rv) < 0.25) { if (v > 1) S.leaves[k] = v - 1; else delete S.leaves[k]; }
-else if (rnd(rv) < 0.08) delete S.leaves[k];
+if ((gg === G.GRASS || gg === G.SAND) && rnd(rv) < 0.25 + bevBoost) { if (v > 1) S.leaves[k] = v - 1; else delete S.leaves[k]; volCleared++; }
+else if (rnd(rv) < 0.08 + bevBoost) { delete S.leaves[k]; volCleared++; }
 }
-for (const k of Object.keys(S.litter)) if (rnd(rv) < 0.35) delete S.litter[k];
-for (const k of Object.keys(S.weeds)) if (rnd(rv) < 0.12) delete S.weeds[k];
+for (const k of Object.keys(S.litter)) if (rnd(rv) < 0.35 + bevBoost) { delete S.litter[k]; volCleared++; }
+for (const k of Object.keys(S.weeds)) if (rnd(rv) < 0.12 + bevBoost) { delete S.weeds[k]; volCleared++; }
 for (const k of Object.keys(S.grass)) if (S.grass[k] >= 3 && rnd(rv) < 0.2) delete S.grass[k];
+if (bevBoost && volCleared) sum.bevVol = volCleared;
 if (d === D.yd('sp', 28)) for (const [k, b] of Object.entries(S.beds)) if (b.p === 'tulip') { delete S.beds[k]; sum.crewBeds = (sum.crewBeds || 0) + 1; }
 if (d === D.yd('fa', 28)) for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual') { delete S.beds[k]; sum.crewBeds = (sum.crewBeds || 0) + 1; }
 if (wx === 'storm' || wx === 'ice') {
@@ -130,10 +139,23 @@ if (o.t !== 'plant') continue;
 const P = D.PLANTS[o.k]; if (!P || P.invasive) continue;
 const thirsty = P.thirsty && (hot || o.k === 'bonsai');
 if (S.watered[k] || rained) o.hp = Math.min(100, (o.hp ?? 80) + 8);
-else if (thirsty) { o.hp = Math.max(10, (o.hp ?? 80) - (o.k === 'bonsai' ? 9 : 6)); if (o.hp < 40) sum.wilting = (sum.wilting || 0) + 1; }
+else if (thirsty) {
+const [ox, oy] = unkey(k);
+const freshMulch = ground(gm, ox, oy) === G.BED && (day - (S.mulch[k] ?? -999)) <= 40;
+const loss = o.k === 'bonsai' ? 9 : (freshMulch ? 3 : 6);
+o.hp = Math.max(10, (o.hp ?? 80) - loss);
+if (o.hp < 40) sum.wilting = (sum.wilting || 0) + 1;
+}
 else o.hp = Math.min(100, (o.hp ?? 80) + 2);
 }
-for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual' && hot) b.dry = !(S.watered[k] || rained);
+const rd = stream(seed, 'dry', day);
+for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual' && hot) {
+if (S.watered[k] || rained) b.dry = false;
+else {
+const freshMulch = (day - (S.mulch[k] ?? -999)) <= 40;
+if (!freshMulch || rnd(rd) < 0.5) b.dry = true;
+}
+}
 S.watered = {};
 if (day % 6 === 0) {
 const rp = stream(seed, 'privet', day);

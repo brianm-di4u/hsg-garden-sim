@@ -738,13 +738,16 @@ body = `<ul class="list">${wedRow}${sim.eventsAround(S, 40).map((e) => `<li clas
 } else if (tab === 'garden') {
 const z = sim.zoneStats(gm);
 const t = sim.tulipProgress(gm);
-body = `<table class="keys"><tr><th>Area</th><th>Tidy</th><th>Bloom</th><th>To do</th></tr>${ZONES.map((Z, i) => ({ Z, s: z[i] })).filter(({ Z }) => Z.visitor && Z.id !== 'parking').map(({ Z, s }) => `<tr><td>${esc(Z.name)}</td><td>${s.tidy}</td><td>${s.bloomScore}</td><td class="small">${[s.litter && `${s.litter} litter`, s.leaves >= 1 && `leaves`, s.weeds && `weeds`, s.grass && `mowing`, s.limbs && `${s.limbs} limbs`, s.staleMulch && `mulch`, s.bedDecay && `beds`, s.dry && `${s.dry} thirsty`, s.shaggy && `${s.shaggy} to prune`, s.dark && `${s.dark} dark lights`].filter(Boolean).join(', ') || '—'}</td></tr>`).join('')}</table>
+const hs = sim.ruthHotspot(gm);
+const pinHtml = hs ? `<p class="small"><b>★ Ruth's hotspot pin:</b> ${esc(hs.name)} (${hs.score}/100${hs.issues.length ? ' — ' + esc(hs.issues.join(', ')) : ''})</p>` : '';
+body = `${pinHtml}<table class="keys"><tr><th>Area</th><th>Tidy</th><th>Bloom</th><th>To do</th></tr>${ZONES.map((Z, i) => ({ Z, s: z[i] })).filter(({ Z }) => Z.visitor && Z.id !== 'parking').map(({ Z, s }) => `<tr><td>${hs && hs.id === Z.id ? '★ ' : ''}${esc(Z.name)}</td><td>${s.tidy}</td><td>${s.bloomScore}</td><td class="small">${[s.litter && `${s.litter} litter`, s.leaves >= 1 && `leaves`, s.weeds && `weeds`, s.grass && `mowing`, s.limbs && `${s.limbs} limbs`, s.staleMulch && `mulch`, s.bedDecay && `beds`, s.dry && `${s.dry} thirsty`, s.shaggy && `${s.shaggy} to prune`, s.dark && `${s.dark} dark lights`].filter(Boolean).join(', ') || '—'}</td></tr>`).join('')}</table>
 <p class="small">Tulip beds: ${t.planted}/${t.total} tiles planted (${t.right} to the design).</p>`;
 } else if (tab === 'staff') {
 body = `<ul class="list">${Object.entries(S.npcs).map(([id, n]) => { const p = D.PEOPLE[id], h = sim.hearts(n.pts); return `<li class="li"><canvas class="pp" data-pid="${id}" width="36" height="48" aria-hidden="true"></canvas><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${esc(p.role)}</div></div><span class="hearts" aria-label="${h} of 5 hearts">${'♥'.repeat(h)}${'♡'.repeat(5 - h)}</span></li>`; }).join('')}</ul><p class="small muted">The staff are fictional. Talk to them daily; small gifts from the café go a long way.</p>`;
 } else {
 const ids = S.almanac;
-body = `<p class="small muted">${ids.length} of ${FACT.size} garden notes collected (read plaques, talk to staff).</p>` + (ids.length ? ids.map((id) => factHtml(id)).join('') : '');
+const bonus = sim.almanacBonus(S);
+body = `<p class="small muted">${ids.length} of ${FACT.size} garden notes collected (read plaques, talk to staff). Tour insight bonus: <b>+${bonus}</b> visitor satisfaction (15→+2, 30→+4, 42→+6).</p>` + (ids.length ? ids.map((id) => factHtml(id)).join('') : '');
 }
 show(`<div class="panel">${head('Journal')}<div class="tabs" role="tablist" aria-label="Journal sections">${tabs}</div><div id="jpanel-${esc(tab)}" role="tabpanel" aria-labelledby="jtab-${esc(tab)}">${body}</div></div>`);
 document.querySelectorAll('canvas.pp').forEach((c) => { const id = c.dataset.pid; const ctx = c.getContext('2d'); portrait(ctx, id, 36, 48, 64) || ctx.drawImage(personSprite(id, D.PEOPLE[id].look, 'down', 0, 64), 0, 0, 36, 48); });
@@ -883,9 +886,10 @@ if (sum.dark) notes.push(`${sum.dark} light pieces went dark overnight.`);
 if (sum.crew) notes.push(`The install crew set ${sum.crew} piece${sum.crew > 1 ? 's' : ''} overnight.`);
 if (sum.crewOut) notes.push(`The crew took down ${sum.crewOut} piece${sum.crewOut > 1 ? 's' : ''}.`);
 if (sum.crewBeds) notes.push(`The crew cleared ${sum.crewBeds} bed tiles you didn't get to.`);
+if (sum.bevVol) notes.push(`Bev's volunteers tidied ${sum.bevVol} extra spot${sum.bevVol === 1 ? '' : 's'} overnight.`);
 const b = sum.breakdown;
 const breakdownHtml = b && sum.rating != null ? `<div class="report-breakdown small">
-<div>Grounds score: <b>${b.baseStars.toFixed(1)}★</b> (${b.visitorAvg}/100${b.lightsPct != null ? ` · Holiday Lights ${b.lightsPct}%` : ''}${b.sweepUsed ? ' · closing check' : ''}) · Orders: <b>${b.bonusStars >= 0 ? '+' : ''}${b.bonusStars.toFixed(2)}★</b> (+${b.earnedBonus} done / ${b.openPenalty} open)</div>
+<div>Grounds score: <b>${b.baseStars.toFixed(1)}★</b> (${b.visitorAvg}/100${b.lightsPct != null ? ` · Holiday Lights ${b.lightsPct}%` : ''}${b.almanacBonus ? ` · Almanac +${b.almanacBonus}` : ''}${b.sweepUsed ? ' · closing check' : ''}) · Orders: <b>${b.bonusStars >= 0 ? '+' : ''}${b.bonusStars.toFixed(2)}★</b> (+${b.earnedBonus} done / ${b.openPenalty} open)</div>
 ${b.lowestZone ? `<div class="muted">Lowest-scoring area: <b>${esc(b.lowestZone.name)}</b> (${b.lowestZone.score}/100${b.lowestZone.issues.length ? ' — ' + esc(b.lowestZone.issues.join(', ')) : ''})</div>` : ''}
 </div>` : '';
 const fc = forecastLine(S);

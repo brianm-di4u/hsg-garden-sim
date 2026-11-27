@@ -9,7 +9,7 @@ import * as disp from './displays.js';
 import * as orders from './orders.js';
 import * as crowd from './crowd.js';
 import * as WORLD from './world.js';
-export const { key, count, matches, addItem, removeItem, selected, swapSlots, ground, objAt, blocked, placeOf, target, HOTBAR, zoneAt, markerAt, canSpend } = C;
+export const { key, count, matches, addItem, removeItem, selected, swapSlots, ground, objAt, blocked, placeOf, target, HOTBAR, zoneAt, markerAt, canSpend, hearts, hasPerk, almanacBonus } = C;
 export const { season, dayOfSeason, yearNo, clock, clockOf, dateLabel, realDate, hours, isOpen, shopOpen, darkness, doy, eventsAround } = cal;
 export const { zoneStats, plantLook, bedLook, tulipProgress, needsPrune, forecastDay, hydrateForRain } = garden;
 export const { phase, canInstall, counts, pieceState, lit, SHOWS } = disp;
@@ -25,7 +25,8 @@ swapSlots(S, fromIdx, dst); S.sel = dst; return dst;
 const { emit, toast, sound } = C;
 export const VERSION = 2, SPEED = 4.5 / 60;
 const NPC_SPEED = 3 / 60;
-export const hearts = (pts) => Math.min(5, Math.floor(pts / 20));
+export const ruthHotspot = (gm) => (C.hasPerk(gm.S, 'ruth') ? crowd.lowestVisitorZone(gm) : null);
+export const weddingGrace = (S) => (C.hasPerk(S, 'mariana') ? 20 : 15);
 export function walkSpeed(S, g) {
 let sp = SPEED * (S.energy <= 15 ? 0.7 : 1);
 if (isPaved(g)) sp *= S.tier >= 3 ? 1.65 : S.tier >= 2 ? 1.45 : 1.15;
@@ -714,7 +715,12 @@ const pl = S.player;
 n.face = Math.abs(pl.x - n.x) > Math.abs(pl.y - n.y) ? (pl.x > n.x ? 'right' : 'left') : (pl.y > n.y ? 'down' : 'up');
 if (n.talkDay !== S.day) { n.talkDay = S.day; addPts(gm, id, 3); }
 const h = hearts(n.pts), sea = cal.season(S);
-if (id === 'ruth') { const open = S.orders.filter((o) => !o.done); out.lines.push(open.length ? `${open.length} order${open.length > 1 ? 's' : ''} still open on the board. ${open[0].title}.` : 'Board\'s clear. Take a walk and look for anything I missed.'); }
+if (id === 'ruth') {
+const open = S.orders.filter((o) => !o.done);
+out.lines.push(open.length ? `${open.length} order${open.length > 1 ? 's' : ''} still open on the board. ${open[0].title}.` : 'Board\'s clear. Take a walk and look for anything I missed.');
+const hs = ruthHotspot(gm);
+if (hs) out.lines.push(`Hotspot pin: ${hs.name} (${hs.score}/100${hs.issues.length ? ' — ' + hs.issues.join(', ') : ''}).`);
+}
 if (id === 'mariana') {
 if (S.wedding) out.lines.push(S.wedding.setup ? 'Everything looks lovely. Thank you.' : `Wedding at ${S.wedding.name} at ${cal.clockOf(S.wedding.at)}. The kit is at the greenhouse.`);
 else { const nw = tomorrowWedding(S); if (nw) out.lines.push(`Heads up: tomorrow we have a wedding at ${nw.name} at ${cal.clockOf(nw.at)}. Grab the kit at the greenhouse in the morning.`); }
@@ -795,7 +801,7 @@ return null;
 }
 export function sleep(gm, opts = {}) {
 const S = gm.S;
-for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n + (v.saw ? 8 : 0)); S.rate.n++; }
+for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n + (v.saw ? 8 : 0) + C.almanacBonus(S)); S.rate.n++; }
 S.stats.visitors += S.visitors.length;
 const open = S.orders.filter((o) => !o.done);
 const penalizedOpen = open.filter((o) => !o.bonus && !(o.type === 'peafowl' && o.spawnedAt != null && (S.time - o.spawnedAt) <= 30));
@@ -996,6 +1002,7 @@ toStart(gm);
 if (!first) {
 const d = cal.doy(S);
 for (const [id, e] of Object.entries(D.EVENTS)) if (e.from === d && e.name) emit(gm, 'event', { id, name: e.name, fact: e.fact });
+if (C.hasPerk(S, 'mariana')) { const nw = tomorrowWedding(S); if (nw) toast(gm, `Mariana heads-up: wedding tomorrow at ${nw.name} (${cal.clockOf(nw.at)}).`); }
 }
 }
 export function readFacts(S, ids) { for (const f of ids || []) if (!S.almanac.includes(f)) S.almanac.push(f); }
