@@ -46,7 +46,14 @@ export function validate(s) {
   if (!Array.isArray(s.inv)) throw new Error('bad inventory');
   // Fill fields added after a save was written.
   for (const k of ['weeds', 'leaves', 'litter', 'grass', 'mulch', 'covered', 'watered', 'disp', 'flags', 'peafowlInBeds', 'feederFilled', 'bulbCredited', 'bulbCreditedDay', 'daystats']) s[k] = s[k] || {};
-  for (const k of ['visitors', 'peafowl', 'almanac', 'ratingHist', 'yearsDone']) s[k] = s[k] || [];
+  for (const k of ['visitors', 'peafowl', 'almanac', 'ratingHist', 'yearsDone', 'wardrobe', 'gear']) s[k] = Array.isArray(s[k]) ? s[k] : [];
+  for (let i = 0; i < s.inv.length; i++) {
+    const it = s.inv[i];
+    if (it && typeof it.id === 'string' && it.id.startsWith('hat:')) {
+      if (!s.wardrobe.includes(it.id)) s.wardrobe.push(it.id);
+      s.inv[i] = null;
+    }
+  }
   s.crs = s.crs || { rs: 1 };
   s.rate = s.rate || { sum: 0, n: 0 };
   s.stats = s.stats || { litter: 0, limbs: 0, bulbs: 0, orders: 0, visitors: 0 };

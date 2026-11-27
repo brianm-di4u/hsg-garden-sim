@@ -40,7 +40,10 @@ export function reelOn(gm, m, record) {
   const S = gm.S, d = doy(S), ph = phase(m.show, d), st = S.disp[m.id];
   if (ph === 'strike' && st) {
     if (!spend(gm, 'reel')) return { none: true };
-    delete S.disp[m.id]; if (!m.wrap) addItem(S, m.item, 1); record('strike', null, 1); sound(gm, 'pickup'); return { done: true, fx: 'spark' };
+    delete S.disp[m.id];
+    const overflow = !m.wrap ? addItem(S, m.item, 1) : 0;
+    if (overflow > 0) toast(gm, `Pack full — sent ${D.itemName(m.item).toLowerCase()} straight to Lights Storage.`);
+    record('strike', null, 1); sound(gm, 'pickup'); return { done: true, fx: 'spark', overflow };
   }
   if (m.wrap && !st) {
     if (!canInstall(S, m.show, d)) { toast(gm, ph === 'live' && m.show === 'hl' ? 'Wrap trees during the day (before 5:00 PM opening).' : 'Trees are wrapped during the Holiday Lights install (from mid-September).'); return { none: true }; }
@@ -58,11 +61,15 @@ export function reelOn(gm, m, record) {
   if (st.st === 'ok') { toast(gm, m.show === 'hl' ? 'Lit and working.' : 'Looking good.'); return { done: true }; }
   return null;
 }
-export function takeFromStorage(gm) {
+export function takeFromStorage(gm, info = null) {
   const S = gm.S, d = doy(S), want = {};
   for (const m of gm.world.markers) if (!m.wrap && !S.disp[m.id] && canInstall(S, m.show, d)) want[m.item] = (want[m.item] || 0) + 1;
-  let given = 0;
-  for (const [id, n] of Object.entries(want)) { const k = Math.max(0, Math.min(n - count(S, id), 10 - given)); if (k > 0) { addItem(S, id, k); given += k; } }
+  let given = 0, blocked = 0;
+  for (const [id, n] of Object.entries(want)) {
+    const k = Math.max(0, Math.min(n - count(S, id), 10 - given));
+    if (k > 0) { const left = addItem(S, id, k); given += k - left; blocked += left; }
+  }
+  if (info) info.blocked = blocked;
   return given;
 }
 export function returnToStorage(gm) {

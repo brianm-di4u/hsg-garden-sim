@@ -36,7 +36,7 @@ export function newGame(opts = {}) {
   const S = {
     v: VERSION, seed, day: opts.day ?? 0, time: D.DAY_START, tick: 0, weather: 'clear', freezeTonight: false,
     money: opts.money ?? 40, earned: 0, energy: D.MAX_ENERGY, maxEnergy: D.MAX_ENERGY, rs: hash(seed, 'run') | 0, crs: { rs: hash(seed, 'crowd') | 0 },
-    player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#3a6a3a' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), can: D.CAN_CAP[1], tier: 1,
+    player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#3a6a3a' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), wardrobe: [], gear: [], can: D.CAN_CAP[1], tier: 1,
     objs: {}, weeds: {}, leaves: {}, litter: {}, grass: {}, mulch: {}, beds: {}, covered: {}, watered: {}, bulbCredited: {}, bulbCreditedDay: {},
     disp: {}, orders: [], daystats: {}, rate: { sum: 0, n: 0 }, rateBonus: 0, ratingHist: [], rating: 3,
     visitors: [], vseq: 0, peafowl: [], peafowlInBeds: {}, attend: 0, wedding: null, feedersDay: -99, feederFilled: {}, fairy: null,
@@ -76,6 +76,8 @@ function startingGarden(gm) {
 const tulipDesignFor = (gm, bed, x, y, year) => WORLD.tulipDesign(bed, x, y, year);
 
 export function attach(S) {
+  S.wardrobe = Array.isArray(S.wardrobe) ? S.wardrobe : [];
+  S.gear = Array.isArray(S.gear) ? S.gear : [];
   const gm = { S, world: null, nav: makeNav(), navVersion: 0, events: [] };
   rebuildWorld(gm);
   return gm;
@@ -427,7 +429,14 @@ export function useItemAt(gm, x, y) {
     return { none: true };
   }
   if (def.kind === 'food') return { eat: sel.id };
-  if (def.kind === 'wear') { S.player.hat = def.hat; S.player.hatColor = def.hatColor; toast(gm, `You put on the ${def.name.toLowerCase()}.`); return { done: true }; }
+  if (def.kind === 'wear') {
+    S.wardrobe = S.wardrobe || [];
+    if (!S.wardrobe.includes(sel.id)) S.wardrobe.push(sel.id);
+    removeItem(S, sel.id, 1);
+    S.player.hat = def.hat; S.player.hatColor = def.hatColor;
+    toast(gm, `You put on the ${def.name.toLowerCase()} (saved in Wardrobe).`);
+    return { done: true };
+  }
   return { none: true };
 }
 function consume(gm, id, r) {
@@ -468,12 +477,15 @@ function venueUse(gm, f, sel) {
   if (!w.setup) {
     if (!count(S, 'kit')) { toast(gm, 'Bring the wedding kit from the greenhouse.'); return { done: true }; }
     removeItem(S, 'kit', 1); w.setup = true; orders.record(gm, 'wedding', null, 1);
+    if (!S.orders.some((o) => o.type === 'unwed')) {
+      S.orders.push({ id: 'unwed:' + w.venue, type: 'unwed', zone: null, n: 1, prog: 0, done: false, pay: D.ORDER_TYPES.unwed.pay, title: `Strike the wedding setup at ${w.name} (after ${cal.clockOf(w.at + 120)})`, unit: D.ORDER_TYPES.unwed.unit, venue: w.venue, bonus: true });
+    }
     toast(gm, S.time < w.at ? 'Chairs out, arch up, aisle runner down. Ready for the couple.' : 'Set up, but late.', S.time < w.at ? 'good' : 'warn');
     sound(gm, 'place');
     return { done: true };
   }
   if (S.time < w.at + 120) { toast(gm, 'The ceremony is still to come or under way. Strike it after.'); return { done: true }; }
-  if (!w.struck) { w.struck = true; addItem(S, 'kit', 1); orders.record(gm, 'unwed', null, 1); toast(gm, 'Wedding setup struck and packed.'); sound(gm, 'pickup'); return { done: true }; }
+  if (!w.struck) { w.struck = true; orders.record(gm, 'unwed', null, 1); toast(gm, 'Wedding setup struck and returned to the greenhouse.', 'good'); sound(gm, 'pickup'); return { done: true }; }
   toast(gm, 'All packed up.');
   return { done: true };
 }
@@ -538,9 +550,26 @@ export function takeSupply(gm, id, n) {
   hintOffHotbar(gm, [id]);
   return true;
 }
+export function returnSupplies(gm) {
+  const S = gm.S; let n = 0;
+  for (let i = 0; i < S.inv.length; i++) {
+    const it = S.inv[i];
+    if (it && D.ITEMS[it.id] && D.ITEMS[it.id].kind === 'material') { n += it.n; S.inv[i] = null; }
+  }
+  toast(gm, n ? `Returned ${n} unused supply item${n > 1 ? 's' : ''} to the greenhouse.` : 'No unused supplies in your pack to return.', n ? 'good' : 'info');
+  if (n) sound(gm, 'pickup');
+  return n;
+}
 export function storageTake(gm) {
-  const n = disp.takeFromStorage(gm);
-  toast(gm, n ? `Loaded ${n} display piece${n > 1 ? 's' : ''}. Place them on their marked stakes.` : 'Nothing to take out right now.', n ? 'good' : 'info');
+  const info = { blocked: 0 };
+  const n = disp.takeFromStorage(gm, info);
+  if (n === 0 && info.blocked > 0) {
+    toast(gm, 'Your pack is full. Return unused supplies at the greenhouse or put pieces away first.', 'warn');
+    sound(gm, 'nope');
+    return 0;
+  }
+  if (n > 0 && info.blocked > 0) toast(gm, `Loaded ${n} display piece${n > 1 ? 's' : ''}; pack is full — clear space for the rest.`, 'warn');
+  else toast(gm, n ? `Loaded ${n} display piece${n > 1 ? 's' : ''}. Place them on their marked stakes.` : 'Nothing to take out right now.', n ? 'good' : 'info');
   if (n) {
     sound(gm, 'pickup');
     const dispIds = gm.S.inv.filter((it) => it && D.ITEMS[it.id] && D.ITEMS[it.id].kind === 'display').map((it) => it.id);
@@ -553,12 +582,31 @@ export function storageReturn(gm) {
   toast(gm, n ? `Stored ${n} piece${n > 1 ? 's' : ''}.` : 'No display pieces to put away.');
   return n;
 }
+export function wearHat(gm, id) {
+  const S = gm.S, def = D.ITEMS[id];
+  if (!def || def.kind !== 'wear') return false;
+  S.wardrobe = S.wardrobe || [];
+  if (!S.wardrobe.includes(id)) return false;
+  S.player.hat = def.hat; S.player.hatColor = def.hatColor;
+  toast(gm, `You put on the ${def.name.toLowerCase()}.`);
+  return true;
+}
 export function shopList(S, id) { return D.SHOPS[id].stock.map(([item, price]) => ({ id: item, price })); }
 export function buy(gm, shop, id, n = 1) {
   const S = gm.S;
   const e = shopList(S, shop).find((x) => x.id === id);
   if (!e) return false;
   if (!cal.shopOpen(S, shop)) { toast(gm, 'Closed right now.'); return false; }
+  const def = D.ITEMS[id];
+  if (def && def.kind === 'wear') {
+    S.wardrobe = S.wardrobe || [];
+    if (S.wardrobe.includes(id)) { wearHat(gm, id); return false; }
+    if (S.money < e.price) { toast(gm, 'Not enough money.', 'warn'); sound(gm, 'nope'); return false; }
+    S.money -= e.price; S.wardrobe.push(id);
+    S.player.hat = def.hat; S.player.hatColor = def.hatColor;
+    sound(gm, 'coin'); toast(gm, `Bought ${def.name} (stored in Wardrobe).`, 'good');
+    return true;
+  }
   const cost = e.price * n;
   if (S.money < cost) { toast(gm, 'Not enough money.', 'warn'); sound(gm, 'nope'); return false; }
   const left = addItem(S, id, n), got = n - left;
@@ -665,7 +713,7 @@ export function sleep(gm, opts = {}) {
   for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n + (v.saw ? 8 : 0)); S.rate.n++; }
   S.stats.visitors += S.visitors.length;
   const open = S.orders.filter((o) => !o.done);
-  const penalizedOpen = open.filter((o) => !(o.type === 'peafowl' && o.spawnedAt != null && (S.time - o.spawnedAt) <= 30));
+  const penalizedOpen = open.filter((o) => !o.bonus && !(o.type === 'peafowl' && o.spawnedAt != null && (S.time - o.spawnedAt) <= 30));
   const earnedBonus = S.rateBonus;
   const openPenalty = -penalizedOpen.length;
   S.rateBonus += openPenalty;

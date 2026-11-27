@@ -642,7 +642,10 @@ export function inventoryScreen(gm, tab = 'items', pick = null) {
     ${i < sim.HOTBAR ? `<span class="k">${i + 1}</span>` : ''}${it ? `${icon(it.id)}${slotTulipBadge(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}</button>`).join('');
   const it = pick != null ? S.inv[pick] : sim.selected(S);
   const det = it ? itemDetail(gm, it, activeIdx) : '<span class="muted">Empty slot. Select another slot to swap an item here.</span>';
-  show(`<div class="panel">${head('Pack', `<span class="muted">${money(S.money)}</span>`)}<div class="grid" role="group" aria-label="Pack slots">${slots}</div><div class="detail">${det}</div><p class="pack-hint small muted">Tap two slots to swap · Top row = hotbar</p></div>`);
+  const ward = (S.wardrobe || []).length
+    ? `<div class="row" style="margin-top:8px"><span class="small muted">Wardrobe:</span>${S.wardrobe.map((wid) => { const d = D.ITEMS[wid]; const on = d && S.player.hat === d.hat && S.player.hatColor === d.hatColor; return `<button class="btn sm${on ? ' primary' : ''}" data-act="wear" data-arg="${esc(wid)}" ${on ? 'disabled' : ''}>${esc(D.itemName(wid))}${on ? ' ✓' : ''}</button>`; }).join('')}</div>`
+    : '';
+  show(`<div class="panel">${head('Pack', `<span class="muted">${S.inv.filter(Boolean).length}/${S.inv.length} · ${money(S.money)}</span>`)}<div class="grid" role="group" aria-label="Pack slots">${slots}</div><div class="detail">${det}</div>${ward}<p class="pack-hint small muted">Tap two slots to swap · Top row = hotbar</p></div>`);
 }
 function itemDetail(gm, it, slotIdx = 0) {
   const S = gm.S, def = D.ITEMS[it.id];
@@ -677,25 +680,35 @@ export function boardScreen(gm) {
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-act="open" data-arg="bed">Clock out…</button><button class="btn" data-act="open" data-arg="journal">Journal</button><button class="btn primary" data-act="close" data-focus>${primaryLabel}</button></div></div>`);
 }
 export function suppliesScreen(gm) {
-  const S = gm.S;
-  show(`<div class="panel">${head('Greenhouse supply bench')}
+  const S = gm.S, used = S.inv.filter(Boolean).length;
+  show(`<div class="panel">${head('Greenhouse supply bench', `<span class="muted">Pack: ${used}/${S.inv.length}</span>`)}
     <p class="small muted">The garden's own stock: take what today's work needs.</p>
     <ul class="list">${sim.supplyList(gm).map((e) => `<li class="li">${icon(e.id)}<div class="grow"><b>${esc(D.itemName(e.id))}</b>${e.id.startsWith('bulb:') ? tulipBadgeHtml(e.id.slice(5)) : ''}<div class="small muted">${esc(e.note)} · you have ${sim.count(S, e.id)}</div></div>
-      <button class="btn sm" data-act="supply" data-arg="${e.id}|1">Take 1</button>${e.max > 1 ? `<button class="btn sm" data-act="supply" data-arg="${e.id}|${Math.min(10, e.max)}">Take ${Math.min(10, e.max)}</button>` : ''}</li>`).join('')}</ul></div>`);
+      <button class="btn sm" data-act="supply" data-arg="${e.id}|1">Take 1</button>${e.max > 1 ? `<button class="btn sm" data-act="supply" data-arg="${e.id}|${Math.min(10, e.max)}">Take ${Math.min(10, e.max)}</button>` : ''}</li>`).join('')}</ul>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" data-act="returnSupplies">Return unused supplies</button></div></div>`);
 }
 export function storageScreen(gm) {
-  const S = gm.S, d = sim.doy(S);
+  const S = gm.S, d = sim.doy(S), used = S.inv.filter(Boolean).length;
   const line = (show) => { const c = sim.counts(gm, show), ph = sim.phase(show, d); return `<li class="li"><div class="grow"><b>${esc(sim.SHOWS[show].name)}</b><div class="small muted">${ph ? { install: 'Install window', live: 'Running', strike: 'Teardown' }[ph] : 'In storage'} · ${c.up}/${c.total} pieces out · ${c.ok} working${c.dark ? ` · ${c.dark} dark` : ''}${c.set ? ` · ${c.set} untested` : ''}</div></div></li>`; };
-  show(`<div class="panel">${head('Lights Storage')}
+  show(`<div class="panel">${head('Lights Storage', `<span class="muted">Pack: ${used}/${S.inv.length}</span>`)}
     <p class="small muted">Holiday Lights and Fall in the Woodlands pieces live here between seasons. The install crew sets the heavy pieces each night; you carry the rest out to their marked stakes and test every one with the light reel.</p>
     <ul class="list">${line('fall')}${line('hl')}</ul>
     <div class="row" style="gap:8px"><button class="btn primary" data-act="storage" data-arg="take">Load pieces to place</button><button class="btn" data-act="storage" data-arg="return">Put pieces away</button></div></div>`);
 }
 export function shopScreen(gm, shop) {
-  const S = gm.S, def = D.SHOPS[shop];
+  const S = gm.S, def = D.SHOPS[shop], ward = S.wardrobe || [];
+  const row = (e) => {
+    const it = D.ITEMS[e.id];
+    const owned = it && it.kind === 'wear' && ward.includes(e.id);
+    const wearing = owned && S.player.hat === it.hat && S.player.hatColor === it.hatColor;
+    const btn = owned
+      ? `<button class="btn sm" data-act="wear" data-arg="${e.id}" ${wearing ? 'disabled' : ''}>${wearing ? 'Wearing' : 'Wear'}</button>`
+      : `<button class="btn sm" data-act="buy" data-arg="${shop}|${e.id}|1" ${S.money >= e.price ? '' : 'disabled'}>Buy</button>`;
+    return `<li class="li">${icon(e.id)}<div class="grow"><b>${esc(D.itemName(e.id))}</b>${it.energy ? `<div class="small muted">+${it.energy} energy</div>` : it.kind === 'wear' ? '<div class="small muted">Wardrobe (no Pack slot)</div>' : ''}</div>
+      <span class="price">${owned ? 'Owned' : money(e.price)}</span>${btn}</li>`;
+  };
   show(`<div class="panel">${head(def.name, `<span class="muted">${money(S.money)}</span>`)}
-    <ul class="list">${sim.shopList(S, shop).map((e) => `<li class="li">${icon(e.id)}<div class="grow"><b>${esc(D.itemName(e.id))}</b>${D.ITEMS[e.id].energy ? `<div class="small muted">+${D.ITEMS[e.id].energy} energy</div>` : ''}</div>
-      <span class="price">${money(e.price)}</span><button class="btn sm" data-act="buy" data-arg="${shop}|${e.id}|1" ${S.money >= e.price ? '' : 'disabled'}>Buy</button></li>`).join('')}</ul>
+    <ul class="list">${sim.shopList(S, shop).map(row).join('')}</ul>
     <p class="small muted">Game prices.</p></div>`);
 }
 

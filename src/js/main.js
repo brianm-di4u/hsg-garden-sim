@@ -464,7 +464,9 @@ function onClick(e) {
     }
     case 'eat': sim.eat(gm, arg); drainEvents(); refreshModal(); break;
     case 'buy': { const [shop, id, n] = arg.split('|'); sim.buy(gm, shop, id, +n); drainEvents(); refreshModal(); break; }
+    case 'wear': sim.wearHat(gm, arg); drainEvents(); refreshModal(); break;
     case 'supply': { const [id, n] = arg.split('|'); sim.takeSupply(gm, id, +n); drainEvents(); refreshModal(); break; }
+    case 'returnSupplies': sim.returnSupplies(gm); drainEvents(); refreshModal(); break;
     case 'storage': if (arg === 'take') sim.storageTake(gm); else sim.storageReturn(gm); drainEvents(); refreshModal(); break;
     case 'jtab': app.ui.jTab = arg; refreshModal(); break;
     case 'htab': app.ui.hTab = arg; refreshModal(); break;
@@ -543,10 +545,11 @@ function compact() {
   return {
     ...base, year: sim.yearNo(S), day: S.day, doy: d, season: sim.season(S), dayOfSeason: sim.dayOfSeason(S), date: sim.dateLabel(S), realDate: sim.realDate(d),
     time: S.time, clock: sim.clock(S), weather: S.weather, freezeTonight: S.freezeTonight, money: S.money, energy: S.energy, maxEnergy: S.maxEnergy, seed: S.seed, tier: S.tier, rating: S.rating, livePulse: sim.livePulse(gm), readinessBanner: sim.readinessBanner(gm), hours: sim.hours(S), canRadioClockOut: sim.canRadioClockOut(S),
-    player: { x: +S.player.x.toFixed(3), y: +S.player.y.toFixed(3), tx: Math.floor(S.player.x), ty: Math.floor(S.player.y - 0.1), face: S.player.face, moving: S.player.moving },
+    player: { x: +S.player.x.toFixed(3), y: +S.player.y.toFixed(3), tx: Math.floor(S.player.x), ty: Math.floor(S.player.y - 0.1), face: S.player.face, moving: S.player.moving, hat: S.player.hat, hatColor: S.player.hatColor },
     zone: sim.zoneAt(gm, Math.floor(S.player.x), Math.floor(S.player.y - 0.1)).id,
     target: { x: t.x, y: t.y }, sel: S.sel, selItem: sim.selected(S)?.id || null, can: S.can,
     inv: S.inv.filter(Boolean).map((i) => ({ id: i.id, n: i.n })), invSlots: S.inv.map((i) => (i ? i.id : null)),
+    wardrobe: (S.wardrobe || []).slice(), gear: (S.gear || []).slice(),
     orders: S.orders.map((o) => ({ id: o.id, type: o.type, zone: o.zone, n: o.n, prog: o.prog, done: o.done, title: o.title })),
     counts: { litter: Object.keys(S.litter).length, leaves: Object.keys(S.leaves).length, weeds: Object.keys(S.weeds).length, grass: Object.keys(S.grass).length, beds: Object.keys(S.beds).length, limbs: Object.values(S.objs).filter((o) => o.t === 'limb').length, disp: Object.keys(S.disp).length },
     visitors: S.visitors.length, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(3), y: +b.y.toFixed(3), mode: b.mode })), wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
@@ -625,7 +628,9 @@ const hooks = {
         case 'teleport': gm.S.player.x = args[0] + 0.5; gm.S.player.y = args[1] + 0.9; if (args[2]) gm.S.player.face = args[2]; scene.snapCamera(gm); return true;
         case 'goto': { const p = gm.world.places[args[0]]; if (!p) return false; gm.S.player.x = p.x + 0.5; gm.S.player.y = p.y + 0.9; gm.S.player.face = args[1] || 'up'; scene.snapCamera(gm); return true; }
         case 'buy': return sim.buy(gm, args[0], args[1], args[2] ?? 1);
+        case 'wear': return sim.wearHat(gm, args[0]);
         case 'supply': return sim.takeSupply(gm, args[0], args[1] ?? 1);
+        case 'returnSupplies': return sim.returnSupplies(gm);
         case 'storageTake': return sim.storageTake(gm);
         case 'storageReturn': return sim.storageReturn(gm);
         case 'eat': return sim.eat(gm, args[0]);
