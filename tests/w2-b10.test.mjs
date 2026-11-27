@@ -261,4 +261,93 @@ export const tests = [
       t.equal(s.orders.find((o) => o.type === 'rake').prog, 1, 'raking leaves off Children\'s wading pool credits children rake order');
     },
   },
+  {
+    name: 'W1-S5-02: leaf-reactive Sugg G-scale model train + whistle, visible Year-2/3 utility cart, and distinct arched Full Moon / Sunrise / Floating Cloud bridges',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Sugg Model Train Garden: locomotive + 2 cars loop G.RAIL, halt on leaves, whistle back to life when raked clear, and honor reduced-motion.
+      await garden(t, { seed: 7, day: 5, at: 'trainYard', time: 720 });
+      await t.waitForStable();
+      await t.game('setState', { leaves: {} });
+      let s = await t.state();
+      const pos0 = s.train.pos;
+      t.expect(s.train.speed > 0.02, `model train runs smoothly on clear rails (speed=${s.train.speed})`);
+      s = await t.game('step', 45);
+      t.expect(s.train.pos !== pos0 && s.train.speed > 0.02, `model train advances along G.RAIL (${pos0} -> ${s.train.pos})`);
+      await t.shot('w2-b10-sugg-model-train');
+
+      // Put leaves on the rails -> train decelerates and halts (blocked = true, speed = 0).
+      await t.game('setState', { leaves: { '80,36': 2, '81,36': 2 } });
+      s = await t.game('step', 30);
+      t.equal(s.train.blocked, true, 'leaves on G.RAIL block the model train');
+      t.equal(s.train.speed, 0, 'model train physically halts when leaves block rails');
+      const haltedPos = s.train.pos;
+      s = await t.game('step', 10);
+      t.equal(s.train.pos, haltedPos, 'halted model train stays stopped until rails are cleared');
+
+      // Rake the leaves clear -> train whistles back to life and accelerates again!
+      await useOn(t, 'rake', 80, 36);
+      await useOn(t, 'rake', 81, 36);
+      s = await t.game('step', 20);
+      t.equal(s.train.blocked, false, 'raking rail leaves clears train block');
+      t.expect(s.train.whistleT > 0, `model train whistles back to life (whistleT=${s.train.whistleT})`);
+      t.expect(s.train.speed > 0.02, `model train accelerates back to cruising speed (${s.train.speed})`);
+      t.expect(s.toasts.some((x) => /model train whistles/i.test(x)), 'whistle toast celebrates train restarting');
+
+      // Verify whistle audio cue renders cleanly without clipping at full volume (WAVE-STANDARDS §7).
+      const wAudio = await t.page.evaluate(async () => {
+        window.__FV = { volume: 1 };
+        const r = await window.__game.audioRender('whistle', 1.5);
+        delete window.__FV;
+        return r;
+      });
+      t.expect(wAudio.peak > 0.01 && wAudio.peak < 0.95, `whistle cue renders cleanly without clipping at full volume (peak=${wAudio.peak})`);
+
+      // Reduced motion: train renders cleanly with 0 ambient particles spawned.
+      await t.page.evaluate(() => { window.__gwScene.R.reduced = true; window.__gwScene.R.particles.length = 0; });
+      await t.game('step', 20);
+      t.equal((await t.state()).particles, 0, 'reduced-motion keeps train particle count at 0');
+      await t.page.evaluate(() => { window.__gwScene.R.reduced = false; });
+
+      // 2) Visible Tier-2/3 electric utility cart on paved paths (dismounts on soft soil/beds).
+      await garden(t, { seed: 7, day: 5, tx: 76, ty: 49, time: 720 });
+      await t.game('setState', { tier: 2 });
+      t.equal((await t.state()).player.onCart, true, 'Tier-2 utility cart renders visibly on paved path');
+      await t.game('setState', { player: { tx: 64, ty: 42 } });
+      t.equal((await t.state()).player.onCart, false, 'Tier-2 utility cart dismounts cleanly onto soft lawn/beds');
+
+      // 3) Distinct arched stone/timber railings on Full Moon (68,58..59), Sunrise (73,64), and Floating Cloud (60,72) bridges.
+      await garden(t, { seed: 7, day: yd('sp', 12), tx: 69, ty: 61, time: 720 });
+      await t.waitForStable();
+      const brCheck = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene;
+        const CHUNK = 16, u = sc.R.cu;
+        const sampleAt = (wx, wy) => {
+          gm.S.player.x = wx; gm.S.player.y = wy; sc.snapCamera(gm); window.__game.act('render');
+          const cx = Math.floor(wx / CHUNK), cy = Math.floor(wy / CHUNK);
+          const key = [...sc.R.chunks.keys()].find((k) => k.includes(`|${cx},${cy}|`) && k.endsWith('|1|0'));
+          const ch = key ? sc.R.chunks.get(key) : null;
+          if (!ch) return null;
+          const x0 = Math.max(0, Math.round((wx - cx * CHUNK) * u)), y0 = Math.max(0, Math.round((wy - cy * CHUNK) * u));
+          const d = ch.getContext('2d').getImageData(Math.max(0, x0 - 2), Math.max(0, y0 - 2), 5, 5).data;
+          let r = 0, g = 0, b = 0, n = d.length / 4;
+          for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+          return { r: +(r / n).toFixed(1), g: +(g / n).toFixed(1), b: +(b / n).toFixed(1) };
+        };
+        const fullMoonDeck = sampleAt(68.4, 58.4);
+        const sunriseRail = sampleAt(73.05, 64.5); // west arched cedar-vermilion rail on N-S Sunrise Bridge
+        const sunriseDeck = sampleAt(73.5, 64.5);
+        const cloudDeck = sampleAt(60.4, 72.4);
+        return { fullMoonDeck, sunriseRail, sunriseDeck, cloudDeck };
+      });
+      // Sunrise Bridge has warm cedar-vermilion arched vertical timber rails (r clearly > b + 35) vs stone bridges.
+      t.expect(brCheck.sunriseRail && (brCheck.sunriseRail.r - brCheck.sunriseRail.b) > 35,
+        `Sunrise Bridge (73,64) renders distinct arched warm cedar-vermilion vertical rails (${JSON.stringify(brCheck.sunriseRail)})`);
+      // Floating Cloud Bridge (60,72) uses paler silver-granite stone deck than Full Moon's warmer sandstone (68,58).
+      t.expect(brCheck.cloudDeck && brCheck.fullMoonDeck && (brCheck.cloudDeck.r + brCheck.cloudDeck.g + brCheck.cloudDeck.b) > (brCheck.fullMoonDeck.r + brCheck.fullMoonDeck.g + brCheck.fullMoonDeck.b) + 15,
+        `Floating Cloud Bridge (${JSON.stringify(brCheck.cloudDeck)}) is visibly distinct paler granite than Full Moon Bridge (${JSON.stringify(brCheck.fullMoonDeck)})`);
+      await t.game('act', 'teleport', 72, 63, 'down');
+      await t.shot('w2-b10-sunrise-bridge');
+    },
+  },
 ];

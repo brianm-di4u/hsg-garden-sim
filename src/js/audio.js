@@ -98,6 +98,11 @@ const SOUNDS = {
   peacock: ({ tone }) => { tone(620, 0.32, 'sawtooth', 0.05, 380); tone(640, 0.36, 'sawtooth', 0.05, 420, 0.42); },
   bells: ({ tone }) => { [784, 659, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 'sine', 0.07, 0, i * 0.22)); },
   bird: ({ tone }) => { tone(2200, 0.08, 'sine', 0.05, 400); tone(2600, 0.1, 'sine', 0.05, -300, 0.12); },
+  whistle: ({ tone, noiseBurst }) => {
+    tone(587, 0.22, 'triangle', 0.11, 8); tone(740, 0.22, 'sine', 0.09, 10);
+    tone(587, 0.28, 'triangle', 0.11, 0, 0.28); tone(740, 0.28, 'sine', 0.09, 0, 0.28);
+    noiseBurst(0.18, 0.05, 1600, 0.02);
+  },
 };
 export function play(id) {
   if (A.mute || !ensure() || ac.state !== 'running') return;

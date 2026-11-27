@@ -109,6 +109,37 @@ gm.feeders = w.fixed.filter((f) => f.t === 'feeder');
 indexObjs(gm);
 gm.navVersion++;
 gm.zcache = null;
+gm.train = gm.train || { pos: 12.5, speed: 0.032, blocked: false, leaves: 0, whistleT: 0 };
+}
+export function trainPoint(pos) {
+const p = ((pos % 20) + 20) % 20;
+if (p < 6) return { x: 77.5 + p, y: 32.5, dx: 1, dy: 0 };
+if (p < 10) return { x: 83.5, y: 32.5 + (p - 6), dx: 0, dy: 1 };
+if (p < 16) return { x: 83.5 - (p - 10), y: 36.5, dx: -1, dy: 0 };
+return { x: 77.5, y: 36.5 - (p - 16), dx: 0, dy: -1 };
+}
+const TRAIN_MAX = 0.032;
+function tickTrain(gm) {
+const S = gm.S, tr = gm.train;
+if (!tr) return;
+if (tr.whistleT > 0) tr.whistleT--;
+const closed = cal.hours(S).mode === 'closed';
+let leaves = 0;
+for (const k of gm.railTiles) if (S.leaves[k]) leaves++;
+tr.leaves = leaves;
+const head = trainPoint(tr.pos), ahead = trainPoint(tr.pos + 0.7);
+const hitLeaf = !!(S.leaves[key(Math.floor(head.x), Math.floor(head.y))] || S.leaves[key(Math.floor(ahead.x), Math.floor(ahead.y))]);
+const want = closed ? 0 : (leaves === 0 ? TRAIN_MAX : (leaves >= 2 || hitLeaf ? 0 : TRAIN_MAX * 0.45));
+if (tr.speed < want) tr.speed = Math.min(want, tr.speed + 0.0018);
+else if (tr.speed > want) tr.speed = Math.max(want, tr.speed - 0.0025);
+tr.pos = (tr.pos + tr.speed) % 20;
+if (!closed && leaves > 0 && (tr.speed <= 0.001 || leaves >= 2 || hitLeaf)) tr.blocked = true;
+if (!closed && leaves === 0 && tr.blocked) {
+tr.blocked = false; tr.whistleT = 90;
+emit(gm, 'sound', { id: 'whistle' });
+toast(gm, 'The model train whistles and rolls back to life!', 'good');
+for (const v of S.visitors) if (Math.hypot(v.x - 80.5, v.y - 35) < 8) { v.emote = '♥'; v.emoteT = 120; }
+}
 }
 function indexObjs(gm) {
 gm.bonsai = [];
@@ -127,6 +158,7 @@ minute(gm);
 movePlayer(gm, input);
 moveNpcs(gm);
 crowd.crowdTick(gm);
+tickTrain(gm);
 }
 function checkLightsOpening(gm) {
 const S = gm.S;
@@ -934,6 +966,7 @@ export const tomorrowWedding = (S) => weddingForDay(S.seed, S.day + 1);
 export function startDay(gm, first) {
 const S = gm.S;
 S.time = D.DAY_START; S.tick = 0; S.autoPath = null; S.autoAct = null;
+if (gm.train) { gm.train.pos = 12.5; gm.train.speed = cal.hours(S).mode === 'closed' ? 0 : TRAIN_MAX; gm.train.blocked = false; gm.train.whistleT = 0; }
 S.energy = S.maxEnergy;
 garden.rollWeather(gm, first);
 garden.hydrateForRain(gm);
