@@ -66,7 +66,14 @@ export function hud(gm) {
   setText('h-money', `${money(S.money)} · ${S.rating.toFixed(1)}★`);
   setText('h-energy', `${Math.round(S.energy)}/${S.maxEnergy}`);
   const pct = Math.round(S.energy / S.maxEnergy * 100);
-  if (last.ebar !== pct) { last.ebar = pct; qs('#h-ebar').style.width = pct + '%'; qs('.h-energy').classList.toggle('low', S.energy <= 15); }
+  const low = S.energy <= 15;
+  if (last.ebar !== pct || last.elow !== low) {
+    last.ebar = pct; last.elow = low;
+    qs('#h-ebar').style.width = pct + '%';
+    qs('.h-energy').classList.toggle('low', low);
+    const lowEl = document.getElementById('h-elow');
+    if (lowEl) lowEl.hidden = !low;
+  }
   const p = S.player, zone = sim.zoneAt(gm, Math.floor(p.x), Math.floor(p.y - 0.1));
   const open = S.orders.filter((o) => !o.done);
   const sig = S.orders.map((o) => o.id + o.prog + (o.done ? 1 : 0)).join('|') + zone.name;
@@ -108,6 +115,12 @@ const bulbCodeSuffix = (id) => {
   const b = D.TULIP_BADGES[id.slice(5)];
   return b ? ` (${b.code})` : '';
 };
+const slotTulipBadge = (id) => {
+  if (!id || !id.startsWith('bulb:')) return '';
+  const k = id.slice(5), b = D.TULIP_BADGES[k];
+  if (!b) return '';
+  return `<span class="slot-tulip" data-cultivar="${esc(k)}" data-code="${b.code}" data-shape="${b.shape}" aria-hidden="true">${tulipShapeSvg(b.shape, b.color)}<span>${b.code}</span></span>`;
+};
 
 export function hotbar(gm) {
   const S = gm.S;
@@ -117,7 +130,7 @@ export function hotbar(gm) {
   const cap = D.CAN_CAP[S.tier];
   const hb = qs('#hotbar');
   hb.innerHTML = S.inv.slice(0, sim.HOTBAR).map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}" data-act="hot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + (it.n > 1 ? ' ×' + it.n : '') : 'empty'}${i === S.sel ? ' (selected)' : ''}">
-      <span class="k">${i + 1}</span>${it ? `${icon(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}
+      <span class="k">${i + 1}</span>${it ? `${icon(it.id)}${slotTulipBadge(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}
       ${it && it.id === 'can' ? `<span class="jug"><i style="width:${Math.round(S.can / cap * 100)}%"></i></span>` : ''}</button>`).join('');
   if (hb.scrollWidth > hb.clientWidth) hb.querySelector('.slot.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -126,6 +139,9 @@ export function resetHud() {
   questExpanded = false;
   const qEl = qs('#h-quest');
   if (qEl) { qEl.classList.remove('expanded'); qEl.setAttribute('aria-expanded', 'false'); }
+  qs('.h-energy')?.classList.remove('low');
+  const lowEl = document.getElementById('h-elow');
+  if (lowEl) lowEl.hidden = true;
 }
 const nameOf = (S, id) => (D.ITEMS[id] && D.ITEMS[id].kind === 'tool' ? D.toolName(id, S.tier) : D.itemName(id));
 
@@ -188,14 +204,28 @@ export function describeTarget(gm) {
 }
 
 // ---------- toasts ----------
+const TOAST_IC = { info: 'i', good: '✓', warn: '▲', quest: '✦' };
 export function toast(text, kind = 'info') {
+  const k = TOAST_IC[kind] ? kind : 'info';
   const box = qs('#toasts');
-  const same = [...box.children].find((c) => c.dataset.text === text);
-  if (same) { same.dataset.n = (+same.dataset.n || 1) + 1; same.textContent = text + '  ×' + same.dataset.n; clearTimeout(same._t); same._t = setTimeout(() => same.remove(), 2800); }
+  const same = [...box.children].find((c) => c.dataset.text === text && c.dataset.kind === k);
+  if (same) {
+    same.dataset.n = (+same.dataset.n || 1) + 1;
+    const msg = same.querySelector('.toast-msg');
+    if (msg) msg.textContent = text + '  ×' + same.dataset.n;
+    clearTimeout(same._t);
+    same._t = setTimeout(() => same.remove(), k === 'quest' ? 4200 : 2800);
+  }
   const el = same || document.createElement('div');
-  if (!same) { el.className = 'toast ' + kind; el.textContent = text; el.dataset.text = text; box.appendChild(el); }
+  if (!same) {
+    el.className = 'toast ' + k;
+    el.dataset.text = text;
+    el.dataset.kind = k;
+    el.innerHTML = `<span class="toast-ic" aria-hidden="true">${TOAST_IC[k]}</span><span class="toast-msg">${esc(text)}</span>`;
+    box.appendChild(el);
+  }
   while (box.children.length > 3) box.firstChild.remove();
-  if (!same) el._t = setTimeout(() => el.remove(), kind === 'quest' ? 4200 : 2800);
+  if (!same) el._t = setTimeout(() => el.remove(), k === 'quest' ? 4200 : 2800);
   const sr = qs('#sr'); sr.textContent = ''; sr.textContent = text;
   app.toastLog.push(text); if (app.toastLog.length > 30) app.toastLog.shift();
 }
@@ -308,7 +338,7 @@ export function confirmQuitScreen(saveLocked = false) {
 export function inventoryScreen(gm, tab = 'items', pick = null) {
   const S = gm.S;
   const slots = S.inv.map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}${i === pick ? ' pick' : ''}" data-act="slot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + ' ×' + it.n : 'empty'}">
-    ${i < sim.HOTBAR ? `<span class="k">${i + 1}</span>` : ''}${it ? `${icon(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}</button>`).join('');
+    ${i < sim.HOTBAR ? `<span class="k">${i + 1}</span>` : ''}${it ? `${icon(it.id)}${slotTulipBadge(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}</button>`).join('');
   const it = pick != null ? S.inv[pick] : sim.selected(S);
   const det = it ? itemDetail(gm, it) : '<span class="muted">Select an item. Click two slots to swap them; slots 1–8 are the hotbar.</span>';
   show(`<div class="panel">${head('Pack', `<span class="muted">${money(S.money)}</span>`)}<div class="grid">${slots}</div><div class="detail">${det}</div></div>`);

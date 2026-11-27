@@ -553,7 +553,7 @@ const hooks = {
         case 'talk': { const d = sim.talk(gm, args[0]); if (d) openModal('dialog', d); return d; }
         case 'give': return sim.give(gm, args[0], args[1]);
         case 'card': openModal('card', { kicker: 'Garden notes', title: args[1] || 'Garden notes', facts: args[0] || [] }); return true;
-        case 'toast': ui.toast(args[0]); return true;
+        case 'toast': ui.toast(args[0], args[1]); return true;
         case 'close': closeModal(); return true;
         case 'closeAll': closeModal(true); return true;
         case 'cardNext': cardNext(); return true;
