@@ -138,6 +138,8 @@ function openModal(name, data) {
     case 'settings': ui.settingsScreen(app.ui.rebinding); break;
     case 'help': ui.helpScreen(); break;
     case 'about': ui.aboutScreen(); break;
+    case 'confirmNewGame': ui.confirmNewGameScreen(data); break;
+    case 'confirmQuit': ui.confirmQuitScreen(app.saveLocked); break;
     case 'pause': ui.pauseScreen(app.storageOK && !app.saveLocked, app.saveLocked); break;
     case 'bed': ui.bedScreen(gm); break;
     case 'sign': ui.signScreen(data); if (D.SIGNS[data]) sim.readFacts(gm.S, D.SIGNS[data].facts); break;
@@ -268,6 +270,7 @@ function onKeyDown(e) {
       e.preventDefault();
       if (['card', 'summary'].includes(app.ui.modal)) return cardNext();
       if (app.ui.modal === 'title') return;
+      if (app.ui.modal === 'confirmQuit') return openModal('pause');
       return closeModal();
     }
     if ((act === 'inv' && app.ui.modal === 'inventory') || (act === 'journal' && app.ui.modal === 'journal')) { e.preventDefault(); return closeModal(); }
@@ -366,8 +369,20 @@ function onClick(e) {
     case 'close': closeModal(); break;
     case 'cardnext': cardNext(); break;
     case 'continue': continueGame(); break;
-    case 'newgame': newGame({}); break;
-    case 'title': toTitle(); break;
+    case 'newgame': {
+      const s = readSave();
+      const locked = app.saveLocked || (s && s.code === 'FUTURE_VERSION');
+      if (locked) openModal('confirmNewGame', { saveLocked: true });
+      else if (s && !s.error) openModal('confirmNewGame', { date: sim.dateLabel(s), money: s.money, saveLocked: false });
+      else newGame({});
+      break;
+    }
+    case 'newgameConfirm': newGame({}); break;
+    case 'title':
+      if (app.ui.scene === 'game' && (!app.storageOK || app.saveLocked)) openModal('confirmQuit');
+      else toTitle();
+      break;
+    case 'titleConfirm': toTitle(); break;
     case 'save': ui.toast(saveGame() ? 'Game saved.' : app.saveLocked ? SAVE_LOCKED_MSG : 'Saving is unavailable here.', app.saveLocked || !app.storageOK ? 'warn' : 'good'); break;
     case 'hot': gm.S.sel = +arg; break;
     case 'slot': {

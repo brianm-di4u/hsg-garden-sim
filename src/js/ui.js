@@ -230,6 +230,21 @@ export function titleScreen(hasSave, saveInfo) {
   </div>`, 'title');
 }
 
+export function confirmNewGameScreen(info = {}) {
+  const locked = !!info.saveLocked;
+  const title = locked ? 'Start without saving?' : 'Replace saved game?';
+  const body = locked
+    ? '<p>A save from a newer version was found; this visit will not overwrite it.</p><p class="small muted">You can still start a new game, but progress from this visit will not be saved.</p>'
+    : `<p>Starting a new game will replace your current save${info.date ? ` (<b>${esc(info.date)} · ${money(info.money ?? 0)}</b>)` : ''}.</p><p class="small muted">Choose Continue on the title screen if you want to keep that garden.</p>`;
+  const confirmLabel = locked ? 'Play without saving' : 'Replace saved game';
+  show(`<div class="panel" style="max-width:28rem" role="dialog" aria-label="${esc(title)}"><h2>${esc(title)}</h2>
+    ${body}
+    <div style="display:grid;gap:8px;margin-top:12px">
+      <button class="btn primary" data-act="close" data-focus>Cancel</button>
+      <button class="btn" data-act="newgameConfirm">${esc(confirmLabel)}</button>
+    </div></div>`);
+}
+
 export function helpScreen() {
   const k = app.settings.keys;
   const kb = (a) => k[a].map((x) => `<span class="kbd">${esc(keyName(x))}</span>`).join(' ');
@@ -277,6 +292,18 @@ export function pauseScreen(canSave, saveLocked = false) {
     </div>${note}</div>`);
 }
 
+export function confirmQuitScreen(saveLocked = false) {
+  const detail = saveLocked
+    ? 'A save from a newer version was found; this visit will not overwrite it. Quitting to the title screen will discard this unsaved session.'
+    : 'Saving is unavailable in this browser. Quitting to the title screen will lose your current session.';
+  show(`<div class="panel" style="max-width:28rem" role="dialog" aria-label="Quit without saving?"><h2>Quit without saving?</h2>
+    <p>${esc(detail)}</p>
+    <div style="display:grid;gap:8px;margin-top:12px">
+      <button class="btn primary" data-act="open" data-arg="pause" data-focus>Cancel</button>
+      <button class="btn" data-act="titleConfirm">Quit without saving</button>
+    </div></div>`);
+}
+
 // ---------- pack ----------
 export function inventoryScreen(gm, tab = 'items', pick = null) {
   const S = gm.S;
@@ -300,10 +327,12 @@ export function boardScreen(gm) {
   const S = gm.S;
   const li = (o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow"><b>${o.done ? '✓' : '◇'} ${esc(o.title)}</b><div class="small muted">${esc(D.ORDER_TYPES[o.type].unit)} · +$${o.pay}</div></div><span class="small">${o.done ? 'Done' : esc(sim.progressText(o))}</span></li>`;
   const w = S.wedding;
+  const open = S.orders.filter((o) => !o.done).length;
+  const primaryLabel = open > 0 && S.time < 900 ? 'Start shift' : 'Close';
   show(`<div class="panel">${head('Work-order board')}
     <p class="small muted">${esc(sim.dateLabel(S))} (${esc(sim.realDate(sim.doy(S)))}). Visitors today: about ${S.attend}. ${w ? `Wedding: ${esc(w.name)} at ${sim.clockOf(w.at)}.` : ''} ${S.freezeTonight ? '<b>Hard freeze forecast tonight.</b>' : ''}</p>
     <ul class="list">${S.orders.map(li).join('') || '<li class="muted">No orders today.</li>'}</ul>
-    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="open" data-arg="journal">Journal</button><button class="btn primary" data-act="open" data-arg="bed">Clock out…</button></div></div>`);
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-act="open" data-arg="bed">Clock out…</button><button class="btn" data-act="open" data-arg="journal">Journal</button><button class="btn primary" data-act="close" data-focus>${primaryLabel}</button></div></div>`);
 }
 export function suppliesScreen(gm) {
   const S = gm.S;
@@ -416,11 +445,16 @@ export function dialogScreen(d, gm) {
 }
 export function bedScreen(gm) {
   const S = gm.S, open = S.orders.filter((o) => !o.done).length;
-  show(`<div class="panel" style="max-width:28rem"><h2>Clock out?</h2>
-    <p>It is ${sim.clock(S)}. Clocking out ends the day: you are paid, the Garden Rating is tallied, the night crew does its rounds, and the game saves.</p>
+  const early = S.time < 900 && open > 0;
+  const saveClause = !app.storageOK || app.saveLocked ? 'this visit is not saved' : 'the game saves';
+  const btns = early
+    ? '<button class="btn primary" data-act="close" data-focus>Not yet</button><button class="btn" data-act="sleep">Clock out</button>'
+    : '<button class="btn primary" data-act="sleep" data-focus>Clock out</button><button class="btn" data-act="close">Not yet</button>';
+  show(`<div class="panel" style="max-width:28rem" role="dialog" aria-label="Clock out?"><h2>Clock out?</h2>
+    <p>It is ${sim.clock(S)}. Clocking out ends the day: you are paid, the Garden Rating is tallied, the night crew does its rounds, and ${saveClause}.</p>
     ${open ? `<p class="small">${open} order${open > 1 ? 's are' : ' is'} still open.</p>` : ''}
     ${sim.hours(S).mode === 'lights' && S.time < 1290 ? '<p class="small">Holiday Lights is still running tonight. Dark pieces left unfixed cost the rating.</p>' : ''}
-    <div style="display:grid;gap:8px"><button class="btn primary" data-act="sleep" data-focus>Clock out</button><button class="btn" data-act="close">Not yet</button></div></div>`);
+    <div style="display:grid;gap:8px">${btns}</div></div>`);
 }
 export function signScreen(kind) {
   const s = D.SIGNS[kind];

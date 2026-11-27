@@ -89,6 +89,8 @@ export const tests = [
       await t.shot('w1-b05-future-save-pause');
 
       await click(t, 'title');
+      t.equal((await t.state()).modal, 'confirmQuit', 'unsaved quit prompts for 1-step confirmation while saveLocked');
+      await click(t, 'titleConfirm');
       s = await t.state();
       t.equal(s.scene, 'title', 'quit returns to title');
       t.equal(s.saveLocked, true, 'saveLocked remains true after returning to title');
