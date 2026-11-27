@@ -117,7 +117,7 @@ nachos: { name: 'Nachos', kind: 'food', energy: 25, ic: ['wedge', '#f4c430', '#e
 lemonade: { name: 'Lemonade', kind: 'food', energy: 12, ic: ['bottle', '#f8e870', '#f4f0d0'] },
 cookie: { name: 'Cookie', kind: 'food', energy: 10, ic: ['round', '#c8904a', '#6a3a1a'] },
 cocoa: { name: 'Hot chocolate', kind: 'food', energy: 15, ic: ['cup', '#7a4a2a', '#f4ead8'] },
-'hat:cap': { name: 'Garden cap', kind: 'wear', hat: 'cap', hatColor: '#3a6a3a', ic: ['bag', '#3a6a3a', '#2a4a2a'] },
+'hat:cap': { name: 'Garden cap', kind: 'wear', hat: 'cap', hatColor: '#c49a52', ic: ['bag', '#c49a52', '#8a6a3a'] },
 'hat:brim': { name: 'Wide-brim sun hat', kind: 'wear', hat: 'brim', hatColor: '#c8a870', ic: ['bag', '#c8a870', '#8a6a3a'] },
 'hat:toque': { name: 'Knit winter hat', kind: 'wear', hat: 'toque', hatColor: '#a8323a', ic: ['bag', '#a8323a', '#f4f0ea'] },
 };

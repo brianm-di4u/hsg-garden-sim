@@ -7,8 +7,10 @@ import {ART,img as artImg} from './assets.js';
 import {bakeTerrain,terrainReady} from './terrain.js';
 import * as PA from './painted.js';
 import * as GA from './garden.js';
+import {OUTLINE as SPRITE_OUTLINE} from './sprites.js';
 import {noise} from '../sim/rng.js';
-const CHUNK=16;
+const CHUNK=16,TALL_FADE=new Set(['chapel','treehouse','carillon']);
+export const KEEPER_LOOK={shirt:'#d8c088',pants:'#2f3b34',hair:'#3b2a1c',skin:2,hat:'cap',hatColor:'#c49a52',outline:SPRITE_OUTLINE};
 export const SURFACE_SHADER=SURFACE_SHADER_CONFIG;
 export const LIGHTING=LIGHTING_CONFIG;
 export const WINDOWS=WINDOW_ANCHORS;
@@ -156,7 +158,7 @@ else if(st.st==='dark')beacons.push({kind:'fault',wx:m.x+0.8,wy:m.y-0.55,cutX:m.
 const shR=m.item==='hl:rose'?0.62:m.item==='hl:arch'?0.56:m.item==='hl:cocoa'?0.48:m.item==='hl:blossom'?0.28:0.4;
 list.push({y:m.y+0.92,sh:[m.x+0.5,m.y+0.93,shR,0.72],dispSh:true,d:()=>ctx.drawImage(sp.c,(m.x+0.5)*u+sp.ox,(m.y+0.95)*u+sp.oy)});
 }
-R.drawnBuildings=[];
+R.drawnBuildings=[];R.fadedTrees=[];R.fadedBuildings=[];
 const vx0=cam.x*u,vy0=cam.y*u,vx1=vx0+R.canvas.width,vy1=vy0+R.canvas.height;
 for(const b of gm.world.buildings){
 const bb=PA.buildingBounds(b,u);
@@ -164,7 +166,8 @@ if(!bb||bb.x+bb.w<vx0||bb.x>vx1||bb.y+bb.h<vy0||bb.y>vy1)continue;
 const sp=PA.buildingSprite(b,u,S.weather==='snow');
 if(sp){
 R.drawnBuildings.push(b.id);
-list.push({y:b.y+b.h-0.02,d:()=>{ctx.drawImage(sp.c,sp.x,sp.y);if(b.label)buildingLabel(ctx,b,sp,u);}});
+const bFade=TALL_FADE.has(b.id)&&pl.y<b.y+b.h-0.02&&pl.x*u>sp.x-u*0.15&&pl.x*u<sp.x+sp.w+u*0.15&&(pl.y-0.6)*u>sp.y&&(pl.y-0.6)*u<sp.y+sp.h;
+list.push({y:b.y+b.h-0.02,d:()=>{if(bFade){ctx.globalAlpha=0.42;R.fadedBuildings.push(b.id);}ctx.drawImage(sp.c,sp.x,sp.y);ctx.globalAlpha=1;if(b.label)buildingLabel(ctx,b,sp,u);}});
 }
 }
 if(S.wedding&&S.wedding.setup&&!S.wedding.struck){const f=gm.world.fixed.find((x)=>x.t==='venue'&&x.k===S.wedding.venue);if(f&&inView(f.x,f.y))list.push({y:f.y+1.2,d:()=>weddingSetup(ctx,f,u)});}
@@ -208,7 +211,7 @@ if(art)ctx.drawImage(art.c,b.x*u+art.ox,b.y*u+art.oy);
 else {const sp=GA.peafowlSprite(b,u,frame);ctx.drawImage(sp.c,b.x*u+sp.ox,b.y*u+sp.oy);}
 }});
 }
-const look={shirt:'#3a6a3a',pants:'#4a4238',hair:'#3b2a1c',skin:2,hat:pl.hat||'cap',hatColor:pl.hatColor};
+const look={shirt:KEEPER_LOOK.shirt,pants:KEEPER_LOOK.pants,hair:KEEPER_LOOK.hair,skin:KEEPER_LOOK.skin,hat:pl.hat||'cap',hatColor:pl.hatColor||KEEPER_LOOK.hatColor};
 const onCart=(S.tier||1)>=2&&isPaved(sim.ground(gm,Math.floor(pl.x),Math.floor(pl.y-0.1)));
 R.onCart=onCart;
 list.push({y:pl.y+0.001,sh:[pl.x,pl.y,onCart?0.52:0.3],d:()=>{
@@ -234,8 +237,19 @@ R.lastShadows={count:shadowCount,sunA:+sun.a.toFixed(3),plants:list.filter((it)=
 list.sort((a,b)=>a.y-b.y);
 if(ui.showTarget){
 const t=ui.targetOverride||sim.target(gm);
-ctx.lineWidth=Math.max(2,u*0.06);ctx.strokeStyle='rgba(20,16,12,0.85)';ctx.strokeRect(t.x*u+u*0.06,t.y*u+u*0.06,u*0.88,u*0.88);
-ctx.strokeStyle='rgba(255,250,235,0.95)';ctx.lineWidth=Math.max(1,u*0.03);ctx.strokeRect(t.x*u+u*0.06,t.y*u+u*0.06,u*0.88,u*0.88);
+const x0=t.x*u+u*0.07,x1=(t.x+1)*u-u*0.07,y0=t.y*u+u*0.18,y1=(t.y+1)*u-u*0.06,ch=u*0.09,arm=u*0.21;
+const corners=()=>{
+ctx.beginPath();
+ctx.moveTo(x0,y0+ch+arm);ctx.lineTo(x0,y0+ch);ctx.lineTo(x0+ch,y0);ctx.lineTo(x0+ch+arm,y0);
+ctx.moveTo(x1-ch-arm,y0);ctx.lineTo(x1-ch,y0);ctx.lineTo(x1,y0+ch);ctx.lineTo(x1,y0+ch+arm);
+ctx.moveTo(x1,y1-ch-arm);ctx.lineTo(x1,y1-ch);ctx.lineTo(x1-ch,y1);ctx.lineTo(x1-ch-arm,y1);
+ctx.moveTo(x0+ch+arm,y1);ctx.lineTo(x0+ch,y1);ctx.lineTo(x0,y1-ch);ctx.lineTo(x0,y1-ch-arm);
+ctx.stroke();
+};
+ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ctx.strokeStyle='rgba(58,42,32,0.82)';ctx.lineWidth=Math.max(2.5,u*0.07);corners();
+ctx.strokeStyle='rgba(242,239,228,0.95)';ctx.lineWidth=Math.max(1.2,u*0.032);corners();
+ctx.restore();
 }
 R.signs=[];
 for(const it of list)it.d();
@@ -294,7 +308,7 @@ const L=sim.plantLook(o,d,yr);
 const wrap=gm.markerMap[x+','+y];
 const st=wrap&&wrap.wrap?S.disp[wrap.id]:null;
 const bx=(x+0.5)*u,by=(y+0.92)*u;
-const behind=(sp)=>{const px=pl.x*u,py=(pl.y-0.6)*u;return pl.y<y+0.92&&px>bx+sp.ox+u*0.2&&px<bx+sp.ox+sp.c.width-u*0.2&&py>by+sp.oy&&py<by;};
+const behind=(sp)=>{const px=pl.x*u,py=(pl.y-0.6)*u;return pl.y<y+0.92&&px>bx+sp.ox-u*0.15&&px<bx+sp.ox+sp.c.width+u*0.15&&py>by+sp.oy&&py<by;};
 const art=PA.treeArt(o.k,P.sea);
 const painted=art&&(!L.bloom||art.endsWith('-'+P.sea)||art==='tree-magnolia')?PA.treeSprite(o.k,P.sea,u,x,y):null;
 if(ART.on&&!painted&&art)R.fallback.add(art);
@@ -306,7 +320,7 @@ const wrapDraw=st
 if(st&&st.st==='dark')beacons.push({kind:'fault',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
 else if(st&&st.st==='set')beacons.push({kind:'inspect',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
 else if(wrap&&wrap.wrap&&!st&&d===yd('fa',26))beacons.push({kind:'wrap',wx:x+0.82,wy:y+0.15,cutX:x+0.5,cutY:y+0.45});
-return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy},d:()=>{const b=behind(sp);if(b)ctx.globalAlpha=0.45;ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy);ctx.globalAlpha=1;if(wrapDraw)wrapDraw();}};
+return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy},d:()=>{const b=behind(sp);if(b){ctx.globalAlpha=0.38;R.fadedTrees.push(x+','+y);}ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy);ctx.globalAlpha=1;if(wrapDraw)wrapDraw();}};
 }
 if(o.t==='plant'){
 const L=sim.plantLook(o,d,yr);

@@ -174,10 +174,10 @@ const SIGN_FONT_ART = 'Outfit, system-ui, sans-serif';
 export function drawPerson(ctx, look, face, frame, u) {
   const cx = u / 2, by = u * 1.5;
   const skin = SKINS[look.skin ?? 1];
-  const lw = Math.max(1, u * 0.05);
+  const lw = Math.max(1, u * 0.05), pOut = '#3a2a20';
   ell(ctx, cx, by - u * 0.06, u * 0.3, u * 0.09, 'rgba(0,0,0,0.28)');
   const step = frame ? u * 0.07 : 0;
-  ctx.lineWidth = lw; ctx.strokeStyle = OUT;
+  ctx.lineWidth = lw; ctx.strokeStyle = pOut;
   // legs
   for (const [lx, off] of [[-0.14, step], [0.04, -step]]) { ctx.fillStyle = look.pants; ctx.fillRect(cx + lx * u, by - u * 0.42 + Math.max(0, off), u * 0.12, u * 0.36 - Math.abs(off)); ctx.strokeRect(cx + lx * u, by - u * 0.42 + Math.max(0, off), u * 0.12, u * 0.36 - Math.abs(off)); }
   // body
@@ -209,7 +209,7 @@ export function drawPerson(ctx, look, face, frame, u) {
 function hat(ctx, kind, cx, hy, u, look) {
   const C = { brim: '#5a4430', cap: '#2b4c9b', toque: '#ffffff', beanie: '#a8323a' }, col = (look && look.hatColor) || C[kind];
   if (!kind || kind === 'none' || !col) return;
-  ctx.strokeStyle = OUT; ctx.lineWidth = Math.max(1, u * 0.04); ctx.fillStyle = col;
+  ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = Math.max(1, u * 0.04); ctx.fillStyle = col;
   if (kind === 'brim') { ell(ctx, cx, hy - u * 0.12, u * 0.33, u * 0.08, col); ctx.fillStyle = col; rr(ctx, cx - u * 0.17, hy - u * 0.36, u * 0.34, u * 0.24, u * 0.06); ctx.fill(); ctx.stroke(); }
   else if (kind === 'cap') { ctx.beginPath(); ctx.arc(cx, hy - u * 0.06, u * 0.23, Math.PI, 0); ctx.fill(); ctx.stroke(); ell(ctx, cx + u * 0.12, hy - u * 0.06, u * 0.16, u * 0.05, shade(col, -0.2)); }
   else if (kind === 'toque') { rr(ctx, cx - u * 0.17, hy - u * 0.5, u * 0.34, u * 0.36, u * 0.12); ctx.fill(); ctx.stroke(); }

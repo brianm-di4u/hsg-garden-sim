@@ -40,7 +40,7 @@ const seed = (opts.seed ?? 1) >>> 0;
 const S = {
 v: VERSION, seed, day: opts.day ?? 0, time: D.DAY_START, tick: 0, weather: 'clear', freezeTonight: false,
 money: opts.money ?? 40, earned: 0, energy: D.MAX_ENERGY, maxEnergy: D.MAX_ENERGY, rs: hash(seed, 'run') | 0, crs: { rs: hash(seed, 'crowd') | 0 },
-player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#3a6a3a' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), wardrobe: [], gear: [], sponsors: [], can: D.CAN_CAP[1], tier: 1,
+player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#c49a52' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), wardrobe: [], gear: [], sponsors: [], can: D.CAN_CAP[1], tier: 1,
 objs: {}, weeds: {}, leaves: {}, litter: {}, grass: {}, mulch: {}, beds: {}, covered: {}, watered: {}, bulbCredited: {}, bulbCreditedDay: {},
 disp: {}, orders: [], daystats: {}, rate: { sum: 0, n: 0 }, rateBonus: 0, ratingHist: [], rating: 3,
 visitors: [], vseq: 0, peafowl: [], peafowlInBeds: {}, attend: 0, wedding: null, feedersDay: -99, feederFilled: {}, fairy: null,

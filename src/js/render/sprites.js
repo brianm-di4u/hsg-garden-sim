@@ -11,7 +11,7 @@ export const BASE_LAYERS = ['skin', 'hair', 'shirt', 'legs', 'fixed'];
 export const OVERLAYS = ['hat-brim', 'hat-fedora', 'hat-cap', 'hat-helmet', 'hat-bonnet', 'hat-scarf', 'hat-toque', 'hat-capfur', 'beard', 'glasses'];
 const HAT_ROW = { brim: 0, fedora: 1, cap: 2, helmet: 3, bonnet: 4, scarf: 5, toque: 6, 'cap-fur': 7 };
 export const HAT_COL = { brim: '#7a5a38', cap: '#2b4c9b', fedora: '#3a3434', bonnet: '#c9ad7e', toque: '#f6f4ee', scarf: '#a9432c', 'cap-fur': '#6a5038', helmet: '#f2a541' };
-const OUTLINE = '#2a1c14';
+export const OUTLINE = '#3a2a20';
 
 // frame: 'idle' | 'walk0'..'walk3' | 'use0' | 'use1'
 export function cellIndex(face, frame) {

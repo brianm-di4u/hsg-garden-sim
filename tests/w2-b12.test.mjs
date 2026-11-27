@@ -195,4 +195,132 @@ export const tests = [
       if (t.viewport === 'desktop') await t.shot('w2-b12-p-n01-stakes');
     },
   },
+  {
+    name: 'W2-S1-03: single-tint khaki/slate/tan keeper palette (#3a2a20 outline), grounded chamfered corner reticle behind actors, and widened +0.15u canopy fade @ 0.38 alpha + tall spire 0.42 fade',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { day: yd('sp', 6), at: 'gate', time: 700 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const KL = sc.KEEPER_LOOK;
+        const st = window.__game.getState();
+
+        // 1) Verify keeper rendered sprite contains sunlit khaki-ochre shirt, dark slate-pine trousers, tan cap, and warm-umber #3a2a20 outline (zero #2a1c14).
+        const pl = gm.S.player;
+        pl.x = 89.5; pl.y = 53.9; pl.face = 'up';
+        sc.snapCamera(gm);
+        // Spy on strokeRect (must NOT be used for target reticle) and globalAlpha values.
+        const origStrokeRect = CanvasRenderingContext2D.prototype.strokeRect;
+        let reticleStrokeRects = 0;
+        CanvasRenderingContext2D.prototype.strokeRect = function (...args) {
+          if (this.canvas === sc.R.canvas) reticleStrokeRects++;
+          return origStrokeRect.apply(this, args);
+        };
+        try {
+          window.__game.act('render');
+        } finally {
+          CanvasRenderingContext2D.prototype.strokeRect = origStrokeRect;
+        }
+        const sp = sc.painted.personSprite('player-check', { shirt: KL.shirt, pants: KL.pants, hair: KL.hair, skin: KL.skin, hat: pl.hat, hatColor: pl.hatColor }, 'down', 'idle', Math.max(48, sc.R.u));
+        const pd = sp.c.getContext('2d').getImageData(0, 0, sp.c.width, sp.c.height).data;
+        let khakiPx = 0, oliveGreenPx = 0, umberOutPx = 0, oldDarkOutPx = 0;
+        for (let i = 0; i < pd.length; i += 4) {
+          if (pd[i + 3] < 200) continue;
+          const r = pd[i], g = pd[i + 1], b = pd[i + 2];
+          // Khaki-ochre shirt/cap tones: warm (r > g > b, r >= 135, r - b >= 30)
+          if (r >= 135 && r > g && g > b && (r - b) >= 30) khakiPx++;
+          // Old olive-green shirt (#3a6a3a) signature: g dominates both r and b strongly
+          if (g > r + 18 && g > b + 18 && g > 70) oliveGreenPx++;
+          // Warm-umber outline #3a2a20 (58,42,32) vs old #2a1c14 (42,28,20)
+          if (Math.abs(r - 58) <= 8 && Math.abs(g - 42) <= 8 && Math.abs(b - 32) <= 8) umberOutPx++;
+          if (Math.abs(r - 42) <= 4 && Math.abs(g - 28) <= 4 && Math.abs(b - 20) <= 4) oldDarkOutPx++;
+        }
+
+        // 2) Verify grounded chamfered corner reticle: corner pixel on target tile (89, 52) is bright parchment, while top-center (89.5, 52.06) is NOT boxed.
+        const c = sc.R.canvas, ctx = c.getContext('2d'), u = sc.R.u;
+        const tgt = window.__game.getState().target;
+        const lumAt = (wx, wy) => {
+          const px = Math.round((wx - sc.R.cam.x) * u), py = Math.round((wy - sc.R.cam.y) * u);
+          const d = ctx.getImageData(px - 1, py - 1, 3, 3).data;
+          let maxL = 0;
+          for (let i = 0; i < d.length; i += 4) maxL = Math.max(maxL, d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11);
+          return maxL;
+        };
+        const cornerLum = lumAt(tgt.x + 0.16, tgt.y + 0.18);
+        const topCenterLum = lumAt(tgt.x + 0.5, tgt.y + 0.06);
+
+        // 3) Widened behind() canopy fade (full sprite width + 0.15u at 0.38 alpha):
+        //    Place a tree at (84, 52) and stand player just outside the old +0.2u inset (at bx + sp.ox - 0.05u, north of tree base).
+        const tx = 84, ty = 52;
+        gm.S.objs[`${tx},${ty}`] = { t: 'tree', k: 'oak', hp: 100 };
+        const tsp = sc.painted.treeSprite('oak', 'sp', u, tx, ty);
+        const edgeX = (tx + 0.5) + (tsp.ox / u) - 0.06; // 0.06u outside left sprite edge -> inside +0.15u widened band!
+        pl.x = edgeX; pl.y = ty + 0.4; pl.face = 'down';
+        sc.snapCamera(gm);
+        const alphas = [];
+        const aDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha');
+        Object.defineProperty(CanvasRenderingContext2D.prototype, 'globalAlpha', {
+          configurable: true,
+          get: aDesc.get,
+          set(v) { alphas.push(+Number(v).toFixed(2)); return aDesc.set.call(this, v); },
+        });
+        let fadedTreeAtEdge = false, fadedChapel = false;
+        try {
+          window.__game.act('render');
+          fadedTreeAtEdge = sc.R.fadedTrees.includes(`${tx},${ty}`);
+          // Also check tall-spire north-overhang fade at 0.42 alpha behind Anthony Chapel.
+          const ch = gm.world.buildings.find((b) => b.id === 'chapel');
+          pl.x = ch.x + ch.w * 0.5; pl.y = ch.y + 0.4;
+          sc.snapCamera(gm);
+          window.__game.act('render');
+          fadedChapel = sc.R.fadedBuildings.includes('chapel');
+        } finally {
+          Object.defineProperty(CanvasRenderingContext2D.prototype, 'globalAlpha', aDesc);
+        }
+
+        // Restore player to gate facing north for clean visual screenshot of keeper + chamfered reticle.
+        pl.x = 89.5; pl.y = 53.9; pl.face = 'up';
+        sc.snapCamera(gm);
+        window.__game.act('render');
+
+        return {
+          KL,
+          playerHatColor: st.player.hatColor,
+          reticleStrokeRects,
+          khakiPx,
+          oliveGreenPx,
+          umberOutPx,
+          oldDarkOutPx,
+          cornerLum,
+          topCenterLum,
+          fadedTreeAtEdge,
+          sawAlpha38: alphas.includes(0.38),
+          fadedChapel,
+          sawAlpha42: alphas.includes(0.42),
+        };
+      });
+
+      t.equal(res.KL.shirt, '#d8c088', 'keeper shirt locked to warm sunlit khaki-ochre #d8c088');
+      t.equal(res.KL.pants, '#2f3b34', 'keeper trousers locked to dark slate-pine #2f3b34');
+      t.equal(res.KL.hatColor, '#c49a52', 'keeper cap locked to warm canvas-tan #c49a52');
+      t.equal(res.KL.outline, '#3a2a20', 'character sprite outline softened to warm umber #3a2a20');
+      t.equal(res.playerHatColor, '#c49a52', 'newGame() player starting hatColor is #c49a52');
+      t.expect(res.khakiPx >= 80 && res.oliveGreenPx === 0, `rendered keeper wears khaki-ochre, zero foliage olive-green (khaki=${res.khakiPx}, olive=${res.oliveGreenPx})`);
+      t.expect(res.umberOutPx >= 20 && res.oldDarkOutPx === 0, `rendered keeper uses #3a2a20 outline, zero #2a1c14 (umber=${res.umberOutPx}, old=${res.oldDarkOutPx})`);
+      t.equal(res.reticleStrokeRects, 0, 'target reticle no longer draws a full-tile strokeRect box');
+      t.expect(res.cornerLum > res.topCenterLum + 25, `chamfered corner bracket illuminates ground corner while top-center stays open (${res.cornerLum.toFixed(1)} vs ${res.topCenterLum.toFixed(1)})`);
+      t.equal(res.fadedTreeAtEdge, true, 'widened behind() canopy fade triggers at full sprite width + 0.15u');
+      t.equal(res.sawAlpha38, true, 'tree canopy fade executes at 0.38 alpha');
+      t.equal(res.fadedChapel, true, 'tall spire (chapel) triggers north-overhang fade');
+      t.equal(res.sawAlpha42, true, 'tall spire north-overhang fade executes at 0.42 alpha');
+      if (t.viewport === 'desktop') await t.shot('w2-b12-s1-03-keeper-reticle');
+    },
+  },
 ];
