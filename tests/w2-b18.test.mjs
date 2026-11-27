@@ -253,4 +253,178 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-S1-04: compact 4-direction ivory-and-forest Tier 2/3 utility cart, live wedding ceremony couple + 8 guests via PA.personSprite, and leaf-reactive Sugg G-scale train',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Compact 4-direction ivory-and-forest Tier 2/3 electric utility cart on paved paths (dismounts cleanly onto beds/lawns; absent at Tier 1).
+      await garden(t, { day: yd('sp', 8), tx: 76, ty: 49, time: 720 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const cartRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene;
+        const sampleCart = (face, tier) => {
+          gm.S.tier = tier;
+          gm.S.player.x = 76.5; gm.S.player.y = 49.6; gm.S.player.face = face;
+          sc.snapCamera(gm);
+          window.__game.act('render');
+          const c = sc.R.canvas, ctx = c.getContext('2d'), u = sc.R.u;
+          const cx = Math.round((gm.S.player.x - sc.R.cam.x) * u);
+          const cy = Math.round((gm.S.player.y - sc.R.cam.y) * u);
+          const rw = Math.round(u * 1.4), rh = Math.round(u * 0.8);
+          const d = ctx.getImageData(cx - Math.round(rw / 2), cy - Math.round(u * 0.65), rw, rh).data;
+          let ivory = 0, forest = 0, amber = 0, red = 0, hash = 2166136261;
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], g = d[i + 1], b = d[i + 2];
+            // Ivory body #efe8d6 (239,232,214)
+            if (r > 224 && g > 218 && b > 196 && r - b < 32) ivory++;
+            // Ozark forest #2f563a / #3d6a49
+            if (g > 68 && g < 120 && g > r + 14 && g > b + 8 && r < 75) forest++;
+            // Warm headlight #ffe498
+            if (r > 235 && g > 210 && b < 175 && r - b > 65) amber++;
+            // Crimson taillight #c84a42
+            if (r > 175 && g < 95 && b < 90 && r - g > 85) red++;
+            if (i % 16 === 0) hash = Math.imul(hash ^ (r >> 3) ^ ((g >> 3) << 5) ^ ((b >> 3) << 10), 16777619) >>> 0;
+          }
+          return { onCart: sc.R.onCart, wTiles: sc.R.cartDraw?.wTiles, ivory, forest, amber, red, hash };
+        };
+        const t1 = sampleCart('right', 1);
+        const dirs = {
+          right: sampleCart('right', 2),
+          left: sampleCart('left', 2),
+          down: sampleCart('down', 2),
+          up: sampleCart('up', 2),
+          t3Right: sampleCart('right', 3),
+        };
+        // Dismount onto unpaved Great Lawn
+        gm.S.tier = 2; gm.S.player.x = 64.5; gm.S.player.y = 42.6;
+        sc.snapCamera(gm);
+        window.__game.act('render');
+        const onLawn = sc.R.onCart;
+        // Dismount onto flower bed
+        gm.S.player.x = 89.5; gm.S.player.y = 53.6;
+        sc.snapCamera(gm);
+        window.__game.act('render');
+        const onBed = sc.R.onCart;
+        return { t1, dirs, onLawn, onBed };
+      });
+
+      t.equal(cartRes.t1.onCart, false, 'Tier 1 player walks on foot without utility cart');
+      t.equal(cartRes.onLawn, false, 'Tier 2 utility cart dismounts seamlessly onto lawns');
+      t.equal(cartRes.onBed, false, 'Tier 2 utility cart dismounts seamlessly onto beds');
+      for (const f of ['right', 'left', 'down', 'up']) {
+        const r = cartRes.dirs[f];
+        t.equal(r.onCart, true, `Tier 2 cart active facing ${f} on paved Promenade`);
+        t.expect(r.wTiles <= 1.3, `cart facing ${f} fits 1.3-tile paved paths (w=${r.wTiles}u)`);
+        t.expect(r.ivory >= 25 && r.forest >= 25, `cart facing ${f} renders ivory-and-forest palette (ivory=${r.ivory}, forest=${r.forest})`);
+      }
+      t.expect(cartRes.dirs.down.amber >= 8, `front-facing ('down') cart renders twin headlights (amber=${cartRes.dirs.down.amber})`);
+      t.expect(cartRes.dirs.up.red >= 6, `rear-facing ('up') cart renders twin taillights (red=${cartRes.dirs.up.red})`);
+      t.equal(new Set(['right', 'left', 'down', 'up'].map((f) => cartRes.dirs[f].hash)).size, 4,
+        'all 4 facing directions render distinct utility-cart views');
+
+      if (t.viewport === 'desktop') {
+        await t.page.evaluate(() => {
+          const gm = window.__gwApp.gm, sc = window.__gwScene;
+          gm.S.tier = 3; gm.S.player.x = 76.5; gm.S.player.y = 49.6; gm.S.player.face = 'right';
+          sc.snapCamera(gm);
+          window.__game.act('render');
+        });
+        await t.shot('w2-b18-ivory-forest-cart');
+      }
+
+      // 2) Live wedding ceremony couple + 8 seated guests via PA.personSprite strictly during w.at..w.at+120.
+      await garden(t, { day: yd('sp', 15), at: 'chapel', time: 720 });
+      await t.waitForStable();
+      const wedRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene, A = window.__gwArt;
+        const chap = gm.world.fixed.find((f) => f.t === 'venue' && f.k === 'chapel');
+        const w = Math.round(sc.R.u * 1.3);
+        gm.S.wedding = { venue: 'chapel', name: 'Anthony Chapel', at: 840, setup: true, struck: false, checked: true };
+        gm.S.player.x = chap.x + 0.5; gm.S.player.y = chap.y + 3.4; gm.S.player.face = 'up';
+        sc.snapCamera(gm);
+
+        // Before ceremony (720 < 840): no wedding party yet.
+        A.clearArt();
+        gm.S.time = 720;
+        window.__game.act('render');
+        const before = { ...sc.R.weddingParty, hasBride: A.hasCached(`pp|wed-bride|left|idle|${w}`) };
+
+        // During ceremony (870 in 840..960): bride, groom, and 8 guests composed via PA.personSprite!
+        A.clearArt();
+        gm.S.time = 870;
+        window.__game.act('render');
+        const during = {
+          ...sc.R.weddingParty,
+          // Bride faces 'right' -> cached under mirrored |left| key; groom faces 'left' -> |left| key; guests face 'up' -> |up| key.
+          hasBride: A.hasCached(`pp|wed-bride|left|idle|${w}`),
+          hasGroom: A.hasCached(`pp|wed-groom|left|idle|${w}`),
+          guestsCached: Array.from({ length: 8 }, (_, i) => A.hasCached(`pp|wed-g${i}|up|idle|${w}`)).filter(Boolean).length,
+        };
+
+        // After ceremony (960 >= 840 + 120): ceremony concluded, party departs.
+        gm.S.time = 960;
+        window.__game.act('render');
+        const after = { ...sc.R.weddingParty };
+
+        // Leave active ceremony on screen for desktop visual inspection.
+        gm.S.time = 870;
+        window.__game.act('render');
+        return { before, during, after, castLen: sc.WEDDING_CAST.length };
+      });
+
+      t.equal(wedRes.before.active, false, 'wedding party is absent before w.at');
+      t.equal(wedRes.before.hasBride, false, 'bride sprite not drawn before w.at');
+      t.equal(wedRes.during.active, true, 'wedding ceremony party is active during w.at..w.at+120');
+      t.expect(wedRes.during.guests >= 6 && wedRes.during.guests <= 10, `ceremony seats 6-10 guests (got ${wedRes.during.guests})`);
+      t.equal(wedRes.during.count, 10, 'ceremony composes bride + groom + 8 guests (10 actors)');
+      t.equal(wedRes.during.hasBride, true, 'bride composed via PA.personSprite');
+      t.equal(wedRes.during.hasGroom, true, 'groom composed via PA.personSprite');
+      t.equal(wedRes.during.guestsCached, 8, 'all 8 ceremony guests composed via PA.personSprite');
+      t.equal(wedRes.after.active, false, 'wedding party clears cleanly once time reaches w.at + 120');
+      if (t.viewport === 'desktop') await t.shot('w2-b18-wedding-ceremony');
+
+      // 3) Leaf-reactive Sugg G-scale locomotive + timber flatcar looping G.RAIL (x:77..83, y:32..36) with reduced-motion-safe steam puffs.
+      await garden(t, { day: yd('sp', 10), at: 'trainYard', time: 720 });
+      await t.waitForStable();
+      await t.game('setState', { leaves: {} });
+      const tr0 = (await t.state()).train;
+      const tr1 = (await t.game('step', 30)).train;
+      t.expect(tr1.pos !== tr0.pos && tr1.speed > 0.02, `Sugg G-scale train loops G.RAIL (${tr0.pos} -> ${tr1.pos}, speed=${tr1.speed})`);
+      await t.game('setState', { leaves: { '80,36': 2, '81,36': 2 } });
+      const trHalt = (await t.game('step', 30)).train;
+      t.equal(trHalt.blocked, true, 'rail leaves halt the Sugg G-scale model train');
+      t.equal(trHalt.speed, 0, 'halted model train drops to speed 0');
+      // Verify reduced-motion suppresses steam puffs cleanly without errors.
+      const puffCheck = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene;
+        gm.S.leaves = {};
+        gm.train.speed = 0.032; gm.train.whistleT = 30;
+        gm.S.player.x = 80.5; gm.S.player.y = 35.5;
+        sc.snapCamera(gm);
+        const countPuffs = (red) => {
+          sc.R.reduced = red;
+          const origFill = CanvasRenderingContext2D.prototype.fill;
+          let puffs = 0;
+          CanvasRenderingContext2D.prototype.fill = function (...a) {
+            if (this.canvas === sc.R.canvas && typeof this.fillStyle === 'string' && this.fillStyle.startsWith('rgba(246, 244, 236')) puffs++;
+            return origFill.apply(this, a);
+          };
+          try { window.__game.act('render'); } finally { CanvasRenderingContext2D.prototype.fill = origFill; }
+          return puffs;
+        };
+        const fullPuffs = countPuffs(false);
+        const redPuffs = countPuffs(true);
+        sc.R.reduced = false;
+        window.__game.act('render');
+        return { fullPuffs, redPuffs };
+      });
+      t.expect(puffCheck.fullPuffs >= 1 && puffCheck.redPuffs === 0,
+        `train locomotive emits steam puffs in full motion (${puffCheck.fullPuffs}) and 0 under R.reduced (${puffCheck.redPuffs})`);
+    },
+  },
 ];
