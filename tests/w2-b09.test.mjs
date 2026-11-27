@@ -1,6 +1,6 @@
 // Wave 2 Batch W2-B09 regression tests:
 // - W1-P-N03: Greenhouse supply return, non-inventory S.wardrobe/S.gear, display overflow handling, automatic unwed order, and wedding kit return
-import { garden, yd, useOn, standBy, click, contrastReport } from './helpers.mjs';
+import { garden, yd, useOn, standBy, holdKey, click, contrastReport } from './helpers.mjs';
 
 export const tests = [
   {
@@ -93,6 +93,153 @@ export const tests = [
       t.equal(s.orders.find((o) => o.type === 'unwed').done, true, 'unwed bonus order completed');
       t.equal(s.money, mBefore + 10, 'unwed bonus order paid +$10');
       t.equal(s.inv.some((i) => i.id === 'kit'), false, 'struck wedding kit returned directly to Greenhouse stock (0 stray kits in Pack)');
+    },
+  },
+  {
+    name: 'W1-S2-02: Year-End grading for finished year, earned Tier 2/3 promotions + Probationary Renewal, active wage gating, and Tier-3 upgrades + visible cart',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Wage gating: instant sleep ($0), standby past noon / <5 actions ($32), active work >=5 actions or >=1 order ($96).
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 360, money: 100 });
+      await t.game('act', 'sleepSkip');
+      t.equal((await t.state()).summary.wage, 0, '0-action instant sleep at 06:00 pays $0');
+
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 800, money: 100 });
+      await t.game('act', 'sleepSkip');
+      t.equal((await t.state()).summary.wage, 32, 'waiting past noon with 0 actions pays $32 standby (not $96)');
+
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 400, money: 100 });
+      await t.page.evaluate(() => { window.__gwApp.gm.S.daystats = { weed: 3 }; });
+      await t.game('act', 'sleepSkip');
+      t.equal((await t.state()).summary.wage, 32, 'light work (<5 actions, 0 orders) pays $32 standby');
+
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 400, money: 100 });
+      await t.page.evaluate(() => { window.__gwApp.gm.S.daystats = { weed: 5 }; });
+      await t.game('act', 'sleepSkip');
+      t.equal((await t.state()).summary.wage, 96, '>=5 care actions pays full $96 wage');
+
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 400, money: 100 });
+      await t.page.evaluate(() => { window.__gwApp.gm.S.orders = [{ id: 'x', type: 'weed', zone: null, n: 1, prog: 1, done: true, pay: 8, title: 'Test', unit: 'tiles' }]; });
+      await t.game('act', 'sleepSkip');
+      t.equal((await t.state()).summary.wage, 96, '>=1 completed order pays full $96 wage');
+
+      // 2) Off-by-one Year-End grading + earned promotions (no '|| yr >= 1' bypass) + warm Probationary Renewal + CD-WF0-05 no tier revocation.
+      // 2a) Year 1 with 0/4 goals stays Tier 1 with Probationary Renewal (proves '|| yr >= 1' is removed).
+      await garden(t, { seed: 7, day: yd('wi', 28), at: 'start', time: 1000 });
+      await t.page.evaluate(() => {
+        const ys = window.__gwApp.gm.S.ys;
+        ys.tulipPct = 0; ys.lightsChecked = true; ys.lightsReady = false; ys.weddings = 10; ys.weddingsMissed = 10; ys.ratingSum = 40; ys.ratingDays = 20;
+      });
+      await t.game('act', 'sleep');
+      let s = await t.state();
+      t.equal(s.year, 2, 'advanced to Year 2');
+      t.equal(s.tier, 1, '0/4 Year-1 goals stays Tier 1 (no unconditional || yr >= 1 bypass)');
+      t.equal(s.summary.yearEnd.passed, 0, 'yearEnd records 0/4 passed');
+      t.equal(s.summary.yearEnd.probation, true, 'yearEnd marks Probationary Renewal');
+      await click(t, 'cardnext'); // dismiss Day Report -> Year-End card
+      const probTxt = await t.page.textContent('#screen');
+      t.expect(/Probationary renewal/i.test(probTxt), 'Year-End card presents warm Probationary Renewal');
+      await t.game('act', 'closeAll');
+
+      // 2b) Year 1 with avg 3.25 + tulips >= 80% (2/4 goals): passes Year 1's 3.0 bar (not Year 2's 3.5!) and promotes to Tier 2.
+      await garden(t, { seed: 7, day: yd('wi', 28), at: 'start', time: 1000 });
+      await t.page.evaluate(() => {
+        const ys = window.__gwApp.gm.S.ys;
+        ys.tulipPct = 85; ys.lightsChecked = true; ys.lightsReady = false; ys.weddings = 10; ys.weddingsMissed = 5; ys.ratingSum = 3.25 * 30; ys.ratingDays = 30;
+      });
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.summary.yearEnd.goals.find((g) => g.title.includes('3 or better')).done, true, 'Year 1 avg 3.25 passes Year 1 3.0 bar (off-by-one fixed)');
+      t.equal(s.summary.yearEnd.passed, 2, 'Year 1 passed 2/4 goals');
+      t.equal(s.tier, 2, '2/4 goals promotes Tier 1 -> Tier 2 Groundskeeper');
+      t.equal(s.summary.yearEnd.promoted, true, 'yearEnd records promoted = true');
+
+      // 2c) Year 2 (Tier 2) with avg 3.65 + tulips + lights (3/4 goals): passes Year 2's 3.5 bar (not Year 3's 4.0!) and promotes to Tier 3.
+      await garden(t, { seed: 7, day: 112 + yd('wi', 28), at: 'start', time: 1000 });
+      await t.game('setState', { tier: 2 });
+      await t.page.evaluate(() => {
+        const ys = window.__gwApp.gm.S.ys;
+        ys.tulipPct = 90; ys.lightsChecked = true; ys.lightsReady = true; ys.weddings = 10; ys.weddingsMissed = 5; ys.ratingSum = 3.65 * 30; ys.ratingDays = 30;
+      });
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.summary.yearEnd.goals.find((g) => g.title.includes('3.5 or better')).done, true, 'Year 2 avg 3.65 passes Year 2 3.5 bar');
+      t.equal(s.tier, 3, '3/4 goals promotes Tier 2 -> Tier 3 Senior gardener');
+      t.equal(s.can, 40, 'Tier 3 raises watering hose reel capacity to 40');
+
+      // 2d) Existing save already at Tier 2 with 0/4 goals is NEVER demoted (CD-WF0-05).
+      await garden(t, { seed: 7, day: 112 + yd('wi', 28), at: 'start', time: 1000 });
+      await t.game('setState', { tier: 2 });
+      await t.page.evaluate(() => {
+        const ys = window.__gwApp.gm.S.ys;
+        ys.tulipPct = 0; ys.lightsChecked = true; ys.lightsReady = false; ys.weddings = 10; ys.weddingsMissed = 10; ys.ratingSum = 40; ys.ratingDays = 20;
+      });
+      await t.game('act', 'sleepSkip');
+      t.equal((await t.state()).tier, 2, 'CD-WF0-05: existing Tier 2 save is never demoted on missed Year 2 goals');
+
+      // 3) Real Tier-3 upgrades:
+      // 3a) 3x2 backpack blower cone clears 6 leaves in 1 blow.
+      await garden(t, { seed: 7, day: 3, tx: 66, ty: 44, time: 620 });
+      await t.game('setState', {
+        tier: 3, can: 40,
+        leaves: { '65,43': 1, '66,43': 1, '67,43': 1, '65,42': 1, '66,42': 1, '67,42': 1 },
+        grass: { '65,45': 2, '66,45': 2, '67,45': 2 },
+      });
+      await t.game('act', 'face', 'up');
+      await t.game('act', 'selectItem', 'rake');
+      await t.game('act', 'useAt', 66, 43);
+      t.equal((await t.state()).counts.leaves, 0, 'Tier-3 3x2 backpack blower clears all 6 cone leaves in one action');
+
+      // 3b) 3-tile mower at 0.5 energy (strictly half of Tier 2's 1.0 energy).
+      const eBeforeMow = (await t.state()).energy;
+      await t.game('act', 'face', 'down');
+      await t.game('act', 'selectItem', 'mower');
+      await t.game('act', 'useAt', 66, 45);
+      s = await t.state();
+      t.equal(s.counts.grass, 0, 'Tier-3 mower cuts 3-tile swath');
+      t.equal(+(eBeforeMow - s.energy).toFixed(2), 0.5, 'Tier-3 mower costs 0.5 energy for 3-tile swath');
+
+      // 3c) 2-tile pole pruner + 40-cap 2-tile hose reel spray.
+      await garden(t, { seed: 7, day: yd('sp', 22), tx: 66, ty: 44, time: 620 });
+      await t.game('setState', {
+        tier: 3, can: 40,
+        objs: {
+          '66,43': { t: 'plant', k: 'azalea', c: 0, hp: 100 },
+          '66,42': { t: 'plant', k: 'azalea', c: 1, hp: 100 },
+          '66,45': { t: 'plant', k: 'hydrangea', c: 0, hp: 40 },
+          '66,46': { t: 'plant', k: 'hydrangea', c: 1, hp: 40 },
+        },
+      });
+      await t.game('act', 'face', 'up');
+      await t.game('act', 'selectItem', 'pruners');
+      await t.game('act', 'useAt', 66, 43);
+      t.equal((await t.game('act', 'objAt', 66, 43)).pr, 1, 'Tier-3 pole pruner prunes tile 1');
+      t.equal((await t.game('act', 'objAt', 66, 42)).pr, 1, 'Tier-3 pole pruner reaches and prunes tile 2 in one snip');
+
+      await t.game('act', 'face', 'down');
+      await t.game('act', 'selectItem', 'can');
+      const canBefore = (await t.state()).can;
+      await t.game('act', 'useAt', 66, 45);
+      const waterRes = await t.page.evaluate(() => ({ w1: !!window.__gwApp.gm.S.watered['66,45'], w2: !!window.__gwApp.gm.S.watered['66,46'], can: window.__gwApp.gm.S.can }));
+      t.equal(waterRes, { w1: true, w2: true, can: canBefore - 2 }, 'Tier-3 40-cap hose reel sprays 2 thirsty plants in line');
+
+      // 3d) 1.65x paved speed + visible electric utility cart on paved path (dismounts cleanly on off-path lawn).
+      await garden(t, { seed: 7, day: 2, time: 600, tx: 66, ty: 42 });
+      await t.game('setState', { tier: 3 });
+      t.equal((await t.state()).player.onCart, false, 'utility cart dismounts on unpaved lawn');
+      const x0Off = (await t.state()).player.x;
+      await holdKey(t, 'ArrowLeft', 20);
+      const dxOff = x0Off - (await t.state()).player.x;
+
+      await garden(t, { seed: 7, day: 2, time: 600, tx: 76, ty: 49 });
+      await t.game('setState', { tier: 3 });
+      t.equal((await t.state()).player.onCart, true, 'Tier-3 utility cart renders visibly on paved Promenade');
+      await t.shot('w2-b09-tier3-cart');
+      const x0T3 = (await t.state()).player.x;
+      await holdKey(t, 'ArrowLeft', 20);
+      const dxT3 = x0T3 - (await t.state()).player.x;
+      const ratioT3 = dxT3 / dxOff;
+      t.expect(ratioT3 > 1.63 && ratioT3 < 1.67, `Tier-3 paved utility cart is 1.65x off-path (ratio ${ratioT3.toFixed(3)})`);
     },
   },
 ];

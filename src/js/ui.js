@@ -722,11 +722,11 @@ export function journalScreen(gm, tab = 'orders') {
       <p class="small muted">New orders go up on the board in the maintenance barn every morning.</p>
       ${sim.canRadioClockOut(S) ? '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-act="open" data-arg="bed">Field radio: clock out…</button></div>' : ''}`;
   } else if (tab === 'year') {
-    const yr = sim.yearNo(S), Y = D.yearDef(yr);
-    body = `<p><b>Year ${yr}: ${esc(Y.title)}</b> · Garden Rating ${S.rating.toFixed(1)} (last two weeks)</p>
-      <ul class="list">${sim.goals(gm).map((g) => `<li class="li ${g.done ? 'done' : ''}"><div class="grow"><b>${g.done ? '✓' : '◇'} ${esc(g.title)}</b><div class="small muted">${esc(g.text)}</div></div></li>`).join('')}</ul>
-      <p class="small muted">Your year-end review comes after the last day of winter. Each review brings better tools.</p>
-      ${S.yearsDone.map((r) => `<p class="small">Year ${r.year}: ${r.passed}/4 goals, rating ${r.rating}, orders ${r.orders}.</p>`).join('')}`;
+    const yr = sim.yearNo(S), rank = D.yearDef(S.tier || 1);
+    body = `<p><b>Year ${yr} · ${esc(rank.title)} (Tier ${S.tier || 1})</b> · Garden Rating ${S.rating.toFixed(1)} (last two weeks)</p>
+      <ul class="list">${sim.goals(gm, yr).map((g) => `<li class="li ${g.done ? 'done' : ''}"><div class="grow"><b>${g.done ? '✓' : '◇'} ${esc(g.title)}</b><div class="small muted">${esc(g.text)}</div></div></li>`).join('')}</ul>
+      <p class="small muted">Year-end review runs after Winter 28: meet 2/4 goals for Tier 2 Groundskeeper and 3/4 for Tier 3 Senior gardener.</p>
+      ${S.yearsDone.map((r) => `<p class="small">Year ${r.year}: ${r.passed}/4 goals, rating ${r.rating}, orders ${r.orders}${r.probation ? ' (Probationary renewal)' : r.promoted ? ` (Promoted to ${esc(r.title)})` : ''}.</p>`).join('')}`;
   } else if (tab === 'calendar') {
     const nw = sim.tomorrowWedding(S);
     const wedRow = nw ? `<li class="li"><div class="grow"><b>Wedding: ${esc(nw.name)}</b><div class="small muted">${esc(sim.clockOf(nw.at))} · grab the kit at the greenhouse</div></div><span class="small">Tomorrow</span></li>` : '';

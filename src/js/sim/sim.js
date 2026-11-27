@@ -26,7 +26,11 @@ const { emit, toast, sound } = C;
 export const VERSION = 2, SPEED = 4.5 / 60;
 const NPC_SPEED = 3 / 60;
 export const hearts = (pts) => Math.min(5, Math.floor(pts / 20));
-export function walkSpeed(S, g) { let sp = SPEED * (S.energy <= 15 ? 0.7 : 1); if (isPaved(g)) sp *= S.tier >= 2 ? 1.45 : 1.15; return sp; }
+export function walkSpeed(S, g) {
+  let sp = SPEED * (S.energy <= 15 ? 0.7 : 1);
+  if (isPaved(g)) sp *= S.tier >= 3 ? 1.65 : S.tier >= 2 ? 1.45 : 1.15;
+  return sp;
+}
 export function canRadioClockOut(S) { const h = cal.hours(S); return S.time >= (h.mode === 'closed' ? 1080 : h.close); }
 export function radioClockOut(gm) { if (!canRadioClockOut(gm.S)) { toast(gm, 'Field radio clock-out opens after closing time.', 'warn'); return null; } return sleep(gm, { viaRadio: true }); }
 
@@ -493,6 +497,7 @@ function birdMeet(gm, b) {
   const S = gm.S;
   if (S.peafowlInBeds[b.id]) {
     S.peafowlInBeds[b.id] = false; b.flee = true;
+    S.daystats.peafowl = (S.daystats.peafowl || 0) + 1;
     for (const o of S.orders) if (o.type === 'peafowl' && o.bird === b.id && !o.done) { o.prog = 1; o.done = true; S.money += o.pay; toast(gm, `Order done: ${o.title} (+$${o.pay})`, 'quest'); }
     toast(gm, b.id === 'george' ? 'George gives you a long look and stalks off toward the café.' : 'The peahen hurries off, unbothered.');
     emit(gm, 'sound', { id: 'peacock' });
@@ -720,8 +725,10 @@ export function sleep(gm, opts = {}) {
   const breakdown = crowd.dayRatingBreakdown(gm, earnedBonus, openPenalty);
   const rating = breakdown.rating;
   const sum = { date: cal.dateLabel(S), real: cal.realDate(cal.doy(S)), orders: S.orders.map((o) => ({ title: o.title, done: o.done, pay: o.done ? o.pay : 0 })), rating, breakdown, visitors: S.rate.n, wage: 0, passOut: !!opts.passOut, viaRadio: !!opts.viaRadio, lost: 0 };
-  // Pay: a day's wage for a day worked (any order done, or time on the clock).
-  sum.wage = S.orders.some((o) => o.done) || S.time > 720 ? D.WAGE : Math.round(D.WAGE / 2);
+  // Pay: full wage requires active work (>=1 order done OR >=5 care actions); $32 standby; $0 instant sleep.
+  const ordersDone = S.orders.filter((o) => o.done).length;
+  const actions = Object.values(S.daystats || {}).reduce((a, b) => a + (b || 0), 0);
+  sum.wage = (ordersDone >= 1 || actions >= 5) ? D.WAGE : (actions > 0 || S.time > 720) ? 32 : 0;
   S.money += sum.wage; S.earned += sum.wage;
   if (opts.passOut) { sum.lost = 20; S.money = Math.max(0, S.money - 20); }
   if (rating != null) { S.ratingHist.push(rating); if (S.ratingHist.length > 14) S.ratingHist.shift(); S.rating = Math.round(S.ratingHist.reduce((a, b) => a + b, 0) / S.ratingHist.length * 10) / 10; S.ys.ratingSum += rating; S.ys.ratingDays++; }
@@ -848,15 +855,22 @@ function quarterlyMilestone(gm, lastDoy, ctx = {}) {
   }
   return null;
 }
-// Year-end review: the year's goals, a new title and better tools.
+// Year-end review: grade the finished year against its own bar; earn promotions cleanly (never demoting existing saves).
 function yearReview(gm) {
   const S = gm.S, yr = cal.yearNo(S) - 1;
-  const g = orders.goals(gm);
+  const g = orders.goals(gm, yr);
   const passed = g.filter((x) => x.done).length;
-  const rev = { year: yr, goals: g.map((x) => ({ title: x.title, done: x.done, text: x.text })), passed, rating: S.ys.ratingDays ? Math.round(S.ys.ratingSum / S.ys.ratingDays * 100) / 100 : 0, orders: `${S.ys.ordersDone}/${S.ys.orders}` };
-  const next = D.yearDef(yr + 1);
-  if (passed >= 3 || yr >= 1) { S.tier = Math.max(S.tier, Math.min(3, next.tier)); S.can = D.CAN_CAP[S.tier]; }
-  rev.title = next.title; rev.tier = S.tier;
+  const rev = { year: yr, need: D.yearDef(yr).rating, goals: g.map((x) => ({ title: x.title, done: x.done, text: x.text })), passed, rating: S.ys.ratingDays ? Math.round(S.ys.ratingSum / S.ys.ratingDays * 100) / 100 : 0, orders: `${S.ys.ordersDone}/${S.ys.orders}` };
+  const prevTier = S.tier || 1;
+  let earnedTier = prevTier;
+  if (prevTier < 2 && passed >= 2) earnedTier = 2;
+  else if (prevTier === 2 && passed >= 3) earnedTier = 3;
+  S.tier = Math.max(prevTier, earnedTier);
+  S.can = Math.max(S.can || 0, D.CAN_CAP[S.tier]);
+  rev.promoted = S.tier > prevTier;
+  rev.probation = !rev.promoted && prevTier < 3;
+  rev.tier = S.tier;
+  rev.title = D.yearDef(S.tier).title;
   S.yearsDone.push(rev);
   S.ys = newYearStats();
   return rev;

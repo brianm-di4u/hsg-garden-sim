@@ -106,8 +106,8 @@ function complete(gm, o) {
   if (S.orders.every((x) => x.done)) { toast(gm, 'Every order on the board is done. Nice work.', 'quest'); S.rateBonus += 4; }
 }
 export const progressText = (o) => `(${o.prog}/${o.n})`;
-export function goals(gm) {
-  const S = gm.S, ys = S.ys, yr = yearNo(S), need = D.yearDef(yr).rating, avg = ys.ratingDays ? ys.ratingSum / ys.ratingDays : 0;
+export function goals(gm, yr = yearNo(gm.S)) {
+  const S = gm.S, ys = S.ys, need = D.yearDef(yr).rating, avg = ys.ratingDays ? ys.ratingSum / ys.ratingDays : 0;
   const wedOnTime = Math.max(0, ys.weddings - ys.weddingsMissed), wedPct = ys.weddings > 0 ? wedOnTime / ys.weddings : 0;
   return [
     { id: 'tulips', title: 'Plant the tulip beds to the design by the end of January (80%)', done: ys.tulipPct >= 80, text: ys.tulipPct != null ? `${ys.tulipPct}% planted to design` : 'Due at the end of January' },

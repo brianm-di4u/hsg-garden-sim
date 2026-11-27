@@ -216,7 +216,8 @@ export function careAt(gm, x, y, tool, record) {
       return null;
     }
     case 'rake': {
-      const tiles = (tier >= 2 ? lineTiles(S, x, y) : [[x, y]]).filter(([tx, ty]) => S.leaves[key(tx, ty)]);
+      const area = tier >= 3 ? coneTiles(S, x, y) : tier >= 2 ? lineTiles(S, x, y) : [[x, y]];
+      const tiles = area.filter(([tx, ty]) => S.leaves[key(tx, ty)]);
       if (!tiles.length) return null;
       if (!spend(gm, 'rake')) return { none: true };
       for (const [tx, ty] of tiles) {
@@ -230,29 +231,51 @@ export function careAt(gm, x, y, tool, record) {
       if (g !== G.LAWN) return null;
       const tiles = (tier >= 2 ? [[x, y], ...sideTiles(S, x, y)] : [[x, y]]).filter(([tx, ty]) => ground(gm, tx, ty) === G.LAWN && S.grass[key(tx, ty)]);
       if (!tiles.length) { toast(gm, 'That lawn is already mown.'); return { none: true }; }
-      if (!spend(gm, 'mower')) return { none: true };
+      if (!spend(gm, tier >= 3 ? 0.5 : 'mower')) return { none: true };
       for (const [tx, ty] of tiles) { delete S.grass[key(tx, ty)]; record('mow', zoneAt(gm, tx, ty).id, 1); }
       touchStats(gm); sound(gm, 'mow'); return { done: true, fx: 'grass' };
     }
     case 'can': {
       if (isWater(g)) { S.can = D.CAN_CAP[tier]; sound(gm, 'splash'); toast(gm, `${tier >= 2 ? 'Hose reel' : 'Can'} filled.`); return { done: true }; }
-      const plantHere = o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty, annual = S.beds[k] && S.beds[k].p === 'annual';
-      if (!plantHere && !annual) return null;
-      if (S.watered[k]) { toast(gm, 'Already watered today.'); return { none: true }; }
+      const reach = tier >= 3 ? twoTiles(S, x, y) : [[x, y]];
+      const waterable = [];
+      let anyTarget = false;
+      for (const [tx, ty] of reach) {
+        const tk = key(tx, ty), to = S.objs[tk];
+        const ph = to && to.t === 'plant' && D.PLANTS[to.k] && D.PLANTS[to.k].thirsty, an = S.beds[tk] && S.beds[tk].p === 'annual';
+        if (!ph && !an) continue;
+        anyTarget = true;
+        if (!S.watered[tk]) waterable.push([tx, ty, tk, to, ph, an]);
+      }
+      if (!anyTarget) return null;
+      if (!waterable.length) { toast(gm, 'Already watered today.'); return { none: true }; }
       if (S.can <= 0) { toast(gm, 'Empty. Refill at any pond, stream or the lake.', 'warn'); return { none: true }; }
       if (!spend(gm, 'can')) return { none: true };
-      S.can--; S.watered[k] = 1; if (annual) S.beds[k].dry = false; if (plantHere) o.hp = Math.min(100, (o.hp ?? 80) + 10);
-      record(o && o.k === 'bonsai' ? 'bonsai' : 'water', z.id, 1); touchStats(gm); sound(gm, 'water'); return { done: true, fx: 'water' };
+      for (const [tx, ty, tk, to, ph, an] of waterable) {
+        if (S.can <= 0) break;
+        S.can--; S.watered[tk] = 1; if (an) S.beds[tk].dry = false; if (ph) to.hp = Math.min(100, (to.hp ?? 80) + 10);
+        record(to && to.k === 'bonsai' ? 'bonsai' : 'water', zoneAt(gm, tx, ty).id, 1);
+      }
+      touchStats(gm); sound(gm, 'water'); return { done: true, fx: 'water' };
     }
     case 'pruners': {
+      const d = doy(S), yr = yearNo(S);
+      if (tier >= 3) {
+        const hits = twoTiles(S, x, y).map(([tx, ty]) => [tx, ty, S.objs[key(tx, ty)]]).filter(([, , to]) => to && (to.t === 'plant' || (to.t === 'tree' && to.k === 'jmaple')) && needsPrune(to, d, yr));
+        if (hits.length) {
+          if (!spend(gm, 'pruners')) return { none: true };
+          for (const [tx, ty, to] of hits) { to.pr = to.pry = yr; record('prune', zoneAt(gm, tx, ty).id, 1); }
+          touchStats(gm); sound(gm, 'snip'); return { done: true, fx: 'leaf' };
+        }
+      }
       if (!o || (o.t !== 'plant' && !(o.t === 'tree' && o.k === 'jmaple'))) return null;
       const P = D.PLANTS[o.k];
-      if ((!P.prune || !D.inWindow(P.prune, doy(S)) || o.pr === yearNo(S)) && o.t === 'plant' && P.thirsty && !S.watered[k] && count(S, 'can')) return null;
+      if ((!P.prune || !D.inWindow(P.prune, d) || o.pr === yr) && o.t === 'plant' && P.thirsty && !S.watered[k] && count(S, 'can')) return null;
       if (!P.prune) { toast(gm, `${P.name}s don't need pruning.`); return { none: true }; }
-      if (!D.inWindow(P.prune, doy(S))) { toast(gm, `Not now: prune ${P.name.toLowerCase()}s ${pruneWhen(P)}.`); return { none: true }; }
-      if (o.pr === yearNo(S)) { toast(gm, 'Already pruned this year.'); return { none: true }; }
+      if (!D.inWindow(P.prune, d)) { toast(gm, `Not now: prune ${P.name.toLowerCase()}s ${pruneWhen(P)}.`); return { none: true }; }
+      if (o.pr === yr) { toast(gm, 'Already pruned this year.'); return { none: true }; }
       if (!spend(gm, 'pruners')) return { none: true };
-      o.pr = o.pry = yearNo(S); record('prune', z.id, 1); touchStats(gm); sound(gm, 'snip'); return { done: true, fx: 'leaf' };
+      o.pr = o.pry = yr; record('prune', z.id, 1); touchStats(gm); sound(gm, 'snip'); return { done: true, fx: 'leaf' };
     }
     case 'saw': {
       if (!o) return null;
@@ -271,9 +294,16 @@ export function careAt(gm, x, y, tool, record) {
   return null;
 }
 const pruneWhen = (P) => `in ${D.SEASON_NAME[D.SEASONS[Math.floor(P.prune[0] / 28)]].toLowerCase()}`;
-function lineTiles(S, x, y) {
-  const f = S.player.face, dx = f === 'left' ? -1 : f === 'right' ? 1 : 0, dy = f === 'up' ? -1 : f === 'down' ? 1 : 0;
-  return [0, 1, 2].map((i) => [x + dx * i, y + dy * i]);
+function faceStep(S) {
+  const f = S.player.face;
+  return [f === 'left' ? -1 : f === 'right' ? 1 : 0, f === 'up' ? -1 : f === 'down' ? 1 : 0];
+}
+function twoTiles(S, x, y) { const [dx, dy] = faceStep(S); return [[x, y], [x + dx, y + dy]]; }
+function lineTiles(S, x, y) { const [dx, dy] = faceStep(S); return [0, 1, 2].map((i) => [x + dx * i, y + dy * i]); }
+function coneTiles(S, x, y) {
+  const [dx, dy] = faceStep(S), px = dy ? 1 : 0, py = dx ? 1 : 0, out = [];
+  for (let i = 0; i < 2; i++) for (let j = -1; j <= 1; j++) out.push([x + dx * i + px * j, y + dy * i + py * j]);
+  return out;
 }
 function sideTiles(S, x, y) {
   const f = S.player.face;

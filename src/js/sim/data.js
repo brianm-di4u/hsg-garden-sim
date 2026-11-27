@@ -151,7 +151,7 @@ export const ITEMS = {
 export const TOOLS = ['pruners', 'trowel', 'rake', 'can', 'grabber', 'saw', 'mower', 'reel'];
 const TOOL_TIER = {
   pruners: ['Hand pruners', 'Loppers', 'Pole pruner'], rake: ['Leaf rake', 'Leaf blower', 'Backpack blower'],
-  can: ['Watering can', 'Hose reel', 'Hose reel'], saw: ['Pruning saw', 'Chainsaw', 'Chainsaw'], mower: ['Push mower', 'Zero-turn mower', 'Zero-turn mower'],
+  can: ['Watering can', 'Hose reel', 'Pressurized hose reel'], saw: ['Pruning saw', 'Chainsaw', 'Chainsaw'], mower: ['Push mower', 'Zero-turn mower', 'Wide-deck zero-turn'],
 };
 export const toolName = (id, tier) => (TOOL_TIER[id] ? TOOL_TIER[id][Math.min(2, tier - 1)] : ITEMS[id] ? ITEMS[id].name : id);
 export const itemName = (id) => (ITEMS[id] ? ITEMS[id].name : id);

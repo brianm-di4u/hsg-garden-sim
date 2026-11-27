@@ -1,5 +1,5 @@
 // Frame rendering: chunks, clutter, y-sorted dynamic layer, particles, weather, night lighting.
-import { W, H, G, isWalkway } from '../sim/world.js';
+import { W, H, G, isWalkway, isPaved } from '../sim/world.js';
 import * as sim from '../sim/sim.js';
 import { PEOPLE, ITEMS, PLANTS, inEvent } from '../sim/data.js';
 import { palette, LIGHT, NIGHT, SIGN_FONT, rgba, mix, shade, SURFACE_SHADER_CONFIG, LIGHTING_CONFIG, WINDOW_ANCHORS } from './palette.js';
@@ -210,12 +210,17 @@ export function draw(gm, ui) {
     } });
   }
   const look = { shirt: '#3a6a3a', pants: '#4a4238', hair: '#3b2a1c', skin: 2, hat: pl.hat || 'cap', hatColor: pl.hatColor };
-  list.push({ y: pl.y + 0.001, sh: [pl.x, pl.y, 0.3], d: () => {
-    const since = now - R.useT, frame = since < 110 ? 'use0' : since < 300 ? 'use1' : pl.moving && !R.reduced ? walkFrame(pl.walk / 7) : 'idle';
+  const onCart = (S.tier || 1) >= 2 && isPaved(sim.ground(gm, Math.floor(pl.x), Math.floor(pl.y - 0.1)));
+  R.onCart = onCart;
+  list.push({ y: pl.y + 0.001, sh: [pl.x, pl.y, onCart ? 0.52 : 0.3], d: () => {
+    const since = now - R.useT, frame = since < 110 ? 'use0' : since < 300 ? 'use1' : pl.moving && !R.reduced && !onCart ? walkFrame(pl.walk / 7) : 'idle';
     const pid = 'player|' + look.hat + look.hatColor, sp = PA.personSprite(pid, look, pl.face, frame, u), swing = since < 300 && !R.reduced && sim.selected(S), behind = pl.face === 'up';
+    if (onCart) drawUtilityCart(ctx, pl, S.tier, u, true);
     if (swing && behind) toolSwing(ctx, S, pl, since, u);
-    if (sp) ctx.drawImage(sp.c, pl.x * u + sp.ox, pl.y * u + sp.oy);
-    else ctx.drawImage(personSprite(pid, look, pl.face, pl.moving && !R.reduced ? (Math.floor(pl.walk / 8) % 2) : 0, u), (pl.x - 0.5) * u, (pl.y - 1.5) * u);
+    const pyOff = onCart ? -u * 0.12 : 0;
+    if (sp) ctx.drawImage(sp.c, pl.x * u + sp.ox, pl.y * u + sp.oy + pyOff);
+    else ctx.drawImage(personSprite(pid, look, pl.face, pl.moving && !R.reduced && !onCart ? (Math.floor(pl.walk / 8) % 2) : 0, u), (pl.x - 0.5) * u, (pl.y - 1.5) * u + pyOff);
+    if (onCart) drawUtilityCart(ctx, pl, S.tier, u, false);
     if (swing && !behind) toolSwing(ctx, S, pl, since, u);
   } });
   const sun = sunShadow(S);
@@ -356,6 +361,23 @@ function prefetch(gm, P, sx0, sy0, sx1, sy1) {
   if (out.length > CHUNK_CACHE) return;
   const k0 = R.chunkBakes;
   for (const [cx, cy] of out) { const c = chunkCanvas(gm, cx, cy, P); if (R.chunkBakes !== k0) { if (!pre) { pre = document.createElement('canvas'); pre.width = pre.height = 1; } pre.getContext('2d').drawImage(c, 0, 0, 1, 1); return; } }
+}
+function drawUtilityCart(ctx, pl, tier, u, back) {
+  const cx = pl.x * u, cy = pl.y * u, side = pl.face === 'left' || pl.face === 'right', t3 = tier >= 3;
+  const w = u * (side ? 1.15 : 0.92), h = u * 0.42, x0 = cx - w / 2, y0 = cy - u * 0.46;
+  ctx.save(); ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = Math.max(1, u * 0.03);
+  if (back) {
+    ctx.fillStyle = '#3a3834';
+    for (const wx of [x0 + w * 0.18, x0 + w * 0.82]) { ctx.beginPath(); ctx.ellipse(wx, cy - u * 0.06, u * 0.13, u * 0.1, 0, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = t3 ? '#2c5439' : '#3d6647'; rpill(ctx, x0, y0, w, h, u * 0.08); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#9c7848'; ctx.fillRect(x0 + w * 0.1, y0 + u * 0.05, w * 0.8, u * 0.1);
+  } else {
+    ctx.fillStyle = t3 ? '#326040' : '#436e4d'; rpill(ctx, x0 + u * 0.02, cy - u * 0.3, w - u * 0.04, u * 0.22, u * 0.06); ctx.fill(); ctx.stroke();
+    if (t3) { ctx.fillStyle = '#e0b048'; ctx.fillRect(x0 + w * 0.12, cy - u * 0.22, w * 0.76, u * 0.05); }
+    ctx.fillStyle = '#4a4640';
+    for (const wx of [x0 + w * 0.2, x0 + w * 0.8]) { ctx.beginPath(); ctx.ellipse(wx, cy - u * 0.05, u * 0.12, u * 0.09, 0, 0, 7); ctx.fill(); ctx.stroke(); }
+  }
+  ctx.restore();
 }
 function toolSwing(ctx, S, pl, since, u) {
   const it = sim.selected(S); if (!it || !ITEMS[it.id] || ITEMS[it.id].kind !== 'tool') return;

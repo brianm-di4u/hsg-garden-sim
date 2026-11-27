@@ -213,7 +213,20 @@ function introCard() {
   });
 }
 function yearCard(rev) {
-  openModal('card', { kicker: `End of Year ${rev.year}`, title: 'Year-end review', paras: [`Average Garden Rating: ${rev.rating}. Work orders done: ${rev.orders}. You met ${rev.passed} of 4 goals.`, `New title: ${rev.title}. ${rev.tier >= 2 ? 'You get the leaf blower, the hose reel, the chainsaw, the zero-turn mower and the utility cart (faster on paths).' : ''}`], list: rev.goals, button: 'On to spring' });
+  const perks = rev.promoted
+    ? (rev.tier >= 3
+      ? 'Promoted to Senior gardener! Unlocked: 3×2 backpack blower cone, 3-wide zero-turn mower (0.5 energy), 2-tile pole pruner, 40-cap 2-tile hose reel, and 1.65× electric cart.'
+      : 'Promoted to Groundskeeper! Unlocked: leaf blower, 30-cap hose reel, chainsaw, zero-turn mower, and 1.45× electric utility cart on paths.')
+    : rev.probation
+      ? `Probationary renewal: Ruth keeps you on the grounds crew as ${rev.title}. Meet ${rev.tier < 2 ? '2' : '3'} of 4 goals next year to earn your next equipment tier.`
+      : `Standing title: ${rev.title}.`;
+  openModal('card', {
+    kicker: `End of Year ${rev.year}`,
+    title: rev.probation ? 'Year-end review · Probationary renewal' : 'Year-end review',
+    paras: [`Average Garden Rating: ${rev.rating} (Year ${rev.year} target: ${rev.need ?? D.yearDef(rev.year).rating}). Work orders done: ${rev.orders}. You met ${rev.passed} of 4 goals.`, perks],
+    list: rev.goals,
+    button: 'On to spring',
+  });
 }
 
 // ---------- events from the sim ----------
@@ -545,7 +558,7 @@ function compact() {
   return {
     ...base, year: sim.yearNo(S), day: S.day, doy: d, season: sim.season(S), dayOfSeason: sim.dayOfSeason(S), date: sim.dateLabel(S), realDate: sim.realDate(d),
     time: S.time, clock: sim.clock(S), weather: S.weather, freezeTonight: S.freezeTonight, money: S.money, energy: S.energy, maxEnergy: S.maxEnergy, seed: S.seed, tier: S.tier, rating: S.rating, livePulse: sim.livePulse(gm), readinessBanner: sim.readinessBanner(gm), hours: sim.hours(S), canRadioClockOut: sim.canRadioClockOut(S),
-    player: { x: +S.player.x.toFixed(3), y: +S.player.y.toFixed(3), tx: Math.floor(S.player.x), ty: Math.floor(S.player.y - 0.1), face: S.player.face, moving: S.player.moving, hat: S.player.hat, hatColor: S.player.hatColor },
+    player: { x: +S.player.x.toFixed(3), y: +S.player.y.toFixed(3), tx: Math.floor(S.player.x), ty: Math.floor(S.player.y - 0.1), face: S.player.face, moving: S.player.moving, hat: S.player.hat, hatColor: S.player.hatColor, onCart: !!scene.R.onCart },
     zone: sim.zoneAt(gm, Math.floor(S.player.x), Math.floor(S.player.y - 0.1)).id,
     target: { x: t.x, y: t.y }, sel: S.sel, selItem: sim.selected(S)?.id || null, can: S.can,
     inv: S.inv.filter(Boolean).map((i) => ({ id: i.id, n: i.n })), invSlots: S.inv.map((i) => (i ? i.id : null)),

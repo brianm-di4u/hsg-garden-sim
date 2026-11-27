@@ -505,8 +505,8 @@ export const tests = [
       });
       await t.game('act', 'sleep');
       s = await t.state();
-      // Wage $96 (time 1000 > 720) + $75 mid-year stipend = +$171 -> $371!
-      t.equal(s.money, 371, 'on-pace Summer 28 Mid-Year Check-In awards $75 stipend on top of wage');
+      // On-pace awards $75 mid-year stipend on top of day wage (+ any excellence bonus).
+      t.equal(s.money, 200 + s.summary.wage + (s.summary.excellence || 0) + 75, 'on-pace Summer 28 Mid-Year Check-In awards $75 stipend on top of wage');
       t.equal(s.summary.milestone.id, 'su28', 'Summer 28 milestone recorded');
       t.equal(s.summary.milestone.onPace, true, 'Summer 28 milestone recognizes on-pace player');
       t.equal(s.summary.milestone.stipend, 75, 'Summer 28 stipend is $75');
@@ -538,7 +538,7 @@ export const tests = [
       });
       await t.game('act', 'sleep');
       s = await t.state();
-      t.equal(s.money, 296, 'behind-pace Summer 28 awards $0 stipend (wage $96 only)');
+      t.equal(s.money, 200 + s.summary.wage + (s.summary.excellence || 0), 'behind-pace Summer 28 awards $0 stipend (wage only)');
       t.equal(s.summary.milestone.onPace, false, 'behind-pace Summer 28 marks onPace = false');
       t.equal(await t.page.evaluate(() => !!window.__gwApp.gm.S.flags.forecast2), false, 'behind-pace Summer 28 does not unlock forecast2');
       await click(t, 'cardnext');
