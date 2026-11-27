@@ -3,7 +3,7 @@
 // own modules; this one runs the day, the player, the staff and the buildings.
 import { rnd, stream, ri, pick, chance, hash } from './rng.js';
 import * as D from './data.js';
-import { buildWorld, gardenPlantings, W, H, G, groundBlocks, isWater, ZONES, ZONE_INDEX } from './world.js';
+import { buildWorld, gardenPlantings, W, H, G, groundBlocks, isWater, isPaved, ZONES, ZONE_INDEX } from './world.js';
 import { makeNav, findPath } from './path.js';
 import * as C from './core.js';
 import * as cal from './calendar.js';
@@ -65,9 +65,30 @@ export const tulipDesign = WORLD.tulipDesign;
 
 const { emit, toast, sound } = C;
 export const VERSION = 2;
-const SPEED = 4.5 / 60;          // tiles per tick
+export const SPEED = 4.5 / 60;          // base tiles per tick (4.5 tiles/s)
 const NPC_SPEED = 3 / 60;
 export const hearts = (pts) => Math.min(5, Math.floor(pts / 20));
+// Player speed in tiles/tick: low energy slows to 0.7x; paved trails grant a brisk 1.15x Year-1 stride,
+// and the Year-2+ utility cart rides at 1.45x on paved paths, roads, bridges, and boardwalks.
+export function walkSpeed(S, g) {
+  let sp = SPEED * (S.energy <= 15 ? 0.7 : 1);
+  if (isPaved(g)) sp *= S.tier >= 2 ? 1.45 : 1.15;
+  return sp;
+}
+// Post-closing Field Radio clock-out: available anywhere on the grounds once the gates have closed
+// (6:00 PM on regular and closed days; 9:30 PM on Holiday Lights evenings).
+export function canRadioClockOut(S) {
+  const h = cal.hours(S);
+  const cutoff = h.mode === 'closed' ? 1080 : h.close;
+  return S.time >= cutoff;
+}
+export function radioClockOut(gm) {
+  if (!canRadioClockOut(gm.S)) {
+    toast(gm, 'Field radio clock-out opens after closing time.', 'warn');
+    return null;
+  }
+  return sleep(gm, { viaRadio: true });
+}
 
 // ---------- creation ----------
 export function newGame(opts = {}) {
@@ -188,7 +209,7 @@ function minute(gm) {
   }
   if (h.mode === 'lights' && S.time === h.open) toast(gm, 'The gates open for Holiday Lights.', 'good');
   if (h.mode === 'day' && S.time === h.open) toast(gm, 'The gates are open. Visitors are coming in.');
-  if (h.mode !== 'closed' && S.time === h.close) toast(gm, 'The garden is closing for the day.');
+  if (h.mode !== 'closed' && S.time === h.close) toast(gm, 'The garden is closing for the day. Clock out at the barn or by Field Radio (Menu).');
 }
 
 function movePlayer(gm, input) {
@@ -203,10 +224,8 @@ function movePlayer(gm, input) {
   }
   if (!mx && !my) { p.moving = false; return; }
   const len = Math.hypot(mx, my);
-  let sp = SPEED * (S.energy <= 15 ? 0.7 : 1);
-  // The utility cart (from Year 2) is quicker on paths and roads.
   const here = ground(gm, Math.floor(p.x), Math.floor(p.y - 0.1));
-  if (S.tier >= 2 && (here === G.PATH || here === G.ROAD || here === G.PARKING || here === G.GRAVEL || here === G.STONE)) sp *= 1.45;
+  let sp = walkSpeed(S, here);
   if (S.autoPath) sp = Math.min(sp, Math.max(Math.abs((S.autoPath[0]?.x ?? 0) + 0.5 - p.x), Math.abs((S.autoPath[0]?.y ?? 0) + 0.9 - p.y), 0.02));
   const vx = mx / len * sp, vy = my / len * sp;
   if (Math.abs(mx) > Math.abs(my) + 0.01) p.face = mx > 0 ? 'right' : 'left';
@@ -569,7 +588,7 @@ export function sleep(gm, opts = {}) {
   S.rateBonus += openPenalty;
   const breakdown = crowd.dayRatingBreakdown(gm, earnedBonus, openPenalty);
   const rating = breakdown.rating;
-  const sum = { date: cal.dateLabel(S), real: cal.realDate(cal.doy(S)), orders: S.orders.map((o) => ({ title: o.title, done: o.done, pay: o.done ? o.pay : 0 })), rating, breakdown, visitors: S.rate.n, wage: 0, passOut: !!opts.passOut, lost: 0 };
+  const sum = { date: cal.dateLabel(S), real: cal.realDate(cal.doy(S)), orders: S.orders.map((o) => ({ title: o.title, done: o.done, pay: o.done ? o.pay : 0 })), rating, breakdown, visitors: S.rate.n, wage: 0, passOut: !!opts.passOut, viaRadio: !!opts.viaRadio, lost: 0 };
   // Pay: a day's wage for a day worked (any order done, or time on the clock).
   sum.wage = S.orders.some((o) => o.done) || S.time > 720 ? D.WAGE : Math.round(D.WAGE / 2);
   S.money += sum.wage; S.earned += sum.wage;

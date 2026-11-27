@@ -159,7 +159,7 @@ function renderModal(name, data, patch = false) {
       case 'about': ui.aboutScreen(); break;
       case 'confirmNewGame': ui.confirmNewGameScreen(data); break;
       case 'confirmQuit': ui.confirmQuitScreen(app.saveLocked); break;
-      case 'pause': ui.pauseScreen(app.storageOK && !app.saveLocked, app.saveLocked); break;
+      case 'pause': ui.pauseScreen(app.storageOK && !app.saveLocked, app.saveLocked, !!(gm && sim.canRadioClockOut(gm.S))); break;
       case 'bed': ui.bedScreen(gm); break;
       case 'sign': ui.signScreen(data); if (!patch && D.SIGNS[data]) sim.readFacts(gm.S, D.SIGNS[data].facts); break;
       case 'dialog': ui.dialogScreen(data, gm); if (!patch && data.facts) sim.readFacts(gm.S, data.facts); break;
@@ -444,7 +444,7 @@ function onClick(e) {
     case 'jtab': app.ui.jTab = arg; refreshModal(); break;
     case 'htab': app.ui.hTab = arg; refreshModal(); break;
     case 'give': { const sel = sim.selected(gm.S); const r = sim.give(gm, arg, sel && sel.id); drainEvents(); if (r && r.text) { const d = { ...app.ui.data, giftText: r.text, hearts: sim.hearts(gm.S.npcs[arg].pts) }; openModal('dialog', d); } break; }
-    case 'sleep': closeModal(); sim.sleep(gm); drainEvents(); break;
+    case 'sleep': closeModal(); sim.sleep(gm, arg === 'radio' ? { viaRadio: true } : {}); drainEvents(); break;
     case 'text': app.settings.text = +arg; saveSettings(); applySettings(); refreshModal(); break;
     case 'motion': app.settings.motion = arg; saveSettings(); applySettings(); refreshModal(); break;
     case 'touch': app.settings.touch = arg; saveSettings(); applySettings(); refreshModal(); break;
@@ -504,21 +504,21 @@ function renderTitle() {
 // ---------- test hooks ----------
 function compact() {
   const gm = app.gm;
-  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, saveLocked: app.saveLocked, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, audioState: audioContextState(), artCache: artCacheSize() };
+  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, ticksPerMin: D.TICKS_PER_MIN, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, saveLocked: app.saveLocked, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, audioState: audioContextState(), artCache: artCacheSize() };
   if (!gm) return base;
   const S = gm.S;
   const t = sim.target(gm);
   const d = sim.doy(S);
   return {
     ...base, year: sim.yearNo(S), day: S.day, doy: d, season: sim.season(S), dayOfSeason: sim.dayOfSeason(S), date: sim.dateLabel(S), realDate: sim.realDate(d),
-    time: S.time, clock: sim.clock(S), weather: S.weather, freezeTonight: S.freezeTonight, money: S.money, energy: S.energy, maxEnergy: S.maxEnergy, seed: S.seed, tier: S.tier, rating: S.rating, livePulse: sim.livePulse(gm), readinessBanner: sim.readinessBanner(gm), hours: sim.hours(S),
+    time: S.time, clock: sim.clock(S), weather: S.weather, freezeTonight: S.freezeTonight, money: S.money, energy: S.energy, maxEnergy: S.maxEnergy, seed: S.seed, tier: S.tier, rating: S.rating, livePulse: sim.livePulse(gm), readinessBanner: sim.readinessBanner(gm), hours: sim.hours(S), canRadioClockOut: sim.canRadioClockOut(S),
     player: { x: +S.player.x.toFixed(3), y: +S.player.y.toFixed(3), tx: Math.floor(S.player.x), ty: Math.floor(S.player.y - 0.1), face: S.player.face, moving: S.player.moving },
     zone: sim.zoneAt(gm, Math.floor(S.player.x), Math.floor(S.player.y - 0.1)).id,
     target: { x: t.x, y: t.y }, sel: S.sel, selItem: sim.selected(S)?.id || null, can: S.can,
     inv: S.inv.filter(Boolean).map((i) => ({ id: i.id, n: i.n })), invSlots: S.inv.map((i) => (i ? i.id : null)),
     orders: S.orders.map((o) => ({ id: o.id, type: o.type, zone: o.zone, n: o.n, prog: o.prog, done: o.done, title: o.title })),
     counts: { litter: Object.keys(S.litter).length, leaves: Object.keys(S.leaves).length, weeds: Object.keys(S.weeds).length, grass: Object.keys(S.grass).length, beds: Object.keys(S.beds).length, limbs: Object.values(S.objs).filter((o) => o.t === 'limb').length, disp: Object.keys(S.disp).length },
-    visitors: S.visitors.length, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(2), y: +b.y.toFixed(2), mode: b.mode })), wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
+    visitors: S.visitors.length, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(3), y: +b.y.toFixed(3), mode: b.mode })), wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
     npcs: Object.entries(S.npcs).map(([id, n]) => ({ id, x: +n.x.toFixed(2), y: +n.y.toFixed(2), tx: Math.floor(n.x), ty: Math.floor(n.y - 0.1), place: n.place, hidden: n.hidden, pts: n.pts, hearts: sim.hearts(n.pts) })),
     almanac: S.almanac.length, almanacIds: S.almanac, summary: S.summary, ys: S.ys,
     places: gm.world.places, buildings: gm.world.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, front: b.front, label: b.label })),
@@ -595,6 +595,7 @@ const hooks = {
         case 'storageReturn': return sim.storageReturn(gm);
         case 'eat': return sim.eat(gm, args[0]);
         case 'sleep': closeModal(true); sim.sleep(gm); return true;
+        case 'radioClockOut': { if (!sim.canRadioClockOut(gm.S)) { sim.radioClockOut(gm); return false; } closeModal(true); sim.radioClockOut(gm); return true; }
         case 'sleepSkip': { closeModal(true); sim.sleep(gm); const evs = gm.events.splice(0); evs.filter((e) => e.type === 'toast').forEach((e) => app.toastLog.push(e.text)); saveGame(); return true; }
         case 'skipDays': { closeModal(true); for (let i = 0; i < args[0]; i++) { sim.sleep(gm); gm.events.length = 0; } scene.invalidateChunks(); return true; }
         case 'talk': { const d = sim.talk(gm, args[0]); if (d) openModal('dialog', d); return d; }

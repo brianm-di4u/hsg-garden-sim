@@ -92,7 +92,8 @@ export function hud(gm) {
   const p = S.player, zone = sim.zoneAt(gm, Math.floor(p.x), Math.floor(p.y - 0.1));
   const open = S.orders.filter((o) => !o.done);
   const banner = sim.readinessBanner(gm);
-  const sig = S.orders.map((o) => o.id + o.prog + (o.done ? 1 : 0)).join('|') + zone.name + '|' + (banner ? banner.short : '');
+  const radioOk = sim.canRadioClockOut(S);
+  const sig = S.orders.map((o) => o.id + o.prog + (o.done ? 1 : 0)).join('|') + zone.name + '|' + (banner ? banner.short : '') + '|' + (radioOk ? 1 : 0);
   if (last.quest !== sig) {
     last.quest = sig;
     const qEl = qs('#h-quest');
@@ -102,7 +103,7 @@ export function hud(gm) {
     const bannerHtml = banner ? `<div class="q-banner">${esc(banner.short)}</div>` : '';
     const listHtml = open.length
       ? `<div class="q-list">${open.map((o) => `<div class="q"><span class="q-t">◇ ${esc(o.title)}</span><span class="q-p muted">${esc(sim.progressText(o))}</span></div>`).join('')}</div>` + (open.length > 3 ? `<div class="q-more muted">+${open.length - 3} more</div>` : '')
-      : `<div class="q-list"><div class="q"><span class="q-t">✓ Board clear. Walk the garden, or clock out at the barn.</span></div></div>`;
+      : `<div class="q-list"><div class="q"><span class="q-t">${radioOk ? '✓ Board clear. Clock out at the barn or by Field Radio (Menu).' : '✓ Board clear. Walk the garden, or clock out at the barn.'}</span></div></div>`;
     qEl.innerHTML = headHtml + bannerHtml + listHtml;
     qEl.classList.toggle('expanded', questExpanded);
     qEl.setAttribute('aria-expanded', questExpanded ? 'true' : 'false');
@@ -520,7 +521,7 @@ export function helpScreen(tab = 'controls') {
     </section>
     <section id="hpanel-shift" role="tabpanel" aria-labelledby="htab-shift" ${active !== 'shift' ? 'hidden' : ''}>
       <h3>Your job</h3>
-      <p>You start each morning at the <b>maintenance barn</b> (southeast of the parking lot). The board there lists the day's <b>work orders</b>. Grab supplies at the <b>greenhouse</b> bench (pine straw, bulbs, annuals, frost cloth, bird seed) and display pieces at <b>Lights Storage</b>. Clock out at the barn to end the day.</p>
+      <p>You start each morning at the <b>maintenance barn</b> (southeast of the parking lot). The board there lists the day's <b>work orders</b>. Grab supplies at the <b>greenhouse</b> bench (pine straw, bulbs, annuals, frost cloth, bird seed) and display pieces at <b>Lights Storage</b>. Clock out at the barn to end the day, or use <b>Field Radio</b> in the Menu or Journal after closing time (6:00 PM, or 9:30 PM on Holiday Lights nights).</p>
       <p>Visitors judge every area they walk through: litter, leaves on the paths, weeds and stale mulch in the beds, long grass, storm limbs, thirsty or overgrown plants, and dark light pieces all pull the <b>Garden Rating</b> down; flowers in bloom and a good show lift it. The rest of the crew and the volunteers handle part of the mess overnight.</p>
     </section>
     <section id="hpanel-seasons" role="tabpanel" aria-labelledby="htab-seasons" ${active !== 'seasons' ? 'hidden' : ''}>
@@ -541,7 +542,7 @@ export function aboutScreen() {
   </div>`);
 }
 
-export function pauseScreen(canSave, saveLocked = false) {
+export function pauseScreen(canSave, saveLocked = false, canRadio = false) {
   const note = saveLocked
     ? '<p class="small muted">A save from a newer version was found; this visit will not overwrite it.</p>'
     : canSave ? '' : '<p class="small muted">Saving is unavailable in this browser (storage blocked). Progress lasts until you close the page.</p>';
@@ -550,6 +551,7 @@ export function pauseScreen(canSave, saveLocked = false) {
       <button class="btn primary" data-act="close" data-focus>Resume</button>
       <button class="btn" data-act="save" ${canSave ? '' : 'disabled'}>Save now</button>
       <button class="btn" data-act="open" data-arg="journal">Journal</button>
+      ${canRadio ? '<button class="btn" data-act="open" data-arg="bed">Field radio: clock out…</button>' : ''}
       <button class="btn" data-act="open" data-arg="settings">Settings</button>
       <button class="btn" data-act="open" data-arg="help">Help</button>
       <button class="btn" data-act="title">${canSave ? 'Save and quit to title' : 'Quit to title (unsaved)'}</button>
@@ -639,7 +641,8 @@ export function journalScreen(gm, tab = 'orders') {
   let body = '';
   if (tab === 'orders') {
     body = `<ul class="list">${S.orders.map((o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow"><b>${o.done ? '✓' : '◇'} ${esc(o.title)}</b></div><span class="small">${o.done ? 'Done' : esc(sim.progressText(o))}</span></li>`).join('')}</ul>
-      <p class="small muted">New orders go up on the board in the maintenance barn every morning.</p>`;
+      <p class="small muted">New orders go up on the board in the maintenance barn every morning.</p>
+      ${sim.canRadioClockOut(S) ? '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-act="open" data-arg="bed">Field radio: clock out…</button></div>' : ''}`;
   } else if (tab === 'year') {
     const yr = sim.yearNo(S), Y = D.yearDef(yr);
     body = `<p><b>Year ${yr}: ${esc(Y.title)}</b> · Garden Rating ${S.rating.toFixed(1)} (last two weeks)</p>
@@ -752,12 +755,21 @@ export function dialogScreen(d, gm) {
 export function bedScreen(gm) {
   const S = gm.S, open = S.orders.filter((o) => !o.done).length;
   const early = S.time < 900 && open > 0;
+  const zone = sim.zoneAt(gm, Math.floor(S.player.x), Math.floor(S.player.y - 0.1));
+  const viaRadio = sim.canRadioClockOut(S) && zone.id !== 'yard';
+  const title = viaRadio ? 'Clock out by radio?' : 'Clock out?';
   const saveClause = !app.storageOK || app.saveLocked ? 'this visit is not saved' : 'the game saves';
+  const sleepBtn = viaRadio
+    ? '<button class="btn primary" data-act="sleep" data-arg="radio" data-focus>Clock out</button>'
+    : '<button class="btn primary" data-act="sleep" data-focus>Clock out</button>';
   const btns = early
     ? '<button class="btn primary" data-act="close" data-focus>Not yet</button><button class="btn" data-act="sleep">Clock out</button>'
-    : '<button class="btn primary" data-act="sleep" data-focus>Clock out</button><button class="btn" data-act="close">Not yet</button>';
-  show(`<div class="panel" style="max-width:28rem" role="dialog" aria-label="Clock out?"><h2>Clock out?</h2>
-    <p>It is ${sim.clock(S)}. Clocking out ends the day: you are paid, the Garden Rating is tallied, the night crew does its rounds, and ${saveClause}.</p>
+    : `${sleepBtn}<button class="btn" data-act="close">Not yet</button>`;
+  const lead = viaRadio
+    ? `It is ${sim.clock(S)}. Radioing in from ${esc(zone.name)} ends the day: you are paid, the Garden Rating is tallied, the night crew does its rounds, and ${saveClause}.`
+    : `It is ${sim.clock(S)}. Clocking out ends the day: you are paid, the Garden Rating is tallied, the night crew does its rounds, and ${saveClause}.`;
+  show(`<div class="panel" style="max-width:28rem" role="dialog" aria-label="${esc(title)}"><h2>${esc(title)}</h2>
+    <p>${lead}</p>
     ${open ? `<p class="small">${open} order${open > 1 ? 's are' : ' is'} still open.</p>` : ''}
     ${sim.hours(S).mode === 'lights' && S.time < 1290 ? '<p class="small">Holiday Lights is still running tonight. Dark pieces left unfixed cost the rating.</p>' : ''}
     <div style="display:grid;gap:8px">${btns}</div></div>`);

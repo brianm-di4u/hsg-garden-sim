@@ -66,8 +66,8 @@ export const tests = [
 
       // Before 17:00, lightsChecked is still false; stepping across 17:00 grades lightsReady = true (100%).
       t.equal((await t.state()).ys.lightsChecked, false, 'lightsChecked stays false before 17:00 on Fall 26');
-      await t.game('setState', { time: 1019, tick: 0 });
-      s = await t.game('step', 12);
+      s = await t.game('setState', { time: 1019, tick: 0 });
+      s = await t.game('step', s.ticksPerMin);
       t.equal(s.time, 1020, 'stepped to Fall 26 17:00');
       t.equal(s.ys.lightsChecked, true, 'Fall 26 17:00 triggers lightsChecked');
       t.equal(s.ys.lightsPct, 100, 'Fall 26 17:00 records 100% readiness after daytime sprint');

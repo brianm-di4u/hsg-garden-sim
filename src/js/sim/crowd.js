@@ -75,7 +75,7 @@ function stepVisitor(gm, v, z) {
   } else { v.x += dx / dist * v.sp; v.y += dy / dist * v.sp; v.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
   v.moving = true;
   // Once a game minute: judge the surroundings, maybe drop litter, notice a peafowl.
-  if (S.tick === (v.id % 12)) {
+  if (S.tick === (v.id % D.TICKS_PER_MIN)) {
     const tx0 = Math.floor(v.x), ty0 = Math.floor(v.y - 0.1);
     const zi = gm.world.zone[ty0 * W + tx0];
     const score = sampleScore(gm, z, zi, doy(S));
@@ -261,7 +261,12 @@ function walk(gm, b, sp) {
   if (d < sp) { b.x = b.tx; b.y = b.ty; return true; }
   const vx = dx / d * sp, vy = dy / d * sp;
   b.face = dx >= 0 ? 'right' : 'left';
-  const free = (x, y) => !blocked(gm, Math.floor(x), Math.floor(y - 0.1)) && !isWater(ground(gm, Math.floor(x), Math.floor(y - 0.1)));
+  const okTile = (tx, ty) => !blocked(gm, tx, ty) && !isWater(ground(gm, tx, ty));
+  const free = (x, y) => okTile(Math.floor(x), Math.floor(y - 0.1))
+    && okTile(Math.floor(x - 0.05), Math.floor(y - 0.1))
+    && okTile(Math.floor(x + 0.05), Math.floor(y - 0.1))
+    && okTile(Math.floor(x), Math.floor(y - 0.04))
+    && okTile(Math.floor(x), Math.floor(y - 0.16));
   let moved = false;
   if (free(b.x + vx, b.y)) { b.x += vx; moved = true; }
   if (free(b.x, b.y + vy)) { b.y += vy; moved = true; }

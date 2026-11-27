@@ -110,8 +110,8 @@ export const tests = [
       let s = await t.state();
       t.equal(s.wedding.setup, true, 'set up');
       await t.shot('32-wedding');
-      await t.game('setState', { time: 839 });
-      s = await t.game('step', 24);
+      s = await t.game('setState', { time: 839 });
+      s = await t.game('step', s.ticksPerMin * 2);
       t.expect(s.toasts.some((x) => /wedding is under way/.test(x)), 'the ceremony goes ahead');
     },
   },

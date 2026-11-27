@@ -12,8 +12,8 @@ export const tests = [
         if (label === 'lights night') {
           const ms = await t.game('act', 'markers');
           const disp = {}; ms.filter((m) => m.show === 'hl').forEach((m) => { disp[m.id] = { st: 'ok' }; });
-          await t.game('setState', { disp });
-          await t.game('step', 12 * 60); // let visitors arrive
+          const st = await t.game('setState', { disp });
+          await t.game('step', st.ticksPerMin * 60); // let visitors arrive
         }
         await t.waitForStable();
         await t.game('resume');

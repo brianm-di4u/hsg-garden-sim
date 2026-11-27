@@ -27,8 +27,8 @@ export const tests = [
   {
     name: 'the clock runs, the gates open, a day ends',
     async run(t) {
-      await garden(t, { day: 2, time: 535 });
-      let s = await t.game('step', 12 * 6);
+      let s = await garden(t, { day: 2, time: 535 });
+      s = await t.game('step', s.ticksPerMin * 6);
       t.equal(s.time, 541, 'six game minutes pass');
       t.expect(s.toasts.some((x) => /gates are open/.test(x)), 'gates open at 9:00');
       await t.game('act', 'sleep');
