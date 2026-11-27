@@ -106,7 +106,7 @@ function finish(gm, v) {
   const avg = v.sat / v.n + (v.saw ? 8 : 0);
   S.rate.sum += Math.min(100, avg); S.rate.n++;
 }
-function lightsScore(gm) {
+export function lightsScore(gm) {
   const S = gm.S;
   let total = 0, ok = 0;
   for (const m of gm.world.markers) if (m.show === 'hl') { total++; if (S.disp[m.id] && S.disp[m.id].st === 'ok') ok++; }
@@ -127,6 +127,41 @@ export function closingScore(gm) {
   if (h.mode === 'lights') return routeScore(gm, z, 'lights', d);
   return routeScore(gm, z, 'loop', d) * 0.6 + routeScore(gm, z, 'short', d) * 0.4;
 }
+// Lowest-scoring visitor zone (excluding parking) with actionable upkeep issues.
+export function lowestVisitorZone(gm) {
+  const z = zoneStats(gm);
+  let best = null;
+  ZONES.forEach((Z, i) => {
+    if (!Z.visitor || Z.id === 'parking') return;
+    const s = z[i];
+    if (!best || s.score < best.score || (s.score === best.score && s.tidy < best.tidy)) {
+      const issues = [
+        s.litter && `${s.litter} litter`,
+        s.limbs && `${s.limbs} limbs`,
+        s.dark && `${s.dark} dark lights`,
+        s.leaves >= 2 && 'leaves',
+        s.weeds >= 2 && 'weeds',
+        s.dry && `${s.dry} thirsty`,
+        s.staleMulch >= 4 && 'stale mulch',
+        s.grass >= 4 && 'long grass',
+        s.shaggy && `${s.shaggy} to prune`,
+      ].filter(Boolean);
+      best = { id: Z.id, name: Z.name, score: s.score, tidy: s.tidy, bloomScore: s.bloomScore, issues };
+    }
+  });
+  return best;
+}
+// Live daily visitor pulse once >= 3 visitors have finished their walk today.
+export function livePulse(gm) {
+  const S = gm.S;
+  if (S.rate.n < 3) return null;
+  const base = S.rate.sum / S.rate.n;
+  const rating = Math.max(0, Math.min(5, Math.round((base / 20 + S.rateBonus / 40) * 10) / 10));
+  const diff = rating - S.rating;
+  const trend = diff >= 0.15 ? 'up' : diff <= -0.15 ? 'down' : 'flat';
+  const arrow = trend === 'up' ? '↑' : trend === 'down' ? '↓' : '→';
+  return { rating, trend, arrow, visitors: S.rate.n };
+}
 // End of the day: the Garden Rating (0-5) from today's visitors, plus orders.
 export function dayRating(gm) {
   const S = gm.S, h = hours(S);
@@ -139,6 +174,35 @@ export function dayRating(gm) {
   if (!n) return null;
   const base = sum / n;
   return Math.max(0, Math.min(5, Math.round((base / 20 + S.rateBonus / 40) * 10) / 10));
+}
+// Itemized Day Report rating breakdown matching dayRating(gm) exactly.
+export function dayRatingBreakdown(gm, earnedBonus = 0, openPenalty = 0) {
+  const S = gm.S, h = hours(S);
+  const rawN = S.rate.n;
+  let sum = S.rate.sum, n = rawN;
+  const sweepUsed = h.mode !== 'closed' && n < 3;
+  if (sweepUsed) {
+    const sweep = closingScore(gm);
+    sum += sweep * (3 - n);
+    n = 3;
+  }
+  const lowestZone = lowestVisitorZone(gm);
+  if (!n) return { rating: null, lowestZone };
+  const base = sum / n;
+  const baseStars = Math.round((base / 20) * 100) / 100;
+  const bonusStars = Math.round((S.rateBonus / 40) * 100) / 100;
+  const rating = Math.max(0, Math.min(5, Math.round((base / 20 + S.rateBonus / 40) * 10) / 10));
+  return {
+    rating,
+    visitorAvg: Math.round(base),
+    baseStars,
+    earnedBonus,
+    openPenalty,
+    bonusStars,
+    lightsPct: h.mode === 'lights' ? lightsScore(gm) : null,
+    sweepUsed,
+    lowestZone,
+  };
 }
 
 // ---------- peafowl ----------

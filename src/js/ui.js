@@ -63,7 +63,22 @@ export function hud(gm) {
   setText('h-time', sim.clock(S) + (h.mode === 'closed' ? ' · Closed' : sim.isOpen(S) ? (h.mode === 'lights' ? ' · Lights' : ' · Open') : ''));
   const wx = S.weather + (S.freezeTonight ? '!' : '');
   if (last.wx !== wx) { last.wx = wx; const [ic, word] = WX[S.weather] || WX.clear; const el = document.getElementById('h-wx'); if (el) el.innerHTML = `<span aria-hidden="true">${ic}</span><span class="wx-w"> ${word}${S.freezeTonight ? ' · freeze tonight' : ''}</span>`; }
-  setText('h-money', `${money(S.money)} · ${S.rating.toFixed(1)}★`);
+  const pulse = sim.livePulse(gm);
+  const moneyStr = `${money(S.money)} · ${S.rating.toFixed(1)}★${pulse ? pulse.arrow : ''}`;
+  if (last['h-money'] !== moneyStr) {
+    last['h-money'] = moneyStr;
+    const el = document.getElementById('h-money');
+    if (el) {
+      el.textContent = moneyStr;
+      if (pulse) {
+        el.dataset.pulse = pulse.trend;
+        el.title = `14-day rating ${S.rating.toFixed(1)}★ · today ${pulse.rating.toFixed(1)}★ (${pulse.visitors} visitors)`;
+      } else {
+        delete el.dataset.pulse;
+        el.title = `14-day Garden Rating ${S.rating.toFixed(1)}★`;
+      }
+    }
+  }
   setText('h-energy', `${Math.round(S.energy)}/${S.maxEnergy}`);
   const pct = Math.round(S.energy / S.maxEnergy * 100);
   const low = S.energy <= 15;
@@ -76,17 +91,19 @@ export function hud(gm) {
   }
   const p = S.player, zone = sim.zoneAt(gm, Math.floor(p.x), Math.floor(p.y - 0.1));
   const open = S.orders.filter((o) => !o.done);
-  const sig = S.orders.map((o) => o.id + o.prog + (o.done ? 1 : 0)).join('|') + zone.name;
+  const banner = sim.readinessBanner(gm);
+  const sig = S.orders.map((o) => o.id + o.prog + (o.done ? 1 : 0)).join('|') + zone.name + '|' + (banner ? banner.short : '');
   if (last.quest !== sig) {
     last.quest = sig;
     const qEl = qs('#h-quest');
     const done = S.orders.length - open.length;
     const chev = open.length > 1 ? `<span class="q-chev" aria-hidden="true">${questExpanded ? '▴' : '▾'}</span>` : '';
     const headHtml = `<div class="q-head"><div class="zone">${esc(zone.name)}</div><div class="q-meta"><b>Work orders · ${done}/${S.orders.length}</b>${chev}</div></div>`;
+    const bannerHtml = banner ? `<div class="q-banner">${esc(banner.short)}</div>` : '';
     const listHtml = open.length
       ? `<div class="q-list">${open.map((o) => `<div class="q"><span class="q-t">◇ ${esc(o.title)}</span><span class="q-p muted">${esc(sim.progressText(o))}</span></div>`).join('')}</div>` + (open.length > 3 ? `<div class="q-more muted">+${open.length - 3} more</div>` : '')
       : `<div class="q-list"><div class="q"><span class="q-t">✓ Board clear. Walk the garden, or clock out at the barn.</span></div></div>`;
-    qEl.innerHTML = headHtml + listHtml;
+    qEl.innerHTML = headHtml + bannerHtml + listHtml;
     qEl.classList.toggle('expanded', questExpanded);
     qEl.setAttribute('aria-expanded', questExpanded ? 'true' : 'false');
     syncHudHeight();
@@ -571,14 +588,24 @@ function itemDetail(gm, it) {
 }
 
 // ---------- buildings ----------
+const forecastLine = (S) => {
+  if (!S.flags || !S.flags.forecast2) return '';
+  const fc = sim.forecast(S, 2);
+  const fmt = (f, lbl) => `${lbl}: ${(WX[f.weather] || WX.clear)[1]}${f.freezeTonight ? ' (freeze)' : ''}`;
+  return `2-day forecast — ${fmt(fc[0], 'Tomorrow')} · ${fmt(fc[1], 'Next day')}.`;
+};
 export function boardScreen(gm) {
   const S = gm.S;
   const li = (o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow"><b>${o.done ? '✓' : '◇'} ${esc(o.title)}</b><div class="small muted">${esc(D.ORDER_TYPES[o.type].unit)} · +$${o.pay}</div></div><span class="small">${o.done ? 'Done' : esc(sim.progressText(o))}</span></li>`;
   const w = S.wedding, nw = sim.tomorrowWedding(S);
+  const banner = sim.readinessBanner(gm);
+  const fc = forecastLine(S);
   const open = S.orders.filter((o) => !o.done).length;
   const primaryLabel = open > 0 && S.time < 900 ? 'Start shift' : 'Close';
   show(`<div class="panel">${head('Work-order board')}
     <p class="small muted">${esc(sim.dateLabel(S))} (${esc(sim.realDate(sim.doy(S)))}). Visitors today: about ${S.attend}. ${w ? `Wedding today: ${esc(w.name)} at ${sim.clockOf(w.at)}.` : ''} ${nw ? `Tomorrow's wedding: ${esc(nw.name)} at ${sim.clockOf(nw.at)}.` : ''} ${S.freezeTonight ? '<b>Hard freeze forecast tonight.</b>' : ''}</p>
+    ${fc ? `<p class="small muted">${esc(fc)}</p>` : ''}
+    ${banner ? `<div class="readiness-banner">${esc(banner.text)}</div>` : ''}
     <ul class="list">${S.orders.map(li).join('') || '<li class="muted">No orders today.</li>'}</ul>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-act="open" data-arg="bed">Clock out…</button><button class="btn" data-act="open" data-arg="journal">Journal</button><button class="btn primary" data-act="close" data-focus>${primaryLabel}</button></div></div>`);
 }
@@ -759,12 +786,20 @@ export function summaryScreen(gm, sum) {
   if (sum.crew) notes.push(`The install crew set ${sum.crew} piece${sum.crew > 1 ? 's' : ''} overnight.`);
   if (sum.crewOut) notes.push(`The crew took down ${sum.crewOut} piece${sum.crewOut > 1 ? 's' : ''}.`);
   if (sum.crewBeds) notes.push(`The crew cleared ${sum.crewBeds} bed tiles you didn't get to.`);
+  const b = sum.breakdown;
+  const breakdownHtml = b && sum.rating != null ? `<div class="report-breakdown small">
+      <div>Grounds score: <b>${b.baseStars.toFixed(1)}★</b> (${b.visitorAvg}/100${b.lightsPct != null ? ` · Holiday Lights ${b.lightsPct}%` : ''}${b.sweepUsed ? ' · closing check' : ''}) · Orders: <b>${b.bonusStars >= 0 ? '+' : ''}${b.bonusStars.toFixed(2)}★</b> (+${b.earnedBonus} done / ${b.openPenalty} open)</div>
+      ${b.lowestZone ? `<div class="muted">Lowest-scoring area: <b>${esc(b.lowestZone.name)}</b> (${b.lowestZone.score}/100${b.lowestZone.issues.length ? ' — ' + esc(b.lowestZone.issues.join(', ')) : ''})</div>` : ''}
+    </div>` : '';
+  const fc = forecastLine(S);
   show(`<div class="panel" style="max-width:32rem" role="dialog" aria-label="Day report">
     <div class="card-era">Day report · ${esc(sum.date)} (${esc(sum.real)})</div><h2>${esc(sim.dateLabel(S))}</h2>
     ${sum.passOut ? `<p><b>You worked past 2:00 AM.</b> A security guard drove you home. You woke tired.</p>` : ''}
     <p>Garden Rating yesterday: <b>${sum.rating != null ? sum.rating.toFixed(1) + ' ★' : 'no visitors'}</b> (${sum.visitors} visitor${sum.visitors === 1 ? '' : 's'} surveyed) · Pay: <b>${money(sum.wage + sum.orders.reduce((a, o) => a + o.pay, 0))}</b></p>
+    ${breakdownHtml}
     <ul class="list">${sum.orders.map((o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow">${o.done ? '✓' : '✗'} ${esc(o.title)}</div>${o.pay ? `<span class="price">+$${o.pay}</span>` : ''}</li>`).join('') || '<li class="muted">No orders.</li>'}</ul>
     ${notes.map((n) => `<p class="small">${esc(n)}</p>`).join('')}
     <p>Weather today: ${esc((WX[S.weather] || WX.clear)[1])}${S.freezeTonight ? ' · <b>hard freeze forecast tonight</b>' : ''}.${S.wedding ? ` Wedding today: <b>${esc(S.wedding.name)}</b> at ${sim.clockOf(S.wedding.at)}.` : ''}${(() => { const nw = sim.tomorrowWedding(S); return nw ? ` Heads up for tomorrow: wedding at <b>${esc(nw.name)}</b> (${sim.clockOf(nw.at)}).` : ''; })()}</p>
+    ${fc ? `<p class="small muted">${esc(fc)}</p>` : ''}
     <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="cardnext" data-focus>Start the day</button></div></div>`);
 }

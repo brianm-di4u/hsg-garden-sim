@@ -56,6 +56,9 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--ui-acc
 .h-quest .q-more { font-size: 0.82rem; margin-top: 1px; }
 .h-quest .q.done { color: var(--ui-muted); text-decoration: line-through; }
 .h-quest .zone { font-weight: 700; font-family: var(--ui-display); color: var(--ui-accent); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.h-quest .q-banner { font-size: 0.8rem; font-weight: 700; color: var(--ui-accent); border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent); padding-bottom: 2px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.readiness-banner { margin: 6px 0 8px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--ui-border); border-left: 5px solid var(--ui-accent); background: rgba(0,0,0,.06); font-weight: 700; color: var(--ui-fg); }
+.report-breakdown { margin: 6px 0 8px; padding: 6px 10px; border-radius: 8px; border-left: 4px solid var(--ui-border); background: rgba(0,0,0,.06); line-height: 1.4; }
 .hud-r { margin-left: auto; display: flex; gap: 8px; align-items: flex-start; }
 .h-stats { min-width: 9rem; }
 .h-money { font-weight: 700; font-size: 1.12rem; font-family: var(--ui-display); font-variant-numeric: tabular-nums; }
@@ -228,6 +231,7 @@ body.hc .toast .toast-ic { background: #000; color: #fff; border: 1.5px solid #f
   .hbtn { width: 44px; height: 44px; font-size: 1rem; }
   .h-quest { grid-row: 2; grid-column: 1 / -1; max-width: none; font-size: 0.75rem; line-height: 1.24; padding: 4px 8px; }
   .h-quest .zone { font-size: 0.78rem; }
+  .h-quest .q-banner { font-size: 11px; line-height: 1.2; padding-bottom: 1px; margin-bottom: 1px; }
   .h-quest b { font-size: 0.72rem; letter-spacing: .04em; }
   .h-quest .q-chev { font-size: 0.72rem; }
   .h-quest .q-list .q:nth-child(n+3) { display: none; }
@@ -317,6 +321,7 @@ body.hc .toast .toast-ic { background: #000; color: #fff; border: 1.5px solid #f
   .h-quest { flex: 1 1 0; min-width: 0; max-width: none; height: 44px; padding: 2px 8px; font-size: 11px; line-height: 1.15; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
   .h-quest .q-head { margin-bottom: 1px; }
   .h-quest .zone, .h-quest b, .h-quest .q-chev { font-size: 11px; line-height: 1.15; }
+  .h-quest:not(.expanded) .q-banner { display: none; }
   .h-quest .q-list .q:nth-child(n+2) { display: none; }
   .h-quest .q-more { display: none; }
   .h-quest.expanded { height: auto; max-height: 150px; overflow-y: auto; justify-content: flex-start; z-index: 8; }

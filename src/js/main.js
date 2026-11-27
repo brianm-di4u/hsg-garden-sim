@@ -218,6 +218,7 @@ function drainEvents() {
         const sum = e.summary;
         saveGame();
         queueModal(() => openModal('summary', sum));
+        if (sum.milestone) app.modalQueue.unshift(() => openModal('card', sum.milestone));
         if (sum.yearEnd) app.modalQueue.unshift(() => yearCard(sum.yearEnd));
         break;
       }
@@ -510,7 +511,7 @@ function compact() {
   const d = sim.doy(S);
   return {
     ...base, year: sim.yearNo(S), day: S.day, doy: d, season: sim.season(S), dayOfSeason: sim.dayOfSeason(S), date: sim.dateLabel(S), realDate: sim.realDate(d),
-    time: S.time, clock: sim.clock(S), weather: S.weather, freezeTonight: S.freezeTonight, money: S.money, energy: S.energy, maxEnergy: S.maxEnergy, seed: S.seed, tier: S.tier, rating: S.rating, hours: sim.hours(S),
+    time: S.time, clock: sim.clock(S), weather: S.weather, freezeTonight: S.freezeTonight, money: S.money, energy: S.energy, maxEnergy: S.maxEnergy, seed: S.seed, tier: S.tier, rating: S.rating, livePulse: sim.livePulse(gm), readinessBanner: sim.readinessBanner(gm), hours: sim.hours(S),
     player: { x: +S.player.x.toFixed(3), y: +S.player.y.toFixed(3), tx: Math.floor(S.player.x), ty: Math.floor(S.player.y - 0.1), face: S.player.face, moving: S.player.moving },
     zone: sim.zoneAt(gm, Math.floor(S.player.x), Math.floor(S.player.y - 0.1)).id,
     target: { x: t.x, y: t.y }, sel: S.sel, selItem: sim.selected(S)?.id || null, can: S.can,

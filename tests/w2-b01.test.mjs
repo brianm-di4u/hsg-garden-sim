@@ -2,7 +2,8 @@
 // - W1-P-N02: Holiday Lights daytime 'live' install (fa 26..wi 10) + Fall 26 17:00 lightsReady evaluation (with early-sleep fallback)
 // - W1-S3-05: Order integrity & persistence (staleMulch vs bedDecay split, water order clamping, persistent S.feederFilled, peafowl auto-clear & late-alert exemption)
 // - W1-S3-02: Bed-scale frost cloth (1 cloth = 1 TULIP_BEDS bed), winter trowel dig-up/refund + strict c===want plantBulbs credit without farming, and 1-day wedding telegraph + >=90%/max-1-miss wedding goal
-import { garden, yd, useOn, standBy, click } from './helpers.mjs';
+// - W1-S3-03: Quarterly milestone cards (sp 14, fa 25, wi 19), Summer 28 Mid-Year Check-In ($75 + 2-day forecast vs recovery diagnostics), live visitor pulse arrow, itemized Day Report breakdown, and readiness countdown banners
+import { garden, yd, useOn, standBy, click, contrastReport } from './helpers.mjs';
 
 export const tests = [
   {
@@ -403,6 +404,164 @@ export const tests = [
       t.equal(await checkWedGoal(10, 1), true, '9/10 (90%, 1 grace miss) passes');
       t.equal(await checkWedGoal(20, 2), false, '18/20 (90%, 2 misses) fails max-1-miss cap');
       t.equal(await checkWedGoal(5, 1), false, '4/5 (80%, 1 miss) fails >=90% threshold');
+    },
+  },
+  {
+    name: 'W1-S3-03: quarterly milestones, Summer 28 Mid-Year Check-In (on-pace & behind), live visitor pulse, itemized Day Report, and readiness banners',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Live daily visitor pulse arrow appears in #h-money ONLY once S.rate.n >= 3 (absent at n = 2).
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 700 });
+      await t.page.evaluate(() => { window.__gwApp.gm.S.rating = 3.0; window.__gwApp.gm.S.rate = { sum: 180, n: 2 }; });
+      await t.game('act', 'render');
+      let hm = await t.page.evaluate(() => ({ text: document.getElementById('h-money').textContent, pulse: document.getElementById('h-money').dataset.pulse || null }));
+      t.equal(hm.pulse, null, 'live pulse hidden when S.rate.n < 3');
+      t.expect(!/[↑→↓]/.test(hm.text), `no pulse arrow at n=2 ("${hm.text}")`);
+
+      // n = 3 high satisfaction -> ↑
+      await t.page.evaluate(() => { window.__gwApp.gm.S.rate = { sum: 270, n: 3 }; });
+      await t.game('act', 'render');
+      hm = await t.page.evaluate(() => ({ text: document.getElementById('h-money').textContent, pulse: document.getElementById('h-money').dataset.pulse || null }));
+      t.equal(hm.pulse, 'up', 'high visitor satisfaction shows up pulse');
+      t.expect(hm.text.includes('↑'), `HUD #h-money displays ↑ arrow ("${hm.text}")`);
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'HUD with live pulse passes WCAG contrast');
+
+      // n = 3 low satisfaction -> ↓
+      await t.page.evaluate(() => { window.__gwApp.gm.S.rate = { sum: 120, n: 3 }; });
+      await t.game('act', 'render');
+      hm = await t.page.evaluate(() => ({ text: document.getElementById('h-money').textContent, pulse: document.getElementById('h-money').dataset.pulse || null }));
+      t.equal(hm.pulse, 'down', 'low visitor satisfaction shows down pulse');
+      t.expect(hm.text.includes('↓'), `HUD #h-money displays ↓ arrow ("${hm.text}")`);
+
+      // n = 3 steady satisfaction -> →
+      await t.page.evaluate(() => { window.__gwApp.gm.S.rate = { sum: 180, n: 3 }; });
+      await t.game('act', 'render');
+      hm = await t.page.evaluate(() => ({ text: document.getElementById('h-money').textContent, pulse: document.getElementById('h-money').dataset.pulse || null }));
+      t.equal(hm.pulse, 'flat', 'steady visitor satisfaction shows flat pulse');
+      t.expect(hm.text.includes('→'), `HUD #h-money displays → arrow ("${hm.text}")`);
+
+      // 2) Readiness countdown banners on HUD and Board during Holiday Lights install (fa 10) and January tulip planting (wi 12), absent on Spring 1.
+      await garden(t, { seed: 7, day: 0, at: 'board', time: 600 });
+      t.equal(await t.page.evaluate(() => !!document.querySelector('#h-quest .q-banner')), false, 'no readiness banner on Spring 1');
+
+      await garden(t, { seed: 7, day: yd('fa', 10), at: 'board', time: 600 });
+      const hlHudBanner = await t.page.evaluate(() => document.querySelector('#h-quest .q-banner')?.textContent.trim() || '');
+      t.expect(/Lights in 16d/.test(hlHudBanner), `HUD shows Holiday Lights countdown on Fall 10 ("${hlHudBanner}")`);
+      await t.game('scene', 'board');
+      const hlBoardBanner = await t.page.evaluate(() => document.querySelector('#screen .readiness-banner')?.textContent.trim() || '');
+      t.expect(/Holiday Lights opens in 16 days/.test(hlBoardBanner), `Board shows Holiday Lights readiness banner ("${hlBoardBanner}")`);
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Holiday Lights board banner passes WCAG contrast');
+      await t.checkLayout();
+      if (t.viewport === 'desktop') await t.shot('w2-b01-board-hl-banner');
+      await t.game('act', 'closeAll');
+
+      await garden(t, { seed: 7, day: yd('wi', 12), at: 'board', time: 600 });
+      const tuHudBanner = await t.page.evaluate(() => document.querySelector('#h-quest .q-banner')?.textContent.trim() || '');
+      t.expect(/Tulips 7d left/.test(tuHudBanner), `HUD shows Tulip planting countdown on Winter 12 ("${tuHudBanner}")`);
+      await t.game('scene', 'board');
+      const tuBoardBanner = await t.page.evaluate(() => document.querySelector('#screen .readiness-banner')?.textContent.trim() || '');
+      t.expect(/Tulip planting locks in 7 days/.test(tuBoardBanner) && /goal 80%/.test(tuBoardBanner), `Board shows Tulip planting readiness banner ("${tuBoardBanner}")`);
+      await t.checkLayout();
+      await t.game('act', 'closeAll');
+
+      // 3) Itemized Day Report breakdown + lowest-scoring visitor zone.
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 1000 });
+      await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        // Dirty Welcome Center so it is clearly the lowest-scoring visitor zone.
+        for (let x = 84; x <= 93; x++) gm.S.litter[x + ',50'] = 'litter';
+        gm.zcache = null;
+      });
+      await t.game('act', 'sleep');
+      let s = await t.state();
+      t.equal(s.modal, 'summary', 'sleep opens Day Report');
+      const repTxt = await t.page.textContent('#screen');
+      t.expect(/Grounds score:/.test(repTxt) && /Orders:/.test(repTxt), 'Day Report shows itemized Grounds score and Orders modifier');
+      t.expect(/Lowest-scoring area:/.test(repTxt) && /Welcome Center/.test(repTxt), 'Day Report names lowest-scoring visitor area (Welcome Center)');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Day Report breakdown passes WCAG contrast');
+      await t.checkLayout();
+      await t.shot('w2-b01-day-report-breakdown');
+      await click(t, 'cardnext');
+
+      // 4) Quarterly Milestone Cards (Spring 14, Fall 25, Winter 19) + Summer 28 Mid-Year Check-In (on-pace & behind).
+      // 4a) Spring 14 Tulip Showcase card queues cleanly after Day Report.
+      await garden(t, { seed: 7, day: yd('sp', 14), at: 'start', time: 1000 });
+      await t.game('act', 'sleep');
+      t.equal((await t.state()).modal, 'summary', 'Spring 14 sleep opens Day Report first');
+      await click(t, 'cardnext');
+      t.equal((await t.state()).modal, 'card', 'dismissing Spring 14 Day Report opens Tulip Showcase milestone card');
+      const sp14Txt = await t.page.textContent('#screen');
+      t.expect(/Tulip Showcase Recap/.test(sp14Txt), 'Spring 14 milestone card titled Tulip Showcase Recap');
+      await t.checkLayout();
+      await click(t, 'cardnext');
+
+      // 4b) Summer 28 Mid-Year Check-In — ON PACE: +$75 stipend + 2-day weather forecast unlock.
+      await garden(t, { seed: 7, day: yd('su', 28), at: 'start', time: 1000, money: 200 });
+      await t.page.evaluate(() => {
+        const S = window.__gwApp.gm.S;
+        S.orders = [];
+        S.ys.ratingSum = 120; S.ys.ratingDays = 30; // avg 4.0 >= 3.0
+        S.ys.weddings = 5; S.ys.weddingsMissed = 0;
+      });
+      await t.game('act', 'sleep');
+      s = await t.state();
+      // Wage $96 (time 1000 > 720) + $75 mid-year stipend = +$171 -> $371!
+      t.equal(s.money, 371, 'on-pace Summer 28 Mid-Year Check-In awards $75 stipend on top of wage');
+      t.equal(s.summary.milestone.id, 'su28', 'Summer 28 milestone recorded');
+      t.equal(s.summary.milestone.onPace, true, 'Summer 28 milestone recognizes on-pace player');
+      t.equal(s.summary.milestone.stipend, 75, 'Summer 28 stipend is $75');
+      t.equal(await t.page.evaluate(() => !!window.__gwApp.gm.S.flags.forecast2), true, 'Summer 28 unlocks 2-day weather forecast');
+      const sumFcTxt = await t.page.textContent('#screen');
+      t.expect(/2-day forecast/.test(sumFcTxt), 'unlocked 2-day weather forecast renders on Day Report');
+      await click(t, 'cardnext');
+      t.equal((await t.state()).modal, 'card', 'Ruth Mid-Year Check-In card opens after Day Report');
+      const su28OnTxt = await t.page.textContent('#screen');
+      t.expect(/Mid-Year Check-In with Ruth/.test(su28OnTxt) && /\$75 mid-year stipend/.test(su28OnTxt) && /2-day weather forecast/.test(su28OnTxt), 'on-pace Ruth card reports $75 stipend and 2-day forecast unlock');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Summer 28 Mid-Year Check-In card passes WCAG contrast');
+      await t.checkLayout();
+      if (t.viewport === 'desktop') await t.shot('w2-b01-midyear-onpace');
+      await click(t, 'cardnext');
+
+      // Confirm 2-day forecast also renders on work-order board.
+      await t.game('scene', 'board');
+      t.expect(/2-day forecast/.test(await t.page.textContent('#screen')), 'unlocked 2-day weather forecast renders on Work-order board');
+      await t.game('act', 'closeAll');
+
+      // 4c) Summer 28 Mid-Year Check-In — BEHIND PACE: $0 stipend, no forecast unlock, exact dirtiest-zone recovery diagnostics.
+      await garden(t, { seed: 7, day: yd('su', 28), at: 'start', time: 1000, money: 200 });
+      await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        gm.S.orders = [];
+        gm.S.ys.ratingSum = 60; gm.S.ys.ratingDays = 30; // avg 2.0 < 3.0
+        for (let x = 84; x <= 93; x++) gm.S.litter[x + ',50'] = 'litter';
+        gm.zcache = null;
+      });
+      await t.game('act', 'sleep');
+      s = await t.state();
+      t.equal(s.money, 296, 'behind-pace Summer 28 awards $0 stipend (wage $96 only)');
+      t.equal(s.summary.milestone.onPace, false, 'behind-pace Summer 28 marks onPace = false');
+      t.equal(await t.page.evaluate(() => !!window.__gwApp.gm.S.flags.forecast2), false, 'behind-pace Summer 28 does not unlock forecast2');
+      await click(t, 'cardnext');
+      const su28BehindTxt = await t.page.textContent('#screen');
+      t.expect(/Recovery focus:/.test(su28BehindTxt) && /Welcome Center/.test(su28BehindTxt), 'behind-pace Ruth card gives exact dirtiest-zone recovery diagnostics');
+      await click(t, 'cardnext');
+
+      // 4d) Fall 25 Lights Dress Rehearsal card shows remaining piece count.
+      await garden(t, { seed: 7, day: yd('fa', 25), at: 'start', time: 1000 });
+      await t.game('setState', { disp: {} });
+      await t.game('act', 'sleep');
+      await click(t, 'cardnext');
+      const fa25Txt = await t.page.textContent('#screen');
+      t.expect(/Holiday Lights Dress Rehearsal/.test(fa25Txt) && /5:00 PM/.test(fa25Txt), 'Fall 25 milestone card shows Lights Dress Rehearsal and 5:00 PM Opening Night');
+      await click(t, 'cardnext');
+
+      // 4e) Winter 19 Planting Lock card reports final tulip percentage.
+      await garden(t, { seed: 7, day: yd('wi', 19), at: 'start', time: 1000 });
+      await t.game('act', 'sleep');
+      await click(t, 'cardnext');
+      const wi19Txt = await t.page.textContent('#screen');
+      t.expect(/January Planting Lock/.test(wi19Txt) && /goal 80%/.test(wi19Txt), 'Winter 19 milestone card reports January Planting Lock');
+      await click(t, 'cardnext');
     },
   },
 ];

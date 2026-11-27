@@ -196,21 +196,28 @@ export function overnight(gm, sum) {
   touchStats(gm);
 }
 
+// Pure deterministic daily weather forecast (same PRNG stream as rollWeather).
+export function forecastDay(seed, day) {
+  if (day <= 0) return { weather: 'clear', freezeTonight: false };
+  const probe = { day }, d = doy(probe), sea = season(probe);
+  const r = stream(seed, 'wx', day);
+  let wx = 'clear';
+  const p = { sp: 0.3, su: 0.2, fa: 0.22, wi: 0.24 }[sea];
+  const n = rnd(r);
+  if (n < p) wx = sea === 'wi' ? (rnd(r) < 0.18 ? 'snow' : rnd(r) < 0.15 ? 'ice' : 'rain') : rnd(r) < 0.18 ? 'storm' : 'rain';
+  else if ((sea === 'sp' || sea === 'fa') && rnd(r) < 0.25) wx = 'fog';
+  else if (sea === 'su' && rnd(r) < 0.35) wx = 'heat';
+  const freezeTonight = D.inWindow([D.yd('wi', 20), D.yd('sp', 10)], d) && rnd(r) < 0.14;
+  return { weather: wx, freezeTonight };
+}
 // The day's weather, rolled in the morning: rain, storm, fog, heat, snow, ice; and whether a hard freeze is
 // forecast for tonight (late winter and early spring, when the tulips are up).
 export function rollWeather(gm, first) {
-  const S = gm.S, d = doy(S), sea = season(S);
-  const r = stream(S.seed, 'wx', S.day);
-  let wx = 'clear';
-  if (!first) {
-    const p = { sp: 0.3, su: 0.2, fa: 0.22, wi: 0.24 }[sea];
-    const n = rnd(r);
-    if (n < p) wx = sea === 'wi' ? (rnd(r) < 0.18 ? 'snow' : rnd(r) < 0.15 ? 'ice' : 'rain') : rnd(r) < 0.18 ? 'storm' : 'rain';
-    else if ((sea === 'sp' || sea === 'fa') && rnd(r) < 0.25) wx = 'fog';
-    else if (sea === 'su' && rnd(r) < 0.35) wx = 'heat';
-  }
-  S.weather = wx;
-  S.freezeTonight = !first && D.inWindow([D.yd('wi', 20), D.yd('sp', 10)], d) && rnd(r) < 0.14;
+  const S = gm.S;
+  if (first) { S.weather = 'clear'; S.freezeTonight = false; return; }
+  const f = forecastDay(S.seed, S.day);
+  S.weather = f.weather;
+  S.freezeTonight = f.freezeTonight;
 }
 
 // ---------- care actions ----------

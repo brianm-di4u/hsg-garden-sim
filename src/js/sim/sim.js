@@ -58,6 +58,9 @@ export const progressText = orders.progressText;
 export const visitorLook = crowd.visitorLook;
 export const peafowlAt = crowd.peafowlAt;
 export const attendance = crowd.attendance;
+export const livePulse = crowd.livePulse;
+export const lowestVisitorZone = crowd.lowestVisitorZone;
+export const forecastDay = garden.forecastDay;
 export const tulipDesign = WORLD.tulipDesign;
 
 const { emit, toast, sound } = C;
@@ -519,6 +522,40 @@ export function give(gm, id, itemId) {
   return { reaction: r, text: { love: `${first} lights up. "For me? I love this!"`, like: `${first} smiles. "Thank you."`, neutral: `${first} nods. "That's kind of you."`, dislike: `${first} frowns. "Oh. Well."` }[r] };
 }
 
+export function forecast(S, days = 2) {
+  const out = [];
+  for (let i = 1; i <= days; i++) {
+    const day = S.day + i;
+    const f = garden.forecastDay(S.seed, day);
+    out.push({ day, date: cal.dateLabel({ day }), ...f });
+  }
+  return out;
+}
+export function readinessBanner(gm) {
+  const S = gm.S, d = cal.doy(S);
+  if (d >= D.yd('fa', 5) && d <= D.yd('fa', 26)) {
+    const daysLeft = D.yd('fa', 26) - d;
+    if (daysLeft === 0 && S.time >= 1020) return null;
+    const c = disp.counts(gm, 'hl');
+    const text = daysLeft === 0
+      ? `Holiday Lights opens tonight at 5:00 PM · ${c.ok}/${c.total} pieces ready`
+      : `Holiday Lights opens in ${daysLeft} day${daysLeft === 1 ? '' : 's'} · ${c.ok}/${c.total} ready (${c.up} placed)`;
+    const short = daysLeft === 0
+      ? `Lights open 5 PM · ${c.ok}/${c.total} ready`
+      : `Lights in ${daysLeft}d · ${c.ok}/${c.total} ready`;
+    return { kind: 'hl', daysLeft, ready: c.ok, placed: c.up, total: c.total, text, short };
+  }
+  if (D.inEvent('tulipPlanting', d)) {
+    const daysLeft = D.yd('wi', 19) - d;
+    const t = garden.tulipProgress(gm);
+    const pct = Math.round(t.right / Math.max(1, t.total) * 100);
+    const text = `Tulip planting locks ${daysLeft === 0 ? 'tonight' : `in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`} · ${pct}% to design (${t.right}/${t.total}, goal 80%)`;
+    const short = `Tulips ${daysLeft === 0 ? 'lock tonight' : `${daysLeft}d left`} · ${pct}% to design`;
+    return { kind: 'tulips', daysLeft, pct, right: t.right, total: t.total, text, short };
+  }
+  return null;
+}
+
 // ---------- days ----------
 // Clock out (or pass out at 2:00): pay, the Garden Rating, the overnight garden, then the next morning.
 export function sleep(gm, opts = {}) {
@@ -527,9 +564,12 @@ export function sleep(gm, opts = {}) {
   S.stats.visitors += S.visitors.length;
   const open = S.orders.filter((o) => !o.done);
   const penalizedOpen = open.filter((o) => !(o.type === 'peafowl' && o.spawnedAt != null && (S.time - o.spawnedAt) <= 30));
-  S.rateBonus -= penalizedOpen.length;
-  const rating = crowd.dayRating(gm);
-  const sum = { date: cal.dateLabel(S), real: cal.realDate(cal.doy(S)), orders: S.orders.map((o) => ({ title: o.title, done: o.done, pay: o.done ? o.pay : 0 })), rating, visitors: S.rate.n, wage: 0, passOut: !!opts.passOut, lost: 0 };
+  const earnedBonus = S.rateBonus;
+  const openPenalty = -penalizedOpen.length;
+  S.rateBonus += openPenalty;
+  const breakdown = crowd.dayRatingBreakdown(gm, earnedBonus, openPenalty);
+  const rating = breakdown.rating;
+  const sum = { date: cal.dateLabel(S), real: cal.realDate(cal.doy(S)), orders: S.orders.map((o) => ({ title: o.title, done: o.done, pay: o.done ? o.pay : 0 })), rating, breakdown, visitors: S.rate.n, wage: 0, passOut: !!opts.passOut, lost: 0 };
   // Pay: a day's wage for a day worked (any order done, or time on the clock).
   sum.wage = S.orders.some((o) => o.done) || S.time > 720 ? D.WAGE : Math.round(D.WAGE / 2);
   S.money += sum.wage; S.earned += sum.wage;
@@ -537,15 +577,18 @@ export function sleep(gm, opts = {}) {
   if (rating != null) { S.ratingHist.push(rating); if (S.ratingHist.length > 14) S.ratingHist.shift(); S.rating = Math.round(S.ratingHist.reduce((a, b) => a + b, 0) / S.ratingHist.length * 10) / 10; S.ys.ratingSum += rating; S.ys.ratingDays++; }
   S.ys.orders += S.orders.length; S.ys.ordersDone += S.orders.filter((o) => o.done).length; S.stats.orders += S.orders.filter((o) => o.done).length;
   if (S.wedding && !S.wedding.checked) { S.ys.weddingsMissed += S.wedding.setup ? 0 : 1; }
+  // Capture pre-overnight state for quarterly milestones (tulips on sp 14, lights on fa 25, dirtiest zone on su 28).
+  const lastDoy = cal.doy(S);
+  const preMilestoneZone = lastDoy === D.yd('su', 28) ? crowd.lowestVisitorZone(gm) : null;
+  const preTulips = lastDoy === D.yd('sp', 14) ? Object.values(S.beds).filter((b) => b.p === 'tulip') : null;
   // The night.
   disp.nightly(gm, sum);
   garden.overnight(gm, sum);
-  const lastDoy = cal.doy(S);
   if (lastDoy === D.yd('fa', 26) && !S.ys.lightsChecked) checkLightsOpening(gm);
+  if (lastDoy === D.yd('wi', 19)) { const t = garden.tulipProgress(gm); S.ys.tulipPct = Math.round(t.right / Math.max(1, t.total) * 100); }
+  sum.milestone = quarterlyMilestone(gm, lastDoy, { preMilestoneZone, preTulips });
   S.day++;
   const d = cal.doy(S);
-  // Year milestones.
-  if (lastDoy === D.yd('wi', 19)) { const t = garden.tulipProgress(gm); S.ys.tulipPct = Math.round(t.right / Math.max(1, t.total) * 100); }
   if (d === 0) sum.yearEnd = yearReview(gm);
   S.summary = sum;
   S.passOut = !!opts.passOut;
@@ -553,6 +596,107 @@ export function sleep(gm, opts = {}) {
   if (opts.passOut) S.energy = Math.round(S.maxEnergy * 0.6);
   emit(gm, 'slept', { summary: sum });
   return sum;
+}
+function quarterlyMilestone(gm, lastDoy, ctx = {}) {
+  const S = gm.S, yr = cal.yearNo(S), need = D.yearDef(yr).rating;
+  const avg = S.ys.ratingDays ? S.ys.ratingSum / S.ys.ratingDays : S.rating;
+  if (lastDoy === D.yd('sp', 14)) {
+    const tulips = ctx.preTulips || [];
+    const burnt = tulips.filter((b) => b.dmg).length;
+    const bloomed = tulips.length - burnt;
+    return {
+      id: 'sp14',
+      kicker: `Quarter 1 · Spring 14, Year ${yr}`,
+      title: 'Tulip Showcase Recap',
+      paras: [
+        `Tulip Extravaganza wraps up with ${bloomed} of ${tulips.length} display bed tiles in clean bloom${burnt ? ` (${burnt} freeze-burnt)` : ''}.`,
+        `Early-year Garden Rating averages ${avg.toFixed(2)}★ across ${S.ys.ratingDays} visitor days (Year ${yr} target: ${need.toFixed(1)}★). Tomorrow, pull the spent tulips and get ready for summer annuals.`,
+      ],
+      button: 'On to late spring',
+    };
+  }
+  if (lastDoy === D.yd('su', 28)) {
+    const wedOnTime = Math.max(0, S.ys.weddings - S.ys.weddingsMissed);
+    const wedPct = S.ys.weddings > 0 ? wedOnTime / S.ys.weddings : 1;
+    const wedOk = S.ys.weddings === 0 || (S.ys.weddingsMissed <= 1 && wedPct >= 0.9);
+    const onPace = avg >= need && wedOk;
+    const dirtiest = ctx.preMilestoneZone || crowd.lowestVisitorZone(gm);
+    let stipend = 0;
+    let forecastUnlocked = false;
+    if (onPace) {
+      stipend = 75;
+      S.money += stipend;
+      S.earned += stipend;
+      S.flags.forecast2 = true;
+      forecastUnlocked = true;
+    }
+    const issueTxt = dirtiest && dirtiest.issues.length ? dirtiest.issues.join(', ') : 'general tidying and watering';
+    const paras = onPace
+      ? [
+          `Ruth checks the ledger at the barn: "Halfway through Year ${yr}, and the grounds look strong. Your rating is averaging ${avg.toFixed(2)}★ (target ${need.toFixed(1)}★) with ${S.ys.ordersDone}/${S.ys.orders} orders finished."`,
+          'You earned a $75 mid-year stipend and unlocked the 2-day weather forecast on the work-order board and day report.',
+        ]
+      : [
+          `Ruth checks the ledger at the barn: "We are halfway through Year ${yr}, and there is plenty of time to catch up in fall and winter. Your average rating is ${avg.toFixed(2)}★ against the ${need.toFixed(1)}★ target${!wedOk ? `, and ${S.ys.weddingsMissed} wedding${S.ys.weddingsMissed === 1 ? '' : 's'} slipped past start time` : ''}."`,
+          dirtiest
+            ? `Recovery focus: start in ${dirtiest.name} (lowest visitor area at ${dirtiest.score}/100 — tackle ${issueTxt}).`
+            : 'Recovery focus: clear visitor-path litter and leaves early each shift before the gates open.',
+        ];
+    return {
+      id: 'su28',
+      kicker: `Mid-Year Check-In · Summer 28, Year ${yr}`,
+      title: 'Mid-Year Check-In with Ruth',
+      onPace,
+      stipend,
+      forecastUnlocked,
+      dirtiestZone: dirtiest,
+      paras,
+      list: [
+        { title: `Garden Rating pace (${need.toFixed(1)}★ target)`, done: avg >= need, text: `${avg.toFixed(2)}★ over ${S.ys.ratingDays} days` },
+        { title: 'Weddings on time (>= 90%, max 1 miss)', done: wedOk, text: S.ys.weddings ? `${wedOnTime}/${S.ys.weddings} on time` : 'No weddings yet' },
+        ...(onPace
+          ? [{ title: 'Mid-year reward', done: true, text: '+$75 stipend & 2-day weather forecast unlocked' }]
+          : dirtiest ? [{ title: `Priority zone: ${dirtiest.name}`, done: false, text: `Score ${dirtiest.score}/100 · ${issueTxt}` }] : []),
+      ],
+      button: 'On to fall',
+    };
+  }
+  if (lastDoy === D.yd('fa', 25)) {
+    const c = disp.counts(gm, 'hl');
+    const remaining = c.total - c.ok;
+    return {
+      id: 'fa25',
+      kicker: `Quarter 3 · Fall 25, Year ${yr}`,
+      title: 'Holiday Lights Dress Rehearsal',
+      remaining,
+      counts: c,
+      paras: [
+        `Opening Night is tomorrow (Fall 26) at 5:00 PM. Right now ${c.ok} of ${c.total} Holiday Lights pieces are lit and tested (${c.total - c.up} still in storage/unwrapped, ${c.set} untested, ${c.dark} dark).`,
+        remaining === 0
+          ? 'Every piece is lit and tested ahead of schedule. Enjoy the switch-on tomorrow evening!'
+          : `You still have all day tomorrow before 5:00 PM to pull the remaining ${remaining} piece${remaining === 1 ? '' : 's'} from Lights Storage, wrap trees, and test with the light reel.`,
+      ],
+      button: 'Ready for opening day',
+    };
+  }
+  if (lastDoy === D.yd('wi', 19)) {
+    const t = garden.tulipProgress(gm);
+    const pct = S.ys.tulipPct ?? Math.round(t.right / Math.max(1, t.total) * 100);
+    return {
+      id: 'wi19',
+      kicker: `Quarter 4 · Winter 19, Year ${yr}`,
+      title: 'January Planting Lock',
+      tulipPct: pct,
+      paras: [
+        `The January closure ends tonight. Tulip planting is locked at ${pct}% to this year's design (${t.right} of ${t.total} tiles matching, goal 80%).`,
+        pct >= 80
+          ? 'The tulip goal is in the bag. Tomorrow the gates reopen for Daffodil Days, with Year-End Review nine days away.'
+          : 'The beds are set for spring. Tomorrow the gates reopen for Daffodil Days — finish strong before Year-End Review on Winter 28.',
+      ],
+      button: 'Reopen for February',
+    };
+  }
+  return null;
 }
 // Year-end review: the year's goals, a new title and better tools.
 function yearReview(gm) {
