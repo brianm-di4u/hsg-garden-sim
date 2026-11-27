@@ -166,10 +166,16 @@ export function draw(gm, ui) {
     const shR = m.item === 'hl:rose' ? 0.62 : m.item === 'hl:arch' ? 0.56 : m.item === 'hl:cocoa' ? 0.48 : m.item === 'hl:blossom' ? 0.28 : 0.4;
     list.push({ y: m.y + 0.92, sh: [m.x + 0.5, m.y + 0.93, shR, 0.72], dispSh: true, d: () => ctx.drawImage(sp.c, (m.x + 0.5) * u + sp.ox, (m.y + 0.95) * u + sp.oy) });
   }
+  R.drawnBuildings = [];
+  const vx0 = cam.x * u, vy0 = cam.y * u, vx1 = vx0 + R.canvas.width, vy1 = vy0 + R.canvas.height;
   for (const b of gm.world.buildings) {
-    if (b.x + b.w < sx0 - 1 || b.x > sx1 + 1 || b.y > sy1 + 1 || b.y + b.h < sy0 - 3) continue;
+    const bb = PA.buildingBounds(b, u);
+    if (!bb || bb.x + bb.w < vx0 || bb.x > vx1 || bb.y + bb.h < vy0 || bb.y > vy1) continue;
     const sp = PA.buildingSprite(b, u, S.weather === 'snow');
-    if (sp) list.push({ y: b.y + b.h - 0.02, d: () => { ctx.drawImage(sp.c, sp.x, sp.y); if (b.label) buildingLabel(ctx, b, sp, u); } });
+    if (sp) {
+      R.drawnBuildings.push(b.id);
+      list.push({ y: b.y + b.h - 0.02, d: () => { ctx.drawImage(sp.c, sp.x, sp.y); if (b.label) buildingLabel(ctx, b, sp, u); } });
+    }
   }
   if (S.wedding && S.wedding.setup && !S.wedding.struck) { const f = gm.world.fixed.find((x) => x.t === 'venue' && x.k === S.wedding.venue); if (f && inView(f.x, f.y)) list.push({ y: f.y + 1.2, d: () => weddingSetup(ctx, f, u) }); }
   const walkFrame = (t) => 'walk' + (Math.floor(t) % 4);

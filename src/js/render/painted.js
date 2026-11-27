@@ -29,14 +29,20 @@ export function scaled(name, w, h, flip = false, tint = null) {
 }
 const aspect = (name) => { const im = img(name); return im ? im.naturalHeight / im.naturalWidth : 1; };
 
-export function buildingSprite(b, u, snow = false) {
+export function buildingBounds(b, u) {
   const a = buildingArt(b);
   if (!a || !img(a.name)) return null;
   const w = b.w * u, h = w * aspect(a.name);
+  return { a, x: b.x * u, y: (b.y + b.h) * u - h, w, h };
+}
+export function buildingSprite(b, u, snow = false) {
+  const bb = buildingBounds(b, u);
+  if (!bb) return null;
+  const { a, x, y, w, h } = bb;
   const tint = a.tint || b.tint || null;
   const roofAlpha = SURFACE_SHADER_CONFIG.snowRoof[b.id] ?? SURFACE_SHADER_CONFIG.snowRoof.default;
   const c = snow ? snowy(a.name, w, h, a.flip, tint, roofAlpha) : scaled(a.name, w, h, a.flip, tint);
-  return { c, x: b.x * u, y: (b.y + b.h) * u - h, w, h };
+  return { c, x, y, w, h };
 }
 export function snowy(name, w, h, flip = false, tint = null, roofAlpha = SURFACE_SHADER_CONFIG.snowRoof.default) {
   const base = scaled(name, w, h, flip, tint);
