@@ -188,11 +188,36 @@ toast(gm, `The wedding at ${w.name} started without its chairs. Mariana is not h
 }
 }
 }
-const h = cal.hours(S);
-if (h.mode === 'lights' && cal.doy(S) === D.yd('fa', 26) && S.time >= h.open && !S.ys.lightsChecked) {
+const h = cal.hours(S), d = cal.doy(S);
+if (h.mode === 'lights' && d === D.yd('fa', 26) && S.time >= h.open && !S.ys.lightsChecked) {
 checkLightsOpening(gm);
 }
-if (h.mode === 'lights' && S.time === h.open) toast(gm, 'The gates open for Holiday Lights.', 'good');
+if (h.mode === 'lights' && S.time === h.open) {
+if (d === D.yd('fa', 26)) {
+S.flags = S.flags || {}; S.flags.openingCeremonyDay = S.day;
+crowd.spawnOpeningCrowd(gm, 6);
+emit(gm, 'sound', { id: 'bells' });
+toast(gm, 'The Rose Tree chimes across the Great Lawn — Holiday Lights Opening Night is live!', 'quest');
+} else {
+toast(gm, 'The gates open for Holiday Lights.', 'good');
+}
+}
+if (h.mode === 'lights' && d === D.yd('fa', 26) && S.time === 1095 && (!S.flags || S.flags.openingFaultDay !== S.day)) {
+const c = disp.counts(gm, 'hl');
+if (c.ok >= 10 && c.dark === 0) {
+const litHl = gm.world.markers.filter((m) => m.show === 'hl' && S.disp[m.id]?.st === 'ok');
+if (litHl.length) {
+const rf = stream(S.seed, 'openingFault', S.day);
+const m = litHl[Math.floor(rnd(rf) * litHl.length)];
+S.disp[m.id].st = 'dark';
+S.flags = S.flags || {}; S.flags.openingFaultDay = S.day;
+if (!S.orders.some((o) => o.type === 'repair' && !o.done)) {
+S.orders.push({ id: 'repair:opening', type: 'repair', zone: null, n: 1, prog: 0, done: false, pay: D.ORDER_TYPES.repair.pay, title: 'Opening Night: fix the dark Holiday Lights strand', unit: D.ORDER_TYPES.repair.unit, bonus: true });
+}
+toast(gm, 'Dale radios: a strand just tripped on Opening Night! Grab your light reel for a Fuse-Box Rescue!', 'warn');
+}
+}
+}
 if (h.mode === 'day' && S.time === h.open) toast(gm, 'The gates are open. Visitors are coming in.');
 if (h.mode !== 'closed' && S.time === h.close) toast(gm, 'The garden is closing for the day. Clock out at the barn or by Field Radio (Menu).');
 }
@@ -890,11 +915,13 @@ if (rating != null) { S.ratingHist.push(rating); if (S.ratingHist.length > 14) S
 S.ys.orders += S.orders.length; S.ys.ordersDone += S.orders.filter((o) => o.done).length; S.stats.orders += S.orders.filter((o) => o.done).length;
 if (S.wedding && !S.wedding.checked) { S.ys.weddingsMissed += S.wedding.setup ? 0 : 1; }
 const lastDoy = cal.doy(S);
+if (D.inEvent('celebrateFall', lastDoy)) sum.celebrateFall = { visitors: S.rate.n, fallDisplays: disp.counts(gm, 'fall').ok, photoOps: S.daystats.photoOp || 0 };
 const preMilestoneZone = lastDoy === D.yd('su', 28) ? crowd.lowestVisitorZone(gm) : null;
 const preTulips = lastDoy === D.yd('sp', 14) ? Object.values(S.beds).filter((b) => b.p === 'tulip') : null;
 disp.nightly(gm, sum);
 garden.overnight(gm, sum);
 if (lastDoy === D.yd('fa', 26) && !S.ys.lightsChecked) checkLightsOpening(gm);
+if (lastDoy === D.yd('fa', 26)) sum.openingNight = { lightsPct: S.ys.lightsPct, lightsReady: !!S.ys.lightsReady, fuseRescues: S.daystats.fuseRescue || 0, visitors: S.rate.n };
 if (lastDoy === D.yd('wi', 19)) { const t = garden.tulipProgress(gm); S.ys.tulipPct = Math.round(t.right / Math.max(1, t.total) * 100); }
 sum.milestone = quarterlyMilestone(gm, lastDoy, { preMilestoneZone, preTulips });
 S.day++;
@@ -1045,6 +1072,7 @@ if (gm.train) { gm.train.pos = 12.5; gm.train.speed = cal.hours(S).mode === 'clo
 S.energy = S.maxEnergy;
 garden.rollWeather(gm, first);
 garden.hydrateForRain(gm);
+garden.signatureDaySetup(gm);
 S.daystats = {}; S.rate = { sum: 0, n: 0 }; S.rateBonus = 0;
 S.visitors = []; S.peafowlInBeds = {};
 for (const b of S.peafowl) { const h = placeOf(gm, b.home); b.mode = 'peck'; b.x = h.x + 0.5; b.y = h.y + 0.9; b.t = 10; }

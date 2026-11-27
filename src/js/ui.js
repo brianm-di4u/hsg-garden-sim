@@ -715,7 +715,14 @@ return `<li class="li"><div class="grow"><b>${esc(sp.name)}</b><div class="small
 }).join('')}</ul>`;
 }
 const compNote = tomasComp ? '<p class="small muted">Tomás waves from the grill: today\'s first sandwich or hot chocolate is on the house.</p>' : '';
-show(`<div class="panel">${head(def.name, `<span class="muted">${money(S.money)}</span>`)}${compNote}
+const rushNote = shop === 'cafe'
+? (D.inEvent('celebrateFall', sim.doy(S))
+? '<p class="small"><b>Celebrate Fall rush:</b> 60-visitor peak on the paths — sandwiches, soup, and lemonade moving fast!</p>'
+: sim.doy(S) === D.yd('fa', 26) && S.time >= 1000
+? '<p class="small"><b>Opening Night cocoa rush:</b> hot chocolate pouring all evening for the Great Lawn crowd!</p>'
+: '')
+: '';
+show(`<div class="panel">${head(def.name, `<span class="muted">${money(S.money)}</span>`)}${rushNote}${compNote}
 <ul class="list">${sim.shopList(S, shop).map(row).join('')}</ul>${extra}
 <p class="small muted">Game prices.</p></div>`);
 }
@@ -891,6 +898,9 @@ if (sum.crew) notes.push(`The install crew set ${sum.crew} piece${sum.crew > 1 ?
 if (sum.crewOut) notes.push(`The crew took down ${sum.crewOut} piece${sum.crewOut > 1 ? 's' : ''}.`);
 if (sum.crewBeds) notes.push(`The crew cleared ${sum.crewBeds} bed tiles you didn't get to.`);
 if (sum.bevVol) notes.push(`Bev's volunteers tidied ${sum.bevVol} extra spot${sum.bevVol === 1 ? '' : 's'} overnight.`);
+if (sum.trashBash) { const tb = sum.trashBash; notes.push(`Trash Bash tally: you cleared ${tb.playerLitter} litter bag${tb.playerLitter === 1 ? '' : 's'} & ${tb.playerPrivet} privet; Bev's volunteers hauled ${tb.volunteers} more${tb.bevBoosted ? ' (3-heart volunteer surge!)' : ''}.`); }
+if (sum.celebrateFall) { const cf = sum.celebrateFall; notes.push(`Celebrate Fall festival: ${cf.visitors} visitors surveyed · ${cf.fallDisplays} Fall displays up${cf.photoOps ? ` · ${cf.photoOps} George photo-op${cf.photoOps === 1 ? '' : 's'}` : ''}.`); }
+if (sum.openingNight) { const on = sum.openingNight; notes.push(`Holiday Lights Opening Night: ${on.lightsPct}% lit at switch-on${on.fuseRescues ? ` · ${on.fuseRescues} Fuse-Box Rescue${on.fuseRescues === 1 ? '' : 's'}!` : ''}.`); }
 const b = sum.breakdown;
 const breakdownHtml = b && sum.rating != null ? `<div class="report-breakdown small">
 <div>Grounds score: <b>${b.baseStars.toFixed(1)}★</b> (${b.visitorAvg}/100${b.lightsPct != null ? ` · Holiday Lights ${b.lightsPct}%` : ''}${b.almanacBonus ? ` · Almanac +${b.almanacBonus}` : ''}${b.sweepUsed ? ' · closing check' : ''}) · Orders: <b>${b.bonusStars >= 0 ? '+' : ''}${b.bonusStars.toFixed(2)}★</b> (+${b.earnedBonus} done / ${b.openPenalty} open)</div>

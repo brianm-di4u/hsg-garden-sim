@@ -29,8 +29,8 @@ if(S.day%7>=5)n*=1.3;
 return Math.round(n);
 }
 export function crowdTick(gm){
-const S=gm.S,h=hours(S);
-if(S.tick===0&&h.mode!=='closed'&&S.time>=h.open&&S.time<h.close-60&&S.visitors.length<MAX_VISITORS){
+const S=gm.S,h=hours(S),cap=D.inEvent('celebrateFall',doy(S))?30:MAX_VISITORS;
+if(S.tick===0&&h.mode!=='closed'&&S.time>=h.open&&S.time<h.close-60&&S.visitors.length<cap){
 if(rnd(S.crs)<S.attend/Math.max(60,h.close-60-h.open))spawn(gm,h.mode);
 }
 const z=S.visitors.length?zoneStats(gm):null;
@@ -61,10 +61,30 @@ else if(!v.emoteT&&score>88&&rnd(S.crs)<0.05){v.emote='✿';v.emoteT=100;}
 }
 return false;
 }
+export function spawnOpeningCrowd(gm,count=6){
+const S=gm.S,pts=gm.world.routes.lights;
+if(!pts||pts.length<8)return 0;
+let made=0;
+for(let k=0;k<count&&S.visitors.length<MAX_VISITORS;k++){
+const idx=4+(k%5),o=0.3+((k*0.23)%1.1),id=++S.vseq;
+const[px,py]=pts[idx];
+S.visitors.push({id,route:'lights',i:Math.min(pts.length-1,idx+1),x:px+o,y:py+o,o,sp:V_SPEED*(0.85+(k%3)*0.1),stop:40+k*15,face:'up',dog:false,sat:0,n:0,saw:0,emote:'♥',emoteT:160});
+made++;
+}
+return made;
+}
 function sampleScore(gm,z,zi,d){
 let score=z[zi].score;
 if(ZONES[zi].id==='parking')score=Math.max(score,70);
-if(D.inEvent('lights',d))score=Math.round(score*0.5+lightsScore(gm)*0.5);
+if(D.inEvent('lights',d)){
+score=Math.round(score*0.5+lightsScore(gm)*0.5);
+const cocoaM=gm.world.markers.find((m)=>m.item==='hl:cocoa');
+if(d===D.yd('fa',26)&&cocoaM&&gm.S.disp[cocoaM.id]?.st==='ok')score=Math.min(100,score+3);
+}
+else if(D.inEvent('celebrateFall',d)){
+const fallM=gm.world.markers.filter((m)=>m.show==='fall'),fallOk=fallM.filter((m)=>gm.S.disp[m.id]?.st==='ok').length;
+score=Math.min(100,score+5+Math.round((fallOk/Math.max(1,fallM.length))*6));
+}
 else if(D.inEvent('fallShow',d)||D.inEvent('tulips',d))score=Math.min(100,score+5);
 return score;
 }
@@ -142,8 +162,13 @@ if(found)break;
 }
 if(b.mode==='walk'){if(walk(gm,b,b.shy?0.08:0.05)){b.mode='peck';b.shy=false;b.t=ri(S.crs,40,160);}continue;}
 if(b.t>0)continue;
-const n=rnd(S.crs),sea=season(S);
-if(b.sex==='m'&&(sea==='sp'||sea==='su')&&n<0.14&&nearVisitors(S,b)){b.mode='fan';b.t=ri(S.crs,90,200);if(rnd(S.crs)<0.5)emit(gm,'sound',{id:'peacock',x:b.x,y:b.y});continue;}
+const n=rnd(S.crs),sea=season(S),fest=D.inEvent('celebrateFall',doy(S));
+if(b.sex==='m'&&(sea==='sp'||sea==='su'||fest)&&n<(fest?0.35:0.14)&&nearVisitors(S,b)){
+b.mode='fan';b.t=ri(S.crs,90,200);
+if(fest){S.daystats.photoOp=(S.daystats.photoOp||0)+1;for(const v of S.visitors)if(Math.hypot(v.x-b.x,v.y-b.y)<6){v.photoBonus=Math.min(8,(v.photoBonus||0)+4);v.emote='♥';v.emoteT=120;}}
+if(rnd(S.crs)<0.5)emit(gm,'sound',{id:'peacock',x:b.x,y:b.y});
+continue;
+}
 if(n<0.5){b.mode='peck';b.t=ri(S.crs,40,140);continue;}
 const home=placeOf(gm,b.home),R=rnd(S.crs)<0.18?16:6;
 for(let i=0;i<12;i++){

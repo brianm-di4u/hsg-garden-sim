@@ -359,4 +359,90 @@ export const tests = [
       t.expect(s.orders.some((o) => o.type === 'install'), `Rung 5 layers Holiday Lights install logistics (${s.orders.map((o) => o.id).join(', ')})`);
     },
   },
+  {
+    name: 'W1-S4-04: Combined-System Signature Days — Trash Bash (Fall 9), Celebrate Fall (Fall 14), and Holiday Lights Opening Night (Fall 26)',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Trash Bash (Fall 9): shoreline/Hixson litter + privet surge, dedicated Trash Bash orders, Bev volunteer multiplier, and Day Report tally.
+      let s = await garden(t, { seed: 7, day: yd('fa', 9), at: 'hixson', time: 620 });
+      t.expect(s.counts.litter >= 10, `Trash Bash spawns shoreline/Hixson litter surge (${s.counts.litter} pieces)`);
+      t.expect(s.orders.some((o) => o.id === 'trashBash:litter'), 'Trash Bash generates shoreline & Hixson litter sweep order');
+      t.expect(s.orders.some((o) => o.id === 'trashBash:privet'), 'Trash Bash generates preserve privet cleanup order');
+      // Compare Bev 3-heart volunteer multiplier vs 0-heart on Trash Bash night + verify Day Report volunteer tally!
+      await t.game('setState', { npcs: { bev: { pts: 60 } } });
+      await t.game('act', 'sleep');
+      s = await t.state();
+      t.equal(s.modal, 'summary', 'Trash Bash sleep opens Day Report');
+      t.expect(s.summary.trashBash && s.summary.trashBash.volunteers > 0 && s.summary.trashBash.bevBoosted === true,
+        `Trash Bash records Bev 3-heart volunteer tally (${JSON.stringify(s.summary.trashBash)})`);
+      const tbTxt = await t.page.textContent('#screen');
+      t.expect(/Trash Bash tally:.*Bev's volunteers hauled.*3-heart volunteer surge/i.test(tbTxt), 'Day Report displays Trash Bash volunteer tally');
+      await t.game('act', 'closeAll');
+
+      // 2) Celebrate Fall (Fall 14): 60-visitor peak, autumn leaf burst, Fall display showcase bonus, George fanning photo-ops, and Cafe rush.
+      s = await garden(t, { seed: 7, day: yd('fa', 14), at: 'cafeDoor', time: 720 });
+      t.expect(s.counts.leaves >= 15, `Celebrate Fall drops festive autumn leaf carpet (${s.counts.leaves} tiles)`);
+      await t.game('act', 'interact');
+      t.equal((await t.state()).modal, 'shop', 'Celebrate Fall opens Chipmunk Cafe');
+      t.expect(/Celebrate Fall rush/i.test(await t.page.textContent('#screen')), 'Chipmunk Cafe displays Celebrate Fall rush');
+      await t.game('act', 'closeAll');
+      // Installed Fall displays lift Celebrate Fall visitor satisfaction score vs 0 displays.
+      const cfScores = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, S = gm.S;
+        S.disp = {}; S.visitors = []; S.rate = { sum: 0, n: 0 };
+        const fallMarkers = gm.world.markers.filter((m) => m.show === 'fall');
+        const empty = window.__game.act('sleepSkip');
+        return { fallCount: fallMarkers.length };
+      });
+      t.expect(cfScores.fallCount >= 10, `Fall in the Woodlands has ${cfScores.fallCount} displays`);
+      await garden(t, { seed: 7, day: yd('fa', 14), at: 'gate', time: 720 });
+      const cfScoreDiff = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, S = gm.S;
+        const fallMarkers = gm.world.markers.filter((m) => m.show === 'fall');
+        S.disp = {}; S.visitors = []; S.rate = { sum: 0, n: 0 }; S.orders = [];
+        window.__game.act('sleepSkip');
+        const noDisp = S.summary.breakdown.visitorAvg;
+        // Re-run Fall 14 with all Fall displays installed.
+        S.day = 69; S.time = 720; S.visitors = []; S.rate = { sum: 0, n: 0 }; S.orders = [];
+        S.disp = {}; for (const m of fallMarkers) S.disp[m.id] = { st: 'ok' };
+        window.__game.act('sleepSkip');
+        return { noDisp, withDisp: S.summary.breakdown.visitorAvg, cfSummary: S.summary.celebrateFall };
+      });
+      t.expect(cfScoreDiff.withDisp > cfScoreDiff.noDisp, `Celebrate Fall displays boost visitor satisfaction (${cfScoreDiff.noDisp} -> ${cfScoreDiff.withDisp})`);
+      t.expect(cfScoreDiff.cfSummary && cfScoreDiff.cfSummary.fallDisplays === cfScores.fallCount, 'Celebrate Fall Day Report records festival display count');
+
+      // 3) Holiday Lights Opening Night (Fall 26): 17:00 Rose Tree chime + Great Lawn gathering, Opening Night cocoa rush, and 18:15 live Fuse-Box Rescue beat!
+      await garden(t, { seed: 7, day: yd('fa', 26), at: 'lawnEast', time: 1019 });
+      const allHl = (await t.game('act', 'markers')).filter((m) => m.show === 'hl');
+      const disp = {}; for (const m of allHl) disp[m.id] = { st: 'ok' };
+      await t.game('setState', { disp, tick: 0 });
+      s = await t.game('step', s.ticksPerMin); // crosses 17:00 (1020)
+      t.equal(s.time, 1020, 'reached Fall 26 17:00 Opening Night switch-on');
+      t.equal(s.ys.lightsReady, true, '17:00 grades lightsReady = true');
+      t.expect(s.visitors >= 6, `Great Lawn Opening Night crowd gathers immediately at 17:00 (${s.visitors} visitors)`);
+      t.expect(s.toasts.some((x) => /Rose Tree chimes across the Great Lawn/i.test(x)), 'emits Rose Tree chime switch-on toast');
+
+      // Opening Night Cafe shows cocoa rush note.
+      await t.game('act', 'goto', 'cafeDoor', 'up');
+      await t.game('act', 'interact');
+      t.expect(/Opening Night cocoa rush/i.test(await t.page.textContent('#screen')), 'Cafe shows Opening Night cocoa rush');
+      await t.game('act', 'closeAll');
+
+      // Stepping to 18:15 (1095) triggers a live Opening Night strand trip for a Fuse-Box Rescue!
+      await t.game('setState', { time: 1094, tick: 0 });
+      s = await t.game('step', s.ticksPerMin);
+      t.equal(s.time, 1095, 'reached Fall 26 18:15');
+      const tripped = (await t.game('act', 'markers')).find((m) => m.show === 'hl' && m.st === 'dark');
+      t.expect(!!tripped, 'Opening Night trips 1 live strand at 18:15 for Fuse-Box Rescue');
+      t.expect(s.toasts.some((x) => /Fuse-Box Rescue/i.test(x)), 'Dale radios Opening Night Fuse-Box Rescue alert');
+      // Repair the tripped strand -> Fuse-Box Rescue recorded in Opening Night Day Report!
+      await useOn(t, 'reel', tripped.x, tripped.y);
+      await t.game('act', 'sleep');
+      s = await t.state();
+      t.equal(s.summary.openingNight?.fuseRescues, 1, 'Opening Night Day Report records Fuse-Box Rescue');
+      t.expect(/Holiday Lights Opening Night:.*100% lit.*1 Fuse-Box Rescue/i.test(await t.page.textContent('#screen')), 'Day Report celebrates Opening Night switch-on & Fuse-Box Rescue');
+      await t.shot('w2-b11-opening-night-report');
+      await t.game('act', 'closeAll');
+    },
+  },
 ];

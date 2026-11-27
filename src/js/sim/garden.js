@@ -120,6 +120,17 @@ for (const k of Object.keys(S.litter)) if (rnd(rv) < 0.35 + bevBoost) { delete S
 for (const k of Object.keys(S.weeds)) if (rnd(rv) < 0.12 + bevBoost) { delete S.weeds[k]; volCleared++; }
 for (const k of Object.keys(S.grass)) if (S.grass[k] >= 3 && rnd(rv) < 0.2) delete S.grass[k];
 if (bevBoost && volCleared) sum.bevVol = volCleared;
+if (D.inEvent('trashBash', d)) {
+const rt = stream(seed, 'trashBashVol', day), bev = hasPerk(S, 'bev');
+let tbVol = 0;
+for (const k of Object.keys(S.litter)) if (rnd(rt) < (bev ? 0.9 : 0.7)) { delete S.litter[k]; tbVol++; }
+let privLeft = bev ? 4 : 2;
+for (const [k, o] of Object.entries(S.objs)) {
+if (privLeft <= 0) break;
+if (o.t === 'plant' && o.k === 'privet' && rnd(rt) < (bev ? 0.6 : 0.35)) { delete S.objs[k]; tbVol++; privLeft--; gm.navVersion++; }
+}
+sum.trashBash = { playerLitter: S.daystats?.litter || 0, playerPrivet: S.daystats?.invasive || 0, volunteers: tbVol, bevBoosted: bev };
+}
 if (d === D.yd('sp', 28)) for (const [k, b] of Object.entries(S.beds)) if (b.p === 'tulip') { delete S.beds[k]; sum.crewBeds = (sum.crewBeds || 0) + 1; }
 if (d === D.yd('fa', 28)) for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual') { delete S.beds[k]; sum.crewBeds = (sum.crewBeds || 0) + 1; }
 if (wx === 'storm' || wx === 'ice') {
@@ -197,6 +208,48 @@ S.watered[k] = 1; o.hp = Math.min(100, Math.max(60, (o.hp ?? 80) + 8));
 }
 for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual') { b.dry = false; S.watered[k] = 1; }
 touchStats(gm);
+}
+export function signatureDaySetup(gm) {
+const S = gm.S, d = doy(S);
+if (D.inEvent('trashBash', d)) {
+const r = stream(S.seed, 'trashBash', S.day);
+const shoreSpots = [];
+for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+const g = ground(gm, x, y), zid = gm.world.zoneId(x, y);
+if ((g === G.SAND || (zid === 'hixson' && (g === G.PATH || g === G.FOREST))) && !blocked(gm, x, y) && !S.litter[key(x, y)]) shoreSpots.push([x, y]);
+}
+for (let i = 0; i < 10 && shoreSpots.length; i++) {
+const idx = Math.floor(rnd(r) * shoreSpots.length);
+const [sx, sy] = shoreSpots.splice(idx, 1)[0];
+S.litter[key(sx, sy)] = 'litter';
+}
+let priv = Object.values(S.objs).filter((o) => o.t === 'plant' && o.k === 'privet').length;
+for (let tries = 0; priv < 6 && tries < 240; tries++) {
+const x = ri(r, 28, 94), y = ri(r, 4, 24), kk = key(x, y);
+if (ground(gm, x, y) !== G.FOREST || S.objs[kk] || gm.fixed[kk]) continue;
+S.objs[kk] = { t: 'plant', k: 'privet', c: 0, hp: 100 }; priv++;
+}
+gm.navVersion++; touchStats(gm);
+}
+if (D.inEvent('celebrateFall', d)) {
+const r = stream(S.seed, 'celebrateFall', S.day);
+const spots = [], seen = new Set();
+for (const [k, o] of Object.entries(S.objs)) {
+if (o.t !== 'tree' || !D.PLANTS[o.k]?.drops) continue;
+const [x, y] = unkey(k);
+if (!zoneAt(gm, x, y).visitor) continue;
+for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+const tx = x + dx, ty = y + dy, kk = key(tx, ty);
+if (seen.has(kk) || !isWalkway(ground(gm, tx, ty)) || blocked(gm, tx, ty)) continue;
+seen.add(kk); spots.push(kk);
+}
+}
+for (let i = 0; i < 18 && spots.length; i++) {
+const kk = spots.splice(Math.floor(rnd(r) * spots.length), 1)[0];
+S.leaves[kk] = Math.min(3, (S.leaves[kk] || 0) + 1);
+}
+touchStats(gm);
+}
 }
 export function rollWeather(gm, first) {
 const S = gm.S;

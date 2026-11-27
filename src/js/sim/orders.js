@@ -66,6 +66,12 @@ export function generate(gm) {
   const urgent = [], upkeep = [], per = (fn) => activeZones.map((Z) => ({ id: Z.id, v: fn(z[gm.zoneIdx[Z.id]], Z) })).filter((e) => e.v > 0).sort((a, b) => b.v - a.v);
   if (S.wedding && !S.wedding.setup) urgent.push(order('wedding', null, 1, { title: `Set up the wedding at ${S.wedding.name} by ${S.wedding.at === 840 ? '2:00 PM' : '4:00 PM'}`, venue: S.wedding.venue }));
   if (S.freezeTonight) { const tb = gm.world.beds.filter((bed) => bed.tiles.some(([x, y]) => S.beds[key(x, y)]?.p === 'tulip')).length; if (tb > 0) urgent.push(order('cover', null, tb, { title: 'Hard freeze tonight: cover tulip beds with frost cloth' })); }
+  if (D.inEvent('trashBash', d)) {
+    const litN = Object.keys(S.litter).length;
+    if (litN > 0) urgent.push(order('litter', null, Math.min(10, Math.max(4, litN)), { id: 'trashBash:litter', title: 'Trash Bash: shoreline & Hixson litter sweep', pay: 14 }));
+    const privN = Object.values(S.objs).filter((o) => o.t === 'plant' && o.k === 'privet').length;
+    if (privN > 0) urgent.push(order('invasive', null, Math.min(4, privN), { id: 'trashBash:privet', title: 'Trash Bash: clear invasive privet along the preserve', pay: 14 }));
+  }
   for (const show of ['fall', 'hl']) {
     const ph = phase(show, d), c = counts(gm, show);
     if ((ph === 'install' || (show === 'hl' && d === D.yd('fa', 26))) && c.up < c.total) urgent.push(order('install', null, Math.min(show === 'hl' ? 3 : 4, c.total - c.up), { title: show === 'hl' && d === D.yd('fa', 26) ? 'Holiday Lights: finish installing pieces before 5:00 PM opening' : `${show === 'hl' ? 'Holiday Lights' : 'Fall in the Woodlands'}: install pieces (take them from Lights Storage)` }));
