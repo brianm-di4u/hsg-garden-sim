@@ -57,7 +57,18 @@ export function reelOn(gm, m, record) {
     if (st.st === 'dark') { toast(gm, 'A dead strand. Use the reel again to swap it.', 'warn'); sound(gm, 'nope'); } else sound(gm, 'quest');
     return { done: true, fx: 'spark' };
   }
-  if (st.st === 'dark') { if (!spend(gm, 'reel')) return { none: true }; st.st = 'ok'; record('repair', null, 1); sound(gm, 'quest'); return { done: true, fx: 'spark' }; }
+  if (st.st === 'dark') {
+    if (!spend(gm, 'reel')) return { none: true };
+    st.st = 'ok'; record('repair', null, 1); sound(gm, 'quest');
+    const h = hours(S);
+    if (m.show === 'hl' && h.mode === 'lights' && S.time >= h.open && S.time < h.close) {
+      S.rateBonus += 2;
+      S.daystats.fuseRescue = (S.daystats.fuseRescue || 0) + 1;
+      toast(gm, 'Fuse-Box Rescue! The lights burst back on to cheers from the path.', 'good');
+      for (const v of S.visitors) if (Math.hypot(v.x - (m.x + 0.5), v.y - (m.y + 0.5)) < 8) { v.emote = '♥'; v.emoteT = 120; }
+    }
+    return { done: true, fx: 'spark' };
+  }
   if (st.st === 'ok') { toast(gm, m.show === 'hl' ? 'Lit and working.' : 'Looking good.'); return { done: true }; }
   return null;
 }

@@ -69,7 +69,7 @@ else if(D.inEvent('fallShow',d)||D.inEvent('tulips',d))score=Math.min(100,score+
 return score;
 }
 function dropLitter(gm,x,y,kind){const S=gm.S,k=key(x,y);if(!S.litter[k]&&!blocked(gm,x,y)&&!isWater(ground(gm,x,y)))S.litter[k]=kind;}
-function finish(gm,v){if(!v.n)return;gm.S.rate.sum+=Math.min(100,v.sat/v.n+(v.saw?8:0)+almanacBonus(gm.S));gm.S.rate.n++;}
+function finish(gm,v){if(!v.n)return;gm.S.rate.sum+=Math.min(100,v.sat/v.n+(v.saw?8:0)+(v.photoBonus||0)+almanacBonus(gm.S));gm.S.rate.n++;}
 export function lightsScore(gm){
 const S=gm.S;let total=0,ok=0;
 for(const m of gm.world.markers)if(m.show==='hl'){total++;if(S.disp[m.id]&&S.disp[m.id].st==='ok')ok++;}

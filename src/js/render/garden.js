@@ -105,12 +105,13 @@ export function bedSprite(L, u, x, y) {
       if (L.stage === 'spent' || L.stage === 'tired') { qc(g, sx, sy + u * 0.15, sx + u * 0.1, sy, sx + u * 0.16, sy + u * 0.08, '#8a7a3e', u * 0.038); continue; }
       ln(g, sx, sy + u * 0.18, sx, sy - (L.stage === 'leaf' ? 0 : u * 0.08), '#3f7632', u * 0.038);
       ell(g, sx - u * 0.055, sy + u * 0.08, u * 0.042, u * 0.095, '#5e9c3e');
-      if (L.stage === 'bloom' || L.stage === 'burnt' || L.stage === 'dry') {
-        const col = L.stage === 'burnt' ? mix(L.col, '#6a4a2a', 0.6) : L.stage === 'dry' ? mix(L.col, '#b8a070', 0.5) : L.col;
+      if (L.stage === 'bloom' || L.stage === 'salvaged' || L.stage === 'burnt' || L.stage === 'dry') {
+        const col = L.stage === 'burnt' ? mix(L.col, '#6a4a2a', 0.6) : L.stage === 'dry' ? mix(L.col, '#b8a070', 0.5) : L.stage === 'salvaged' ? mix(L.col, '#f0e8d4', 0.25) : L.col;
         if (L.col && L.stage === 'bloom' && L.tulip !== false) {
           g.fillStyle = col; g.beginPath(); g.moveTo(sx - u * 0.07, sy - u * 0.08); g.lineTo(sx - u * 0.07, sy - u * 0.2); g.lineTo(sx - u * 0.035, sy - u * 0.15); g.lineTo(sx, sy - u * 0.22); g.lineTo(sx + u * 0.035, sy - u * 0.15); g.lineTo(sx + u * 0.07, sy - u * 0.2); g.lineTo(sx + u * 0.07, sy - u * 0.08); g.quadraticCurveTo(sx, sy - u * 0.02, sx - u * 0.07, sy - u * 0.08); g.fill();
           g.strokeStyle = gl; g.lineWidth = Math.max(1, u * 0.014); g.stroke(); ell(g, sx - u * 0.024, sy - u * 0.14, u * 0.022, u * 0.035, rgba('#fffaf0', 0.42));
-        } else { ell(g, sx, sy - u * 0.12, u * 0.07, u * 0.06, col); ell(g, sx - u * 0.02, sy - u * 0.14, u * 0.026, u * 0.02, rgba('#fffaf0', 0.35)); }
+        } else if (L.stage === 'salvaged') { ell(g, sx, sy - u * 0.1, u * 0.052, u * 0.056, col, gl, Math.max(1, u * 0.012)); ell(g, sx - u * 0.016, sy - u * 0.12, u * 0.02, u * 0.018, rgba('#fffaf0', 0.45)); }
+        else { ell(g, sx, sy - u * 0.12, u * 0.07, u * 0.06, col); ell(g, sx - u * 0.02, sy - u * 0.14, u * 0.026, u * 0.02, rgba('#fffaf0', 0.35)); }
       }
     }
   });

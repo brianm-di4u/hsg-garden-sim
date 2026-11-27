@@ -29,7 +29,7 @@ if (!b) return null;
 if (b.p === 'tulip') {
 const up = D.inWindow([D.yd('wi', 20), D.yd('sp', 14)], d), blooming = D.inWindow(D.BEDS.tulip.bloom, d);
 if (D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d)) return { stage: 'spent' };
-return { stage: blooming ? (b.dmg ? 'burnt' : 'bloom') : up ? 'leaf' : 'bulb', col: D.TULIP_COLORS[b.c] };
+return { stage: blooming ? (b.dmg ? (b.salvaged ? 'salvaged' : 'burnt') : 'bloom') : up ? 'leaf' : 'bulb', col: D.TULIP_COLORS[b.c] };
 }
 if (b.p === 'annual') {
 const tired = D.inWindow([D.yd('fa', 20), D.yd('wi', 10)], d);
@@ -67,6 +67,7 @@ for (const [k, b] of Object.entries(S.beds)) {
 const L = bedLook(S, b, d);
 if (b.p === 'annual' && !S.watered[k]) z[zi(k)].waterable++;
 if (L && (L.stage === 'bloom')) z[zi(k)].bloom += 1.5;
+else if (L && L.stage === 'salvaged') z[zi(k)].bloom += 0.75;
 if (L && (L.stage === 'spent' || L.stage === 'tired' || L.stage === 'burnt' || L.stage === 'dry')) {
 z[zi(k)].bedDecay += 1;
 z[zi(k)].stale += 1;
@@ -217,6 +218,7 @@ case 'trowel': {
 if (S.weeds[k]) { if (!spend(gm, 'trowel')) return { none: true }; delete S.weeds[k]; record('weed', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt' }; }
 const b = S.beds[k], L = bedLook(S, b, doy(S));
 if (L && (L.stage === 'spent' || L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], doy(S)))) { if (!spend(gm, 'trowel')) return { none: true }; delete S.beds[k]; record('pullBulbs', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt' }; }
+if (L && L.stage === 'burnt') { if (!spend(gm, 'trowel')) return { none: true }; b.salvaged = 1; S.daystats.deadhead = (S.daystats.deadhead || 0) + 1; touchStats(gm); sound(gm, 'till'); toast(gm, 'Deadheaded the freeze-burnt tulips — tidy foliage and secondary buds salvaged.', 'good'); return { done: true, fx: 'dirt' }; }
 if (L && L.stage === 'tired') { if (!spend(gm, 'trowel')) return { none: true }; delete S.beds[k]; record('pullAnnuals', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt' }; }
 if (b && b.p === 'tulip' && D.inEvent('tulipPlanting', doy(S))) {
 const refundId = 'bulb:' + b.c;
@@ -335,6 +337,7 @@ if (S.leaves[k]) return `Needs the ${D.toolName('rake', tier).toLowerCase()} to 
 if (o && (o.t === 'limb' || (o.t === 'plant' && o.k === 'privet'))) return `Needs the ${D.toolName('saw', tier).toLowerCase()} to clear this.`;
 const L = bedLook(S, b, d);
 if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d)))) return 'Needs the trowel to clear the spent plants.';
+if (L && L.stage === 'burnt') return 'Needs the trowel to deadhead freeze-burnt tulips.';
 if ((o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) || (b && b.p === 'annual' && !S.watered[k])) return `Needs the ${D.toolName('can', tier).toLowerCase()} to water here.`;
 if (isWater(g) && S.can < D.CAN_CAP[tier]) return `Needs the ${D.toolName('can', tier).toLowerCase()} to refill water here.`;
 if (o && (o.t === 'plant' || (o.t === 'tree' && o.k === 'jmaple')) && needsPrune(o, d, yearNo(S))) return `Needs the ${D.toolName('pruners', tier).toLowerCase()} to prune this.`;

@@ -189,4 +189,131 @@ export const tests = [
       t.equal(almRes.n42, { bonus: 6, visitorAvg: 76, almanacBreakdown: 6 }, '42 facts = +6 visitor satisfaction (avg 76)');
     },
   },
+  {
+    name: 'W1-S4-02: burnt-tulip trowel deadheading, Just in Time wedding rescue (15m / 20m Mariana), Fuse-Box Rescue, George photo-op, and once/day +5 bench rest',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Freeze-burnt tulip trowel deadheading salvages 50% bloom score and clears stale/bedDecay penalty.
+      await garden(t, { seed: 7, day: yd('sp', 5), at: 'gate', time: 620 });
+      const burntRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, S = gm.S;
+        // Clear other zone-3 flora/beds and place 12 tulip tiles in Welcome Center (zone 3) so bloom/tidy shifts cleanly.
+        for (const [k, o] of Object.entries(S.objs)) {
+          const [x, y] = k.split(',').map(Number);
+          if (gm.world.zone[y * 120 + x] === 3 && (o.t === 'plant' || o.t === 'tree')) delete S.objs[k];
+        }
+        S.beds = {}; S.weeds = {}; S.litter = {}; S.leaves = {};
+        for (const k of gm.bedTiles) S.mulch[k] = S.day;
+        const bed0 = gm.world.beds[0].tiles.slice(0, 12);
+        for (const [x, y] of bed0) S.beds[x + ',' + y] = { p: 'tulip', c: 'red', ok: true, dmg: 1 };
+        gm.zcache = null;
+        const before = window.__game.act('zones')[3];
+        return { tile: bed0[0], all: bed0, before };
+      });
+      await standBy(t, burntRes.tile[0], burntRes.tile[1]);
+      await t.game('act', 'selectItem', 'trowel');
+      t.expect(/Deadhead burnt tulips/i.test(await t.game('act', 'describe')), 'burnt tulip tile prompts trowel deadheading');
+      for (const [tx, ty] of burntRes.all) await useOn(t, 'trowel', tx, ty);
+      const afterSalvage = await t.page.evaluate((all) => {
+        const gm = window.__gwApp.gm, S = gm.S;
+        const allSalvaged = all.every(([x, y]) => S.beds[x + ',' + y]?.salvaged === 1);
+        gm.zcache = null;
+        const z = window.__game.act('zones')[3];
+        return { allSalvaged, z };
+      }, burntRes.all);
+      t.equal(afterSalvage.allSalvaged, true, 'trowel deadheading marks burnt tulips salvaged without deleting them');
+      t.expect(afterSalvage.z.tidy > burntRes.before.tidy, `deadheading clears burnt stale penalty (tidy ${burntRes.before.tidy} -> ${afterSalvage.z.tidy})`);
+      t.expect(afterSalvage.z.score > burntRes.before.score, `deadheading salvages 50% bloom score (${burntRes.before.score} -> ${afterSalvage.z.score})`);
+
+      // 2) Wedding 15-minute 'Just in Time!' rescue window (+20 min with Mariana 3-hearts) avoids weddingsMissed at half bonus.
+      await garden(t, { seed: 7, day: 10, at: 'chapel', time: 839, money: 100 });
+      await t.game('setState', {
+        wedding: { venue: 'chapel', name: 'Anthony Chapel', at: 840, setup: false, struck: false, checked: false },
+        orders: [{ id: 'wedding', type: 'wedding', zone: null, n: 1, prog: 0, done: false, pay: 20, title: 'Set up wedding', unit: 'setup', venue: 'chapel' }],
+      });
+      await t.game('act', 'supply', 'kit', 1);
+      // Step past 840 (to 842) -> grace toast fires, NOT missed yet!
+      let s = await t.game('step', (await t.state()).ticksPerMin * 3);
+      t.equal(s.ys.weddingsMissed, 0, '2 min past wedding start stays inside 15-min rescue grace (0 missed)');
+      t.expect(s.toasts.some((x) => /15 minutes to scramble/i.test(x)), 'announces 15-minute scramble rescue window');
+      const vChapel = await t.page.evaluate(() => window.__gwApp.gm.world.fixed.find((f) => f.t === 'venue' && f.k === 'chapel'));
+      await standBy(t, vChapel.x, vChapel.y);
+      const mBeforeWed = (await t.state()).money;
+      await t.game('act', 'interact');
+      s = await t.state();
+      t.equal(s.wedding.setup, true, 'rescued wedding marked setup');
+      t.equal(s.wedding.rescued, true, 'rescued wedding flagged rescued');
+      t.equal(s.ys.weddingsMissed, 0, 'rescued wedding avoids weddingsMissed');
+      t.equal(s.money, mBeforeWed + 10, 'rescued wedding pays half bonus ($10 instead of $20)');
+      t.expect(s.toasts.some((x) => /Just in Time!/i.test(x)), 'Just in Time! rescue toast fires');
+
+      // With Mariana 3-hearts, 17 minutes past start (857 < 860) STILL rescues; without Mariana 3-hearts, 17 min past start misses!
+      await garden(t, { seed: 7, day: 10, at: 'chapel', time: 857, money: 100 });
+      await t.game('setState', {
+        npcs: { mariana: { pts: 60 } },
+        wedding: { venue: 'chapel', name: 'Anthony Chapel', at: 840, setup: false, struck: false, checked: false },
+        orders: [{ id: 'wedding', type: 'wedding', zone: null, n: 1, prog: 0, done: false, pay: 20, title: 'Set up wedding', unit: 'setup', venue: 'chapel' }],
+      });
+      await t.game('act', 'supply', 'kit', 1);
+      s = await t.game('step', (await t.state()).ticksPerMin);
+      t.equal(s.ys.weddingsMissed, 0, 'Mariana 3-heart extends scramble window to 20 min (still alive at +18 min)');
+      await standBy(t, vChapel.x, vChapel.y);
+      await t.game('act', 'interact');
+      t.equal((await t.state()).wedding.rescued, true, 'Mariana 3-heart +5 min grace lets +18 min rescue succeed');
+
+      // 3) Live Holiday Lights 'Fuse-Box Rescue!' cheer (+2 rateBonus) during live hours (17:00-21:30).
+      await garden(t, { seed: 7, day: yd('fa', 26), at: 'lawnEast', time: 1100 });
+      const hl = (await t.game('act', 'markers')).find((m) => m.show === 'hl' && !m.wrap);
+      await t.game('setState', { disp: { [hl.id]: { st: 'dark' } }, orders: [] });
+      await t.page.evaluate(() => { window.__gwApp.gm.S.rateBonus = 0; });
+      await useOn(t, 'reel', hl.x, hl.y);
+      const fuseRes = await t.page.evaluate(() => ({ rateBonus: window.__gwApp.gm.S.rateBonus, fuseRescue: window.__gwApp.gm.S.daystats.fuseRescue || 0 }));
+      t.equal(fuseRes.rateBonus, 2, 'live Holiday Lights dark-strand repair grants +2 rateBonus');
+      t.equal(fuseRes.fuseRescue, 1, 'live repair records fuseRescue daystat');
+      t.expect((await t.state()).toasts.some((x) => /Fuse-Box Rescue!/i.test(x)), 'emits Fuse-Box Rescue! cheer toast');
+
+      // 4) Swift George shooing near visitors triggers immediate fanning photo-op (+8 satisfaction).
+      await garden(t, { seed: 7, day: yd('sp', 3), time: 620, at: 'gate' });
+      const geoBed = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, S = gm.S;
+        const k = gm.tulipTiles.find((kk) => S.beds[kk] && !window.__game.act('blocked', +kk.split(',')[0], +kk.split(',')[1] - 1));
+        const [x, y] = k.split(',').map(Number);
+        const g = S.peafowl[0];
+        g.x = x + 0.5; g.y = y + 0.9; g.mode = 'peck'; g.t = 999;
+        S.visitors = [{ id: 99, route: 'loop', i: 1, x: x + 2.2, y: y - 0.5, o: 0.5, sp: 0.03, stop: 999, face: 'down', dog: false, sat: 700, n: 10, saw: 0, emote: null, emoteT: 0 }];
+        return [x, y];
+      });
+      await t.game('step', 3); // triggers peafowlInBeds + shoo order
+      await standBy(t, geoBed[0], geoBed[1]);
+      await t.game('act', 'interact');
+      const photoRes = await t.page.evaluate(() => {
+        const S = window.__gwApp.gm.S;
+        return { mode: S.peafowl[0].mode, photoBonus: S.visitors[0]?.photoBonus || 0, emote: S.visitors[0]?.emote, inBeds: !!S.peafowlInBeds.george };
+      });
+      t.equal(photoRes.mode, 'fan', 'swiftly shooed George fans his tail for nearby visitors');
+      t.equal(photoRes.photoBonus, 8, 'nearby visitor receives +8 photo-op satisfaction bonus');
+      t.equal(photoRes.emote, '♥', 'nearby visitor emotes ♥ for George photo-op');
+      t.equal(photoRes.inBeds, false, 'George cleared from peafowlInBeds');
+
+      // 5) Scenic Perry Point & trail benches restore at most +5 energy ONCE per day total across ALL benches (CD-WF1-06).
+      await garden(t, { seed: 7, day: 5, at: 'perry', time: 700 });
+      await t.game('setState', { energy: 60 });
+      const benches = await t.page.evaluate(() => window.__gwApp.gm.world.fixed.filter((f) => f.t === 'bench').map((f) => ({ x: f.x, y: f.y })));
+      t.expect(benches.length >= 2, `found ${benches.length} scenic benches`);
+      await standBy(t, benches[0].x, benches[0].y);
+      t.expect(/Rest on the bench \(\+5 energy\)/i.test(await t.game('act', 'describe')), 'bench prompts +5 energy rest');
+      await t.game('act', 'interact');
+      t.equal((await t.state()).energy, 65, 'first bench rest restores +5 energy (60 -> 65)');
+      // Try a SECOND different bench on the SAME day -> strictly capped at 0 additional energy!
+      await standBy(t, benches[1].x, benches[1].y);
+      await t.game('act', 'interact');
+      t.equal((await t.state()).energy, 65, 'second bench on same day restores +0 energy (once/day total cap per CD-WF1-06)');
+      // Next day resets daily bench rest cleanly.
+      await t.game('act', 'sleepSkip');
+      await t.game('setState', { energy: 60 });
+      await standBy(t, benches[1].x, benches[1].y);
+      await t.game('act', 'interact');
+      t.equal((await t.state()).energy, 65, 'next day allows fresh once-per-day +5 bench rest');
+    },
+  },
 ];

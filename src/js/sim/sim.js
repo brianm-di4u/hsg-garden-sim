@@ -172,9 +172,21 @@ S.ys.lightsReady = c.ok >= c.total;
 function minute(gm) {
 const S = gm.S, w = S.wedding;
 if (w && !w.checked && S.time >= w.at) {
+if (w.setup) {
 w.checked = true;
-if (!w.setup) { S.ys.weddingsMissed++; S.rateBonus -= 6; toast(gm, `The wedding at ${w.name} started without its chairs. Mariana is not happy.`, 'warn'); }
-else { toast(gm, `A wedding is under way at ${w.name}. ♥`, 'good'); emit(gm, 'sound', { id: 'bells' }); }
+toast(gm, `A wedding is under way at ${w.name}. ♥`, 'good'); emit(gm, 'sound', { id: 'bells' });
+} else {
+const grace = weddingGrace(S);
+if (!w.graceNotified) {
+w.graceNotified = true;
+toast(gm, `Guests are arriving at ${w.name}! You have ${grace} minutes to scramble the chairs out!`, 'warn');
+}
+if (S.time >= w.at + grace) {
+w.checked = true;
+S.ys.weddingsMissed++; S.rateBonus -= 6;
+toast(gm, `The wedding at ${w.name} started without its chairs. Mariana is not happy.`, 'warn');
+}
+}
 }
 const h = cal.hours(S);
 if (h.mode === 'lights' && cal.doy(S) === D.yd('fa', 26) && S.time >= h.open && !S.ys.lightsChecked) {
@@ -312,6 +324,7 @@ if (f.t === 'fairy') { if (count(S, 'decor')) return fairyDecor(gm); toast(gm, '
 if (f.t === 'venue') return venueUse(gm, f, sel);
 if (f.t === 'pergola') { toast(gm, 'Dooley Pergola.'); return { done: true }; }
 if (f.t === 'falls') { toast(gm, 'The waterfall.'); return { done: true }; }
+if (f.t === 'bench') return benchRest(gm, f);
 }
 const m = gm.markerMap[key(x, y)];
 if (m && m.item === 'hl:cocoa') {
@@ -356,7 +369,7 @@ if (S.weeds[k] && count(S, 'trowel')) return garden.careAt(gm, x, y, 'trowel', r
 if (S.leaves[k] && count(S, 'rake')) return garden.careAt(gm, x, y, 'rake', record);
 if (o && (o.t === 'limb' || (o.t === 'plant' && o.k === 'privet')) && count(S, 'saw')) return garden.careAt(gm, x, y, 'saw', record);
 const b = S.beds[k], L = garden.bedLook(S, b, d);
-if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d))) && count(S, 'trowel')) {
+if (L && (L.stage === 'spent' || L.stage === 'tired' || L.stage === 'burnt') && count(S, 'trowel')) {
 return garden.careAt(gm, x, y, 'trowel', record);
 }
 const thirstyPlant = o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k];
@@ -424,7 +437,7 @@ if (m && (reelHasJob(gm, m) || (!S.disp[m.id] && !m.wrap && disp.canInstall(S, m
 if (S.litter[k] || S.weeds[k] || S.leaves[k] || (g === G.LAWN && S.grass[k])) return true;
 if (o && (o.t === 'limb' || (o.t === 'plant' && (o.k === 'privet' || (D.PLANTS[o.k]?.thirsty && !S.watered[k]) || garden.needsPrune(o, d, cal.yearNo(S)))) || (o.t === 'tree' && o.k === 'jmaple' && garden.needsPrune(o, d, cal.yearNo(S))))) return true;
 const b = S.beds[k], L = garden.bedLook(S, b, d), sel = selected(S);
-if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d)))) return true;
+if (L && (L.stage === 'spent' || L.stage === 'tired' || L.stage === 'burnt')) return true;
 if (b && b.p === 'annual' && !S.watered[k]) return true;
 if (isWater(g) && S.can < D.CAN_CAP[S.tier || 1] && (gm.smartAuto !== false || (sel && sel.id === 'can'))) return true;
 if (sel && D.ITEMS[sel.id]?.kind === 'material') {
@@ -534,17 +547,53 @@ toast(gm, { sp: 'Tiny tulips and a ribbon maypole.', su: 'Paper lanterns and a l
 sound(gm, 'craft');
 return { done: true };
 }
+function benchRest(gm, f) {
+const S = gm.S;
+S.flags = S.flags || {};
+const atPerry = zoneAt(gm, f.x, f.y).id === 'perry';
+const view = atPerry
+? 'Lake Hamilton stretches west below the flagstone terrace.'
+: 'A quiet pause on the cedar bench beneath the pines.';
+if (S.flags.benchRestDay === S.day) {
+toast(gm, `${view} (Already rested on a bench today.)`);
+return { done: true };
+}
+if (S.energy >= S.maxEnergy) {
+toast(gm, `${view} Already at full energy.`);
+return { done: true };
+}
+S.flags.benchRestDay = S.day;
+const before = S.energy;
+S.energy = Math.min(S.maxEnergy, S.energy + 5);
+const gained = Math.round(S.energy - before);
+sound(gm, 'bird');
+toast(gm, `${view} +${gained} energy.`, 'good');
+return { done: true };
+}
 function venueUse(gm, f, sel) {
 const S = gm.S, w = S.wedding;
 const names = { chapel: 'Anthony Chapel', pergola: 'Dooley Pergola', koi: 'Koi Pond Meadow' };
 if (!w || w.venue !== f.k) { toast(gm, `${names[f.k]}: a wedding site. ${w ? `Today's wedding is at ${w.name}.` : 'No wedding here today.'}`); return { done: true }; }
 if (!w.setup) {
 if (!count(S, 'kit')) { toast(gm, 'Bring the wedding kit from the greenhouse.'); return { done: true }; }
-removeItem(S, 'kit', 1); w.setup = true; orders.record(gm, 'wedding', null, 1);
+removeItem(S, 'kit', 1); w.setup = true;
+const grace = weddingGrace(S);
+const onTime = S.time < w.at;
+const rescued = !onTime && !w.checked && S.time < w.at + grace;
+if (rescued) {
+w.rescued = true; w.checked = true;
+const wo = S.orders.find((o) => o.type === 'wedding' && !o.done);
+if (wo) wo.pay = Math.round(wo.pay / 2);
+orders.record(gm, 'wedding', null, 1);
+S.rateBonus -= 1;
+emit(gm, 'sound', { id: 'bells' });
+} else {
+orders.record(gm, 'wedding', null, 1);
+}
 if (!S.orders.some((o) => o.type === 'unwed')) {
 S.orders.push({ id: 'unwed:' + w.venue, type: 'unwed', zone: null, n: 1, prog: 0, done: false, pay: D.ORDER_TYPES.unwed.pay, title: `Strike the wedding setup at ${w.name} (after ${cal.clockOf(w.at + 120)})`, unit: D.ORDER_TYPES.unwed.unit, venue: w.venue, bonus: true });
 }
-toast(gm, S.time < w.at ? 'Chairs out, arch up, aisle runner down. Ready for the couple.' : 'Set up, but late.', S.time < w.at ? 'good' : 'warn');
+toast(gm, onTime ? 'Chairs out, arch up, aisle runner down. Ready for the couple.' : rescued ? 'Just in Time! Chairs out as guests arrive — Mariana breathes a sigh of relief. (Half bonus)' : 'Set up, but late.', onTime || rescued ? 'good' : 'warn');
 sound(gm, 'place');
 return { done: true };
 }
@@ -556,10 +605,30 @@ return { done: true };
 function birdMeet(gm, b) {
 const S = gm.S;
 if (S.peafowlInBeds[b.id]) {
-S.peafowlInBeds[b.id] = false; b.flee = true;
+S.peafowlInBeds[b.id] = false;
 S.daystats.peafowl = (S.daystats.peafowl || 0) + 1;
+const shooOrder = S.orders.find((o) => o.type === 'peafowl' && o.bird === b.id && !o.done);
+const swift = !shooOrder || shooOrder.spawnedAt == null || (S.time - shooOrder.spawnedAt) <= 30;
 for (const o of S.orders) if (o.type === 'peafowl' && o.bird === b.id && !o.done) { o.prog = 1; o.done = true; S.money += o.pay; toast(gm, `Order done: ${o.title} (+$${o.pay})`, 'quest'); }
+const nearV = b.id === 'george' && swift ? S.visitors.filter((v) => Math.hypot(v.x - b.x, v.y - b.y) < 8) : [];
+if (nearV.length) {
+const bx = Math.floor(b.x), by = Math.floor(b.y - 0.1);
+let hop = null;
+for (let r = 1; r <= 3 && !hop; r++) {
+for (const [dx, dy] of [[0, -r], [0, r], [-r, 0], [r, 0], [r, -r], [-r, -r], [r, r], [-r, r]]) {
+const nx = bx + dx, ny = by + dy, nk = key(nx, ny);
+if (!blocked(gm, nx, ny) && !isWater(ground(gm, nx, ny)) && !(S.beds[nk] && S.beds[nk].p === 'tulip')) { hop = [nx, ny]; break; }
+}
+}
+if (hop) { b.x = hop[0] + 0.5; b.y = hop[1] + 0.9; }
+b.mode = 'fan'; b.t = 120; b.flee = false;
+S.daystats.photoOp = (S.daystats.photoOp || 0) + 1;
+for (const v of nearV) { v.photoBonus = Math.min(8, (v.photoBonus || 0) + 8); v.emote = '♥'; v.emoteT = 140; }
+toast(gm, 'George hops onto the path and fans his tail for the visitors — instant photo-op! (+8 satisfaction)', 'good');
+} else {
+b.flee = true;
 toast(gm, b.id === 'george' ? 'George gives you a long look and stalks off toward the café.' : 'The peahen hurries off, unbothered.');
+}
 emit(gm, 'sound', { id: 'peacock' });
 return { done: true };
 }
@@ -801,7 +870,7 @@ return null;
 }
 export function sleep(gm, opts = {}) {
 const S = gm.S;
-for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n + (v.saw ? 8 : 0) + C.almanacBonus(S)); S.rate.n++; }
+for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n + (v.saw ? 8 : 0) + (v.photoBonus || 0) + C.almanacBonus(S)); S.rate.n++; }
 S.stats.visitors += S.visitors.length;
 const open = S.orders.filter((o) => !o.done);
 const penalizedOpen = open.filter((o) => !o.bonus && !(o.type === 'peafowl' && o.spawnedAt != null && (S.time - o.spawnedAt) <= 30));

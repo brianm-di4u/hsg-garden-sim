@@ -187,6 +187,7 @@ if (f.t === 'venue' && S.wedding && S.wedding.venue === f.k) {
 if (!S.wedding.setup) return sim.count(S, 'kit') ? 'Set up wedding' : 'Wedding site (needs wedding kit from Greenhouse)';
 if (!S.wedding.struck && S.time >= S.wedding.at + 120) return 'Strike wedding setup';
 }
+if (f.t === 'bench') return S.flags?.benchRestDay === S.day ? 'Sit on the bench' : 'Rest on the bench (+5 energy)';
 return { sign: 'Read the plaque', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
 }
 const sel = sim.selected(S), id = sel && sel.id;
@@ -242,6 +243,9 @@ if (o && o.t === 'plant' && o.k === 'privet') return id === 'saw' ? 'Cut out the
 const b = S.beds[k], L = sim.bedLook(S, b, d);
 if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d)))) {
 return id === 'trowel' ? 'Pull the spent plants' : `Pull spent plants (${toolLbl('trowel')})`;
+}
+if (L && L.stage === 'burnt') {
+return id === 'trowel' ? 'Deadhead burnt tulips' : `Deadhead burnt tulips (${toolLbl('trowel')})`;
 }
 if (o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) {
 return id === 'can' ? `Water the ${D.PLANTS[o.k].name.toLowerCase()}` : `Water ${D.PLANTS[o.k].name.toLowerCase()} (${toolLbl('can')})`;
