@@ -845,11 +845,15 @@ export function signScreen(kind) {
   show(`<div class="panel" style="max-width:34rem">${head(s.title)}${s.facts.map(factHtml).join('')}</div>`);
 }
 export function cardScreen(card) {
+  const factsHtml = (card.facts || []).map(factHtml).join('');
+  const factsBlock = factsHtml
+    ? (card.collapseFacts ? `<details class="card-src"><summary class="small">Source</summary>${factsHtml}</details>` : factsHtml)
+    : '';
   show(`<div class="panel" style="max-width:38rem" role="dialog" aria-label="${esc(card.title)}">
     ${card.kicker ? `<div class="card-era">${esc(card.kicker)}</div>` : ''}<h2>${esc(card.title)}</h2>
     ${(card.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')}
     ${card.list ? `<ul class="list">${card.list.map((x) => `<li class="li ${x.done ? 'done' : ''}"><div class="grow">${x.done ? '✓' : '◇'} ${esc(x.title)}<div class="small muted">${esc(x.text || '')}</div></div></li>`).join('')}</ul>` : ''}
-    ${(card.facts || []).map(factHtml).join('')}
+    ${factsBlock}
     ${card.note ? `<p class="small muted">${esc(card.note)}</p>` : ''}
     <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="cardnext" data-focus>${esc(card.button || 'Continue')}</button></div></div>`);
 }

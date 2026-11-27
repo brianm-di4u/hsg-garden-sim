@@ -195,7 +195,15 @@ function queueModal(fn) { if (app.ui.modal) app.modalQueue.push(fn); else fn(); 
 
 function introCard() {
   const Y = D.YEARS[1];
-  openModal('card', { kicker: 'Garvan Woodland Gardens · Hot Springs, Arkansas', title: 'Woodland Gardens Keeper', paras: [...Y.intro, 'Start at the maintenance barn: read the board, take your tools, and head out. George the peacock usually hangs around the Welcome Center.'], facts: Y.introFacts, note: 'The staff, the wages and the work orders are invented. The garden, its plants, its events and George are real; fact cards cite their sources.', button: 'Clock in' });
+  openModal('card', {
+    kicker: 'Garvan Woodland Gardens · Hot Springs, Arkansas',
+    title: 'Woodland Gardens Keeper',
+    paras: Y.intro,
+    facts: Y.introFacts,
+    collapseFacts: true,
+    note: 'Staff, wages and work orders are game content; garden facts cite their sources.',
+    button: 'Clock in',
+  });
 }
 function yearCard(rev) {
   openModal('card', { kicker: `End of Year ${rev.year}`, title: 'Year-end review', paras: [`Average Garden Rating: ${rev.rating}. Work orders done: ${rev.orders}. You met ${rev.passed} of 4 goals.`, `New title: ${rev.title}. ${rev.tier >= 2 ? 'You get the leaf blower, the hose reel, the chainsaw, the zero-turn mower and the utility cart (faster on paths).' : ''}`], list: rev.goals, button: 'On to spring' });

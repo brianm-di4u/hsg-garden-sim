@@ -158,6 +158,8 @@ table.keys td { padding: 4px 6px; border-bottom: 1px solid rgba(0,0,0,.12); vert
 
 /* Cards */
 .card-era { text-transform: uppercase; letter-spacing: .1em; font-size: 0.8rem; color: var(--ui-muted); font-weight: 800; }
+.card-src { margin: 8px 0; }
+.card-src summary { cursor: pointer; font-weight: 700; color: var(--ui-muted); }
 
 /* High contrast */
 body.hc .panel-s, body.hc .panel, body.hc .hotbar { border-width: 3px; }

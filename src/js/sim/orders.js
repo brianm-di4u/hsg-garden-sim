@@ -9,6 +9,8 @@ import { zoneStats, needsPrune, bedLook, tulipProgress } from './garden.js';
 import { phase, counts } from './displays.js';
 
 const visitorZones = ZONES.filter((z) => z.visitor && !['woods', 'hixson', 'parking'].includes(z.id));
+const NEAR_RING_IDS = ['welcome', 'cafe', 'pavilion', 'pinewind', 'chapel'];
+const nearRingZones = ZONES.filter((z) => NEAR_RING_IDS.includes(z.id));
 const zoneName = (id) => (ZONES.find((z) => z.id === id) || {}).name || '';
 
 function order(type, zone, n, extra = {}) {
@@ -16,10 +18,65 @@ function order(type, zone, n, extra = {}) {
   return { id: type + (zone ? ':' + zone : ''), type, zone, n: Math.max(1, n), prog: 0, done: false, pay: T.pay + Math.min(10, Math.floor(n / 3)), title: extra.title || T.verb + (zone ? ' · ' + zoneName(zone) : ''), unit: T.unit, ...extra };
 }
 
+// Curated starter ladder strictly for S.day <= 1 (W2-S4-01; keeps S.day >= 2 / day:4 fully untouched).
+// Day 1 (S.day === 0): 3 nearby Welcome/Bonsai tasks; Day 2 (S.day === 1): 4 near-ring tasks.
+function starterOrders(gm, z, r) {
+  const S = gm.S, h = hours(S);
+  const out = [];
+  const pushUnique = (o) => { if (o && !out.some((x) => x.id === o.id)) out.push(o); };
+  if (S.day === 0) {
+    if (gm.bonsai.length > 0) pushUnique(order('bonsai', 'welcome', gm.bonsai.length, { title: 'Water the bonsai (Weyerhaeuser Bonsai Garden)' }));
+    const ws = z[gm.zoneIdx.welcome];
+    if (ws.staleMulch >= 1) pushUnique(order('mulch', 'welcome', Math.min(4, ws.staleMulch)));
+    if (ws.weeds >= 1) pushUnique(order('weed', 'welcome', Math.min(4, ws.weeds)));
+    if (ws.shaggy >= 1) pushUnique(order('prune', 'welcome', Math.min(3, ws.shaggy)));
+    if (ws.leaves >= 2) pushUnique(order('rake', 'welcome', Math.min(6, Math.ceil(ws.leaves))));
+    if (ws.litter >= 1) pushUnique(order('litter', 'welcome', Math.min(5, ws.litter)));
+    // If a seed rolled < 3 Welcome tasks (e.g. 0 welcome weeds), pull the 3rd from the adjacent near ring.
+    const adj = ['cafe', 'pavilion', 'pinewind', 'chapel'];
+    for (const zid of adj) {
+      if (out.length >= 3) break;
+      const s = z[gm.zoneIdx[zid]];
+      if (s.weeds >= 1 && !out.some((x) => x.type === 'weed')) pushUnique(order('weed', zid, Math.min(4, s.weeds)));
+      else if (s.staleMulch >= 1 && !out.some((x) => x.type === 'mulch')) pushUnique(order('mulch', zid, Math.min(4, s.staleMulch)));
+      else if (s.grass >= 3 && !out.some((x) => x.type === 'mow')) pushUnique(order('mow', zid, Math.min(8, s.grass)));
+      else if (s.shaggy >= 1 && !out.some((x) => x.type === 'prune')) pushUnique(order('prune', zid, Math.min(3, s.shaggy)));
+      else if (s.leaves >= 2 && !out.some((x) => x.type === 'rake')) pushUnique(order('rake', zid, Math.min(6, Math.ceil(s.leaves))));
+    }
+    return out.slice(0, 3);
+  }
+  // Day 2 (S.day === 1): urgent events + near-ring upkeep up to 4 tasks.
+  if (S.wedding && !S.wedding.setup) pushUnique(order('wedding', null, 1, { title: `Set up the wedding at ${S.wedding.name} by ${S.wedding.at === 840 ? '2:00 PM' : '4:00 PM'}`, venue: S.wedding.venue }));
+  if (S.freezeTonight) {
+    const tulipBeds = gm.world.beds.filter((bed) => bed.tiles.some(([x, y]) => { const b = S.beds[key(x, y)]; return b && b.p === 'tulip'; })).length;
+    if (tulipBeds > 0) pushUnique(order('cover', null, tulipBeds, { title: 'Hard freeze tonight: cover tulip beds with frost cloth' }));
+  }
+  const limbs = Object.values(S.objs).filter((o) => o.t === 'limb').length;
+  if (limbs) pushUnique(order('debris', null, Math.min(10, limbs), { title: 'Clear storm debris from the grounds' }));
+  const perNear = (fn) => nearRingZones.map((Z) => ({ id: Z.id, v: fn(z[gm.zoneIdx[Z.id]], Z) })).filter((e) => e.v > 0).sort((a, b) => b.v - a.v);
+  const top = (list) => (list.length ? list[0] : null);
+  const pool = [];
+  const lit = top(perNear((s) => s.litter)); if (lit && h.mode !== 'closed') pool.push(order('litter', lit.id, Math.min(8, lit.v)));
+  const wd = top(perNear((s) => s.weeds)); if (wd && wd.v >= 1) pool.push(order('weed', wd.id, Math.min(8, wd.v)));
+  const mu = top(perNear((s) => s.staleMulch)); if (mu && mu.v >= 2) pool.push(order('mulch', mu.id, Math.min(6, mu.v)));
+  const lv = top(perNear((s) => s.leaves)); if (lv && lv.v >= 2) pool.push(order('rake', lv.id, Math.min(10, Math.ceil(lv.v))));
+  const gr = top(perNear((s) => s.grass)); if (gr && gr.v >= 3) pool.push(order('mow', gr.id, Math.min(10, gr.v)));
+  const pr = top(perNear((s) => s.shaggy)); if (pr) pool.push(order('prune', pr.id, Math.min(4, pr.v)));
+  if (gm.bonsai.length > 0) pool.push(order('bonsai', 'welcome', gm.bonsai.length, { title: 'Water the bonsai (Weyerhaeuser Bonsai Garden)' }));
+  const pondLeaves = gm.pondTiles.filter((k) => S.leaves[k]).length; if (pondLeaves >= 2) pool.push(order('koi', 'pinewind', pondLeaves));
+  const trackLeaves = gm.railTiles.filter((k) => S.leaves[k]).length; if (trackLeaves >= 2 && h.mode !== 'closed') pool.push(order('track', 'cafe', trackLeaves));
+  while (out.length < 4 && pool.length) {
+    const i = pool.length > 2 && rnd(r) < 0.3 ? Math.floor(rnd(r) * pool.length) : 0;
+    pushUnique(pool.splice(i, 1)[0]);
+  }
+  return out.slice(0, 4);
+}
+
 export function generate(gm) {
   const S = gm.S, d = doy(S), sea = season(S), yr = yearNo(S), h = hours(S);
   const r = stream(S.seed, 'orders', S.day);
   const z = zoneStats(gm);
+  if (S.day <= 1) return starterOrders(gm, z, r);
   const urgent = [], upkeep = [];
   const per = (fn) => visitorZones.map((Z) => ({ id: Z.id, v: fn(z[gm.zoneIdx[Z.id]], Z) })).filter((e) => e.v > 0).sort((a, b) => b.v - a.v);
   // Events first.

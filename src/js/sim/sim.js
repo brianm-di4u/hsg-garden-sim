@@ -917,6 +917,11 @@ export function startDay(gm, first) {
     const at = placeOf(gm, D.PEOPLE[id].home);
     n.x = at.x + 0.5; n.y = at.y + 0.9; n.place = D.PEOPLE[id].home; n.placeArrived = n.place; n.hidden = true;
   }
+  if (S.day === 0 && S.npcs.ruth) {
+    const r = S.npcs.ruth;
+    const spot = !blocked(gm, 108, 67) ? { x: 108, y: 67 } : placeOf(gm, 'board');
+    r.x = spot.x + 0.5; r.y = spot.y + 0.9; r.place = 'board'; r.placeArrived = 'board'; r.hidden = false; r.face = 'left';
+  }
   S.orders = orders.generate(gm);
   toStart(gm);
   if (!first) {

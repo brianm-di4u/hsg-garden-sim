@@ -22,10 +22,10 @@ export const yd = (sea, d) => SEASONS.indexOf(sea) * DAYS_PER_SEASON + d - 1;
 export const YEARS = [null,
   { n: 1, title: 'Seasonal groundskeeper', tier: 1, rating: 3,
     intro: [
-      'Spring, Year 1. You start work on the grounds crew at Garvan Woodland Gardens, on a forested peninsula in Lake Hamilton outside Hot Springs.',
-      'The tulips are up, the azaleas are coming, and the visitors are already here. Each morning the head gardener pins work orders on the board in the maintenance barn. Keep the garden beautiful through a whole year, from the spring bloom to Holiday Lights.',
+      '"Morning! I\'m Ruth Okafor, head gardener at Garvan Woodland Gardens — glad to have you on the grounds crew this spring."',
+      '"Check your first work orders on the board beside me, then head west toward the Welcome Center; George the peacock is usually out front."',
     ],
-    introFacts: ['g-acres', 'g-university', 'g-verna-1956'] },
+    introFacts: ['g-acres'] },
   { n: 2, title: 'Groundskeeper', tier: 2, rating: 3.5,
     intro: ['Year 2. The crew trusts you with the leaf blower, the hose reel and the utility cart. The lights crew wants you on the big pieces this fall.'],
     introFacts: ['g-46weeks'] },
@@ -267,6 +267,7 @@ export const PEOPLE = {
       { h: 0, t: 'Welcome to Garvan! Two hundred and ten acres, four and a half miles of shoreline, and one very vain peacock.', fact: 'g-acres' },
       { h: 0, t: 'George? He\'s usually right out front. He knows the visitors bring snacks.', fact: 'g-george' },
       { h: 1, t: 'This building is wood and native stone. A Hot Springs architect designed it.', fact: 'g-welcome' },
+      { h: 1, t: 'The University of Arkansas owns the gardens and runs them through its Fay Jones School of Architecture and Design.', fact: 'g-university' },
       { h: 1, t: 'Dogs are welcome on a short leash, just not in the chapel or the treehouse.', fact: 'g-dogs' },
       { h: 2, t: 'The garden was dedicated in April 2002. I was here that week.', fact: 'g-opened-2002' },
       { h: 3, t: 'The peahens are shy. If you see one, stand still and she\'ll walk right past you.' },
@@ -283,7 +284,7 @@ export const PEAFOWL = [
 
 // Signs: plaques at named spots; reading one shows its facts (map positions in world.js).
 export const SIGNS = {
-  welcome: { title: 'Pratt Welcome Center', facts: ['g-welcome', 'g-acres', 'g-44acres'] },
+  welcome: { title: 'Pratt Welcome Center', facts: ['g-welcome', 'g-acres', 'g-university', 'g-verna-1956', 'g-44acres'] },
   chapel: { title: 'Anthony Chapel', facts: ['g-chapel', 'g-carillon', 'g-weddings'] },
   pavilion: { title: 'Verna C. Garvan Pavilion', facts: ['g-pavilion', 'g-verna-1956', 'g-trust-1985'] },
   pinewind: { title: 'Garden of the Pine Wind', facts: ['g-pinewind', 'g-fullmoon', 'g-sunrise', 'g-cloud'] },

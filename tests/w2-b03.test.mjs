@@ -212,4 +212,117 @@ export const tests = [
       t.equal(await t.page.evaluate(([x, y]) => !!window.__gwApp.gm.S.weeds[x + ',' + y], [wx, wy]), false, 'Guard 2 pre-prep: holding bulb on weedy empty Jan bed clears blocking weed with owned trowel');
     },
   },
+  {
+    name: 'W2-S4-01: Ruth 2-sentence intro postcard with collapsed Source, visible Day-1 Ruth at (108,67), safe morning CTAs, and curated Day 1-2 starter orders',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) New game opens Ruth's warm 2-sentence welcome postcard with collapsed <details><summary>Source</summary> holding g-acres only.
+      await t.seed(3);
+      await t.game('newGame', { skipIntro: false });
+      let s = await t.state();
+      t.equal(s.modal, 'card', 'newGame opens intro postcard');
+      const cardInfo = await t.page.evaluate(() => {
+        const panel = document.querySelector('#screen .panel');
+        const paras = [...panel.querySelectorAll(':scope > p:not(.muted)')].map((p) => p.textContent.trim());
+        const det = panel.querySelector('details.card-src');
+        const facts = [...panel.querySelectorAll('.fact')];
+        const summary = det?.querySelector('summary')?.textContent.trim() || '';
+        const text = panel.textContent;
+        const r = panel.getBoundingClientRect();
+        return {
+          paraCount: paras.length,
+          hasRuth: paras.some((p) => /Ruth Okafor/.test(p)),
+          hasDetails: !!det,
+          detailsOpen: !!det?.open,
+          summary,
+          factCount: facts.length,
+          hasGarvan: /Garvan Woodland Gardens/.test(text),
+          hasSource: /Source:/.test(text),
+          hasAcres: /210-acre/.test(text),
+          fitsViewport: r.height <= window.innerHeight,
+        };
+      });
+      t.equal(cardInfo.paraCount, 2, `intro postcard has 2 concise sentences (got ${cardInfo.paraCount})`);
+      t.equal(cardInfo.hasRuth, true, 'intro postcard is written in Ruth Okafor\'s voice');
+      t.equal(cardInfo.hasDetails, true, 'intro fact sits inside <details class="card-src">');
+      t.equal(cardInfo.detailsOpen, false, 'intro Source <details> is collapsed by default');
+      t.equal(cardInfo.summary, 'Source', 'collapsed summary reads Source');
+      t.equal(cardInfo.factCount, 1, 'intro postcard retains strictly 1 fact (g-acres)');
+      t.equal(cardInfo.hasGarvan && cardInfo.hasSource && cardInfo.hasAcres, true, 'intro postcard preserves Garvan Woodland Gardens + Source: (g-acres)');
+      t.equal(cardInfo.fitsViewport, true, 'intro postcard fits cleanly within viewport without vertical scroll clipping');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'intro postcard passes WCAG contrast');
+      await t.checkLayout();
+      await t.shot('w2-b03-intro-postcard');
+
+      // Dismiss intro postcard -> Maintenance Yard with Ruth visibly beside board at (108, 67).
+      await click(t, 'cardnext');
+      s = await t.state();
+      t.equal(s.modal, null, 'Clock in dismisses intro postcard');
+      const ruth0 = s.npcs.find((n) => n.id === 'ruth');
+      t.equal(ruth0.hidden, false, 'Ruth is visible on Day 1 at 06:00');
+      t.equal([ruth0.tx, ruth0.ty], [108, 67], 'Ruth spawns beside board at (108, 67)');
+      t.equal(ruth0.place, 'board', 'Ruth starts at board');
+      // Stepping a few ticks keeps Ruth visibly beside board (does not teleport back to staffLot).
+      s = await t.game('step', 10);
+      const ruthAfter = s.npcs.find((n) => n.id === 'ruth');
+      t.equal(ruthAfter.hidden, false, 'Ruth stays visible beside board after ticking');
+      t.equal([ruthAfter.tx, ruthAfter.ty], [108, 67], 'Ruth remains at (108, 67) at 06:00');
+      if (t.viewport === 'desktop') await t.shot('w2-b03-day1-ruth-yard');
+
+      // 2) Welcome Center plaque carries relocated g-university and g-verna-1956 facts.
+      await t.game('scene', 'sign');
+      await t.page.evaluate(() => { window.__gwApp.gm && window.__game.act('closeAll'); });
+      await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const wcSign = gm.world.fixed.find((f) => f.t === 'sign' && f.k === 'welcome');
+        if (wcSign) window.__game.act('useAt', wcSign.x, wcSign.y);
+      });
+      const signTxt = await t.page.textContent('#screen');
+      t.expect(/University of Arkansas/.test(signTxt) && /Verna Cook Garvan/.test(signTxt), 'Welcome Center plaque includes relocated g-university and g-verna-1956 facts');
+      await t.game('act', 'closeAll');
+
+      // 3) Morning boardScreen() focuses primary Start shift and morning bedScreen() focuses primary Not yet.
+      await t.game('scene', 'board');
+      const boardFocus = await t.page.evaluate(() => ({
+        text: document.activeElement?.textContent.trim() || '',
+        primary: !!document.activeElement?.classList.contains('primary'),
+        clockPrimary: !!document.querySelector('[data-act="open"][data-arg="bed"]')?.classList.contains('primary'),
+      }));
+      t.equal(boardFocus, { text: 'Start shift', primary: true, clockPrimary: false }, 'morning boardScreen focuses primary Start shift with secondary Clock out');
+      await t.game('act', 'closeAll');
+      await t.game('scene', 'bed');
+      const bedFocus = await t.page.evaluate(() => ({
+        text: document.activeElement?.textContent.trim() || '',
+        primary: !!document.activeElement?.classList.contains('primary'),
+        sleepPrimary: !!document.querySelector('[data-act="sleep"]')?.classList.contains('primary'),
+      }));
+      t.equal(bedFocus, { text: 'Not yet', primary: true, sleepPrimary: false }, 'morning bedScreen focuses primary Not yet with secondary Clock out');
+      await t.game('act', 'closeAll');
+
+      // 4) Curated starter orders: Day 1 = 3 nearby Welcome/Bonsai tasks (all 8 tools owned); Day 2 = 4 near-ring tasks; Day 5 (day:4) unchanged full pool.
+      const FAR_ZONES = new Set(['hixson', 'children', 'perry', 'canopy', 'southern', 'lawn']);
+      const NEAR_RING = new Set(['welcome', 'cafe', 'pavilion', 'pinewind', 'chapel', null]);
+      s = await garden(t, { seed: 3, day: 0, at: 'board', time: 360 });
+      t.equal(s.invSlots.slice(0, 8).filter(Boolean).length, 8, 'all 8 tools remain owned on Day 1 (CD-WF6-01)');
+      t.equal(s.orders.length, 3, `Day 1 generates exactly 3 curated starter orders (got ${s.orders.length})`);
+      t.expect(s.orders.every((o) => o.zone === 'welcome'), `seed 3 Day 1 orders are all in Welcome/Bonsai (${s.orders.map((o) => o.id).join(', ')})`);
+      t.expect(s.orders.every((o) => !FAR_ZONES.has(o.zone)), 'Day 1 has zero far-peninsula orders');
+
+      // Also check seed 7 (which has 0 welcome weeds) still gets 3 nearby solvable orders with 0 far-peninsula orders.
+      const s7d0 = await garden(t, { seed: 7, day: 0, at: 'board', time: 360 });
+      t.equal(s7d0.orders.length, 3, `seed 7 Day 1 still has 3 curated starter orders (${s7d0.orders.map((o) => o.id).join(', ')})`);
+      t.expect(s7d0.orders.every((o) => NEAR_RING.has(o.zone)), `seed 7 Day 1 orders stay in Welcome/near ring (${s7d0.orders.map((o) => o.id).join(', ')})`);
+
+      // Day 2 (day: 1): <= 4 near-ring tasks, zero far-peninsula orders.
+      const s3d1 = await garden(t, { seed: 3, day: 1, at: 'board', time: 360 });
+      t.expect(s3d1.orders.length >= 3 && s3d1.orders.length <= 4, `Day 2 generates 3-4 near-ring orders (got ${s3d1.orders.length})`);
+      t.expect(s3d1.orders.every((o) => NEAR_RING.has(o.zone)), `Day 2 orders stay strictly in near ring (${s3d1.orders.map((o) => o.id).join(', ')})`);
+
+      // Day 5 (day: 4): full deterministic pool resumes cleanly.
+      const s11a = await garden(t, { seed: 11, day: 4 });
+      const s11b = await garden(t, { seed: 11, day: 4 });
+      t.equal(s11a.orders.map((o) => o.id), s11b.orders.map((o) => o.id), 'day 4 order generation remains deterministic');
+      t.expect(s11a.orders.length >= 5, `day 4 resumes full board (${s11a.orders.length} orders)`);
+    },
+  },
 ];
