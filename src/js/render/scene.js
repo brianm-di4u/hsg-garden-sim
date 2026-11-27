@@ -166,7 +166,7 @@ if(!bb||bb.x+bb.w<vx0||bb.x>vx1||bb.y+bb.h<vy0||bb.y>vy1)continue;
 const sp=PA.buildingSprite(b,u,S.weather==='snow');
 if(sp){
 R.drawnBuildings.push(b.id);
-const bFade=TALL_FADE.has(b.id)&&pl.y<b.y+b.h-0.02&&pl.x*u>sp.x-u*0.15&&pl.x*u<sp.x+sp.w+u*0.15&&(pl.y-0.6)*u>sp.y&&(pl.y-0.6)*u<sp.y+sp.h;
+const bFade=(TALL_FADE.has(b.id)||sp.y<(b.collY0??b.y)*u-u*0.25)&&pl.y<b.y+b.h-0.02&&pl.x*u>sp.x-u*0.15&&pl.x*u<sp.x+sp.w+u*0.15&&(pl.y-0.6)*u>sp.y&&(pl.y-0.6)*u<sp.y+sp.h;
 list.push({y:b.y+b.h-0.02,d:()=>{if(bFade){ctx.globalAlpha=0.42;R.fadedBuildings.push(b.id);}ctx.drawImage(sp.c,sp.x,sp.y);ctx.globalAlpha=1;if(b.label)buildingLabel(ctx,b,sp,u);}});
 }
 }

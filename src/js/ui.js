@@ -1,6 +1,6 @@
 import * as sim from './sim/sim.js';
 import * as D from './sim/data.js';
-import { ZONES, W, G, isWater } from './sim/world.js';
+import { ZONES, W, H, G, isWater } from './sim/world.js';
 import { iconURL, personSprite } from './render/art.js';
 import * as PA from './render/painted.js';
 import { UI_THEME } from './render/palette.js';
@@ -163,9 +163,10 @@ const npc = sim.npcAt(gm, t.x, t.y);
 if (npc) return `Talk to ${D.PEOPLE[npc].name.split(' ')[0]}`;
 const bird = sim.peafowlAt(gm, t.x, t.y);
 if (bird) return S.peafowlInBeds[bird.id] ? `Shoo ${bird.id === 'george' ? 'George' : 'the peahen'} out of the bed` : `Admire ${bird.id === 'george' ? 'George' : 'the peahen'}`;
-const bi = t.x >= 0 && t.y >= 0 && t.x < W ? gm.bmap[t.y * W + t.x] : -1;
+const bi = t.x >= 0 && t.y >= 0 && t.x < W && t.y < H ? gm.bmap[t.y * W + t.x] : -1;
 if (bi >= 0) {
 const b = gm.world.buildings[bi];
+if (!sim.canTriggerBuilding(gm, b, t.x, t.y)) return '';
 return { barn: 'Open: work-order board', greenhouse: 'Open: supply bench', storage: 'Open: Lights Storage', cafe: 'Open: Chipmunk Café', welcome: 'Open: GardenShop', chapel: 'Read: Anthony Chapel', pavilion: 'Read: Garvan Pavilion', treehouse: 'Read: the Treehouse', carillon: 'Read: the carillon' }[b.id] || '';
 }
 const inPackOffHotbar = (itemId) => S.inv.slice(sim.HOTBAR).some((it) => it && it.id === itemId);

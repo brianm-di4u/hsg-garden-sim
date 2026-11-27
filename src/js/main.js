@@ -362,12 +362,18 @@ const px = Math.floor(p.x), py = Math.floor(p.y - 0.1);
 const d = Math.max(Math.abs(t.x - px), Math.abs(t.y - py));
 if (d <= 1 && !(t.x === px && t.y === py)) { gm.S.autoPath = null; gm.S.autoAct = null; app.queue.push({ k: 'use', at: t }); return; }
 if (d === 0) return;
-const actionable = sim.isActionableAt(gm, t.x, t.y);
+const bi = t.x >= 0 && t.y >= 0 && t.x < W && t.y < H ? gm.bmap[t.y * W + t.x] : -1;
+const encB = bi >= 0 && sim.ENCLOSED_BUILDINGS.has(gm.world.buildings[bi].id) ? gm.world.buildings[bi] : null;
+const actionable = encB ? true : sim.isActionableAt(gm, t.x, t.y);
 let goal = t, face = null, actAt = actionable ? { x: t.x, y: t.y } : null;
-if (sim.blocked(gm, t.x, t.y) || actionable) {
+if (encB) {
+const fx = encB.door ? encB.door.x : encB.x + Math.floor(encB.w / 2), fy = encB.y + encB.h;
+if (sim.blocked(gm, fx, fy)) return;
+goal = { x: fx, y: fy }; face = 'up'; actAt = { x: fx, y: encB.y + encB.h - 1 };
+} else if (sim.blocked(gm, t.x, t.y) || actionable) {
 let opts = [[0, 1, 'up'], [-1, 0, 'right'], [1, 0, 'left'], [0, -1, 'down']].map(([dx, dy, f]) => ({ x: t.x + dx, y: t.y + dy, f })).filter((o) => !sim.blocked(gm, o.x, o.y));
-if (!opts.length && t.x >= 0 && t.y >= 0 && t.x < W && t.y < H && gm.bmap[t.y * W + t.x] >= 0) {
-const b = gm.world.buildings[gm.bmap[t.y * W + t.x]];
+if (!opts.length && bi >= 0) {
+const b = gm.world.buildings[bi];
 const fx = b.door ? b.door.x : b.x + Math.floor(b.w / 2), fy = b.y + b.h;
 if (!sim.blocked(gm, fx, fy)) { opts = [{ x: fx, y: fy, f: 'up' }]; actAt = { x: fx, y: b.y + b.h - 1 }; }
 }
@@ -556,7 +562,7 @@ counts: { litter: Object.keys(S.litter).length, leaves: Object.keys(S.leaves).le
 visitors: S.visitors.length, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(3), y: +b.y.toFixed(3), mode: b.mode, shy: !!b.shy })), train: gm.train ? { pos: +gm.train.pos.toFixed(3), speed: +gm.train.speed.toFixed(4), blocked: !!gm.train.blocked, leaves: gm.train.leaves, whistleT: gm.train.whistleT } : null, wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
 npcs: Object.entries(S.npcs).map(([id, n]) => ({ id, x: +n.x.toFixed(2), y: +n.y.toFixed(2), tx: Math.floor(n.x), ty: Math.floor(n.y - 0.1), place: n.place, hidden: n.hidden, pts: n.pts, hearts: sim.hearts(n.pts) })),
 almanac: S.almanac.length, almanacIds: S.almanac, almanacBonus: sim.almanacBonus(S), ruthHotspot: sim.ruthHotspot(gm), crewPerks: Object.fromEntries(Object.keys(D.PEOPLE).map((id) => [id, sim.hasPerk(S, id)])), summary: S.summary, ys: S.ys,
-places: gm.world.places, buildings: gm.world.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, front: b.front, label: b.label })),
+places: gm.world.places, buildings: gm.world.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, collY0: b.collY0, front: b.front, label: b.label })),
 chunkBakes: scene.R.chunkBakes, bakeMs: +(scene.R.bakeMs || 0).toFixed(1), bakeLog: (scene.R.bakeLog || []).slice(), artLoaded: ART.loaded, artPending: ART.pending, artFailed: ART.failed.slice(), artTotal: allNames().length, vectorFallback: [...scene.R.fallback],
 painted: { terrain: terrainReady(), people: PA.peopleReady(), buildings: [...PA.buildingNames()].filter((n) => !!artImg(n)).length }, frames: scene.R.frames, particles: scene.R.particles.length, frameMs: +(app.frameMs || 0).toFixed(2), srText: document.getElementById('sr').textContent, cam: { ...scene.R.cam }, autoPath: S.autoPath ? S.autoPath.length : 0, autoAct: S.autoAct ? { ...S.autoAct } : null,
 };

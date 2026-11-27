@@ -95,6 +95,14 @@ const BUILDINGS = [
   ['greenhouse', 'greenhouse', 'GREENHOUSE', 111, 62, 5, 4, 'greenhouse'],
   ['storage', 'storage', 'LIGHTS STORAGE', 104, 69, 5, 3, 'storage'],
 ];
+export const BLD_VIS_H = {
+  welcome: 8 * 417 / 768, cafe: 5 * 499 / 512, chapel: 6 * 974 / 640, carillon: 1.55 * 880 / 192,
+  brides: 4 * 449 / 448, grooms: 4 * 449 / 448, pavilion: 6 * 498 / 640, treehouse: 5 * 530 / 512,
+  restroom: 3.5 * 266 / 384, barn: 6 * 482 / 640, greenhouse: 5 * 384 / 512, storage: 5 * 395 / 512,
+};
+export function buildingCollY0(b, visH = BLD_VIS_H[b.id]) {
+  return visH ? Math.min(b.y + b.h - 1, Math.max(b.y, Math.floor(b.y + b.h - visH + 0.5))) : b.y;
+}
 
 // ---------- build ----------
 export function buildWorld(seed) {

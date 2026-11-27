@@ -15,7 +15,16 @@ export const { zoneStats, plantLook, bedLook, tulipProgress, needsPrune, forecas
 export const { phase, canInstall, counts, pieceState, lit, SHOWS } = disp;
 export const { goals, progressText, onboardingRung } = orders;
 export const { visitorLook, peafowlAt, attendance, livePulse, lowestVisitorZone } = crowd;
-export const { tulipDesign } = WORLD;
+export const { tulipDesign, BLD_VIS_H, buildingCollY0 } = WORLD;
+export const ENCLOSED_BUILDINGS = new Set(['barn', 'greenhouse', 'storage', 'cafe', 'welcome']);
+export function canTriggerBuilding(gm, b, x, y) {
+if (!b) return false;
+if (!ENCLOSED_BUILDINGS.has(b.id)) return true;
+const p = gm.S.player, px = Math.floor(p.x), py = Math.floor(p.y - 0.1);
+if (py < b.y + b.h) return false;
+const dx = Math.abs(x - b.door.x);
+return (y === b.y + b.h - 1 && dx <= 1) || (y === b.y + b.h - 2 && dx <= 1 && Math.abs(px - b.door.x) <= 2);
+}
 export function moveToHotbar(S, fromIdx) {
 if (fromIdx < C.HOTBAR || fromIdx >= S.inv.length || !S.inv[fromIdx]) return -1;
 let dst = S.inv.slice(0, C.HOTBAR).findIndex((it) => !it);
@@ -88,7 +97,7 @@ return gm;
 export function rebuildWorld(gm) {
 const w = gm.world = buildWorld(gm.S.seed);
 gm.bmap = new Int16Array(W * H).fill(-1);
-w.buildings.forEach((b, i) => { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) gm.bmap[y * W + x] = i; });
+w.buildings.forEach((b, i) => { b.collY0 = WORLD.buildingCollY0(b); for (let y = b.collY0; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) gm.bmap[y * W + x] = i; });
 gm.fixed = {};
 for (const f of w.fixed) gm.fixed[key(f.x, f.y)] = f;
 gm.markerMap = {}; gm.markerById = {};
@@ -321,6 +330,7 @@ const S = gm.S;
 const bi = x >= 0 && y >= 0 && x < W && y < H ? gm.bmap[y * W + x] : -1;
 if (bi >= 0) {
 const b = gm.world.buildings[bi];
+if (!canTriggerBuilding(gm, b, x, y)) return null;
 switch (b.id) {
 case 'barn': return { board: true };
 case 'greenhouse': return { supplies: true };
@@ -457,7 +467,8 @@ return false;
 export function isActionableAt(gm, x, y) {
 if (x < 0 || y < 0 || x >= W || y >= H) return false;
 const S = gm.S, k = key(x, y), d = cal.doy(S), g = ground(gm, x, y), o = S.objs[k], m = gm.markerMap[k];
-if (npcAt(gm, x, y) || crowd.peafowlAt(gm, x, y) || gm.bmap[y * W + x] >= 0 || gm.fixed[k]) return true;
+const bi = gm.bmap[y * W + x];
+if (npcAt(gm, x, y) || crowd.peafowlAt(gm, x, y) || (bi >= 0 && canTriggerBuilding(gm, gm.world.buildings[bi], x, y)) || gm.fixed[k]) return true;
 if (m && (reelHasJob(gm, m) || (!S.disp[m.id] && !m.wrap && disp.canInstall(S, m.show, d)) || (m.item === 'hl:cocoa' && S.disp[m.id]?.st === 'ok' && cal.hours(S).mode === 'lights' && S.time >= 1020 && S.time < 1290))) return true;
 if (S.litter[k] || S.weeds[k] || S.leaves[k] || (g === G.LAWN && S.grass[k])) return true;
 if (o && (o.t === 'limb' || (o.t === 'plant' && (o.k === 'privet' || (D.PLANTS[o.k]?.thirsty && !S.watered[k]) || garden.needsPrune(o, d, cal.yearNo(S)))) || (o.t === 'tree' && o.k === 'jmaple' && garden.needsPrune(o, d, cal.yearNo(S))))) return true;
