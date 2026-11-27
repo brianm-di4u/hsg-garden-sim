@@ -45,7 +45,11 @@ export const selected = (S) => S.inv[S.sel] || null;
 export function swapSlots(S, a, b) { const t = S.inv[a]; S.inv[a] = S.inv[b]; S.inv[b] = t; }
 export const ground = (gm, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? G.DEEP : gm.world.g[y * W + x]);
 export const zoneAt = (gm, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? ZONES[ZONES.length - 1] : ZONES[gm.world.zone[y * W + x]]);
-const BLOCK_FIXED = new Set(['sign', 'feeder', 'pergola', 'fairy', 'falls', 'bench']);
+const BLOCK_FIXED = new Set(['sign', 'feeder', 'fairy', 'falls', 'bench']);
+export const SOLID_DISPLAYS = new Set(['hl:rose', 'hl:cocoa', 'hl:pole', 'hl:set']);
+export function railBlocks(gm, x0, y0, x1, y1) {
+return y0 !== y1 && (ground(gm, x0, y0) === G.BOARDWALK) !== (ground(gm, x1, y1) === G.BOARDWALK);
+}
 export function objAt(gm, x, y) { return gm.S.objs[key(x, y)] || gm.fixed[key(x, y)] || null; }
 export function objBlocks(o) {
 if (!o) return false;
@@ -57,6 +61,8 @@ export function blocked(gm, x, y) {
 if (x < 0 || y < 0 || x >= W || y >= H) return true;
 if (groundBlocks(gm.world.g[y * W + x])) return true;
 if (gm.bmap[y * W + x] >= 0) return true;
+const m = gm.markerMap && gm.markerMap[key(x, y)];
+if (m && !m.wrap && gm.S.disp && gm.S.disp[m.id] && SOLID_DISPLAYS.has(m.item)) return true;
 return objBlocks(objAt(gm, x, y));
 }
 export const placeOf = (gm, name) => gm.world.places[name] || gm.world.places.gate;

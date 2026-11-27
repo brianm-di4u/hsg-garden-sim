@@ -1,7 +1,7 @@
 import * as D from './data.js';
 import {W,H,G,ZONES,isWater} from './world.js';
 import {rnd,ri,pick,chance} from './rng.js';
-import {key,ground,blocked,zoneAt,toast,sound,emit,placeOf,hasPerk,almanacBonus} from './core.js';
+import {key,ground,blocked,railBlocks,zoneAt,toast,sound,emit,placeOf,hasPerk,almanacBonus} from './core.js';
 import {doy,season,hours,isOpen} from './calendar.js';
 import {zoneStats} from './garden.js';
 const MAX_VISITORS=26,V_SPEED=2.1/60;
@@ -198,7 +198,7 @@ const okTile=(tx,ty)=>!blocked(gm,tx,ty)&&!isWater(ground(gm,tx,ty));
 const free=(x,y)=>okTile(Math.floor(x),Math.floor(y-0.1))&&okTile(Math.floor(x-0.05),Math.floor(y-0.1))&&okTile(Math.floor(x+0.05),Math.floor(y-0.1))&&okTile(Math.floor(x),Math.floor(y-0.04))&&okTile(Math.floor(x),Math.floor(y-0.16));
 let moved=false;
 if(free(b.x+vx,b.y)){b.x+=vx;moved=true;}
-if(free(b.x,b.y+vy)){b.y+=vy;moved=true;}
+if(free(b.x,b.y+vy)&&!railBlocks(gm,Math.floor(b.x),Math.floor(b.y-0.1),Math.floor(b.x),Math.floor(b.y+vy-0.1))){b.y+=vy;moved=true;}
 if(!moved){b.stuck=(b.stuck||0)+1;if(b.stuck>20){b.stuck=0;return true;}}
 return false;
 }

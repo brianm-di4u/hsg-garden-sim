@@ -9,7 +9,7 @@ import * as disp from './displays.js';
 import * as orders from './orders.js';
 import * as crowd from './crowd.js';
 import * as WORLD from './world.js';
-export const { key, count, matches, addItem, removeItem, selected, swapSlots, ground, objAt, blocked, placeOf, target, HOTBAR, zoneAt, markerAt, canSpend, hearts, hasPerk, almanacBonus } = C;
+export const { key, count, matches, addItem, removeItem, selected, swapSlots, ground, objAt, blocked, railBlocks, SOLID_DISPLAYS, placeOf, target, HOTBAR, zoneAt, markerAt, canSpend, hearts, hasPerk, almanacBonus } = C;
 export const { season, dayOfSeason, yearNo, clock, clockOf, dateLabel, realDate, hours, isOpen, shopOpen, darkness, doy, eventsAround } = cal;
 export const { zoneStats, plantLook, bedLook, tulipProgress, needsPrune, forecastDay, hydrateForRain } = garden;
 export const { phase, canInstall, counts, pieceState, lit, SHOWS } = disp;
@@ -257,10 +257,18 @@ if (Math.abs(mx) > Math.abs(my) + 0.01) p.face = mx > 0 ? 'right' : 'left';
 else if (my) p.face = my > 0 ? 'down' : 'up';
 else p.face = mx > 0 ? 'right' : 'left';
 const hw = 0.28, top = 0.2;
-const free = (x, y) => !blocked(gm, Math.floor(x - hw), Math.floor(y - top)) && !blocked(gm, Math.floor(x + hw), Math.floor(y - top))
-&& !blocked(gm, Math.floor(x - hw), Math.floor(y - 0.01)) && !blocked(gm, Math.floor(x + hw), Math.floor(y - 0.01));
+const free = (x, y) => {
+const xl = Math.floor(x - hw), xr = Math.floor(x + hw), yt = Math.floor(y - top), yb = Math.floor(y - 0.01);
+if (blocked(gm, xl, yt) || blocked(gm, xr, yt) || blocked(gm, xl, yb) || blocked(gm, xr, yb)) return false;
+return !C.railBlocks(gm, xl, yt, xl, yb) && !C.railBlocks(gm, xr, yt, xr, yb);
+};
+const stepYFree = (x, y0, y1) => {
+if (!free(x, y1)) return false;
+const xl = Math.floor(x - hw), xr = Math.floor(x + hw), a = Math.floor(y0 - 0.1), b = Math.floor(y1 - 0.1);
+return !C.railBlocks(gm, xl, a, xl, b) && !C.railBlocks(gm, xr, a, xr, b);
+};
 if (free(p.x + vx, p.y)) p.x += vx;
-if (free(p.x, p.y + vy)) p.y += vy;
+if (stepYFree(p.x, p.y, p.y + vy)) p.y += vy;
 p.x = Math.max(0.3, Math.min(W - 0.3, p.x)); p.y = Math.max(1.2, Math.min(H - 0.01, p.y));
 p.moving = true; p.walk = (p.walk + 1) % 10000;
 }
@@ -291,7 +299,7 @@ if (want !== n.place || (!n.path && n.placeArrived !== want)) {
 n.place = want; n.placeArrived = null;
 const to = spotFor(gm, id, want);
 const sx = Math.floor(n.x), sy = Math.floor(n.y - 0.1);
-n.path = findPath(gm.nav, gm.navVersion, W, H, blk, sx, sy, to.x, to.y);
+n.path = findPath(gm.nav, gm.navVersion, W, H, blk, sx, sy, to.x, to.y, (ax, ay, bx, by) => C.railBlocks(gm, ax, ay, bx, by));
 n.path = n.path ? n.path.slice() : null;
 n.hidden = false;
 if (!n.path) { n.x = to.x + 0.5; n.y = to.y + 0.9; n.placeArrived = want; }
@@ -344,7 +352,8 @@ case 'carillon': return { sign: 'chapel' };
 default: toast(gm, { brides: 'Millsap Bride\'s Hall.', grooms: 'Evans Groom\'s Quarters.', restroom: 'Restrooms.' }[b.id] || 'A building.'); return { done: true };
 }
 }
-const f = gm.fixed[key(x, y)];
+const pl = S.player, px = Math.floor(pl.x), py = Math.floor(pl.y - 0.1);
+const f = gm.fixed[key(x, y)] || (gm.fixed[key(px, py)]?.t === 'pergola' ? gm.fixed[key(px, py)] : null);
 if (f) {
 const sel = selected(S);
 if (f.t === 'sign') return { sign: f.k };
@@ -357,7 +366,15 @@ return { done: true };
 }
 if (f.t === 'fairy') { if (count(S, 'decor')) return fairyDecor(gm); toast(gm, 'The Fairy Village: tiny houses tucked among the roots. The decor changes with the seasons.'); return { done: true }; }
 if (f.t === 'venue') return venueUse(gm, f, sel);
-if (f.t === 'pergola') { toast(gm, 'Dooley Pergola.'); return { done: true }; }
+if (f.t === 'pergola') {
+toast(gm, {
+sp: 'Dooley Pergola: fresh green vines weave across the overhead beams, filtering the spring sun.',
+su: 'Dooley Pergola: thick overhead vines cast cool dappled shade over the lawn.',
+fa: 'Dooley Pergola: russet and gold leaves drift from the overhead trellis.',
+wi: 'Dooley Pergola: bare woven vines trace the timber beams against the winter sky.',
+}[cal.season(S)]);
+return { done: true };
+}
 if (f.t === 'falls') { toast(gm, 'The waterfall.'); return { done: true }; }
 if (f.t === 'bench') return benchRest(gm, f);
 }

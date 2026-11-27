@@ -216,7 +216,7 @@ export function buildWorld(seed) {
   for (const [id, item, x, y] of FALL_SPOTS) addMarker(id, item, x, y, 'fall', soft);
   const lamps = [];
   for (let x = 60; x <= 82; x += 4) lamps.push({ x: x + 0.5, y: 48.6, k: 'led', post: true });
-  for (let x = 86; x <= 96; x += 5) lamps.push({ x: x + 0.5, y: 51.9, k: 'led', post: true });
+  for (let x = 86; x <= 96; x += 5) lamps.push({ x: x + 0.5, y: 51.4, k: 'led', post: true });
   for (const y of [40.2, 42.5, 44.5]) lamps.push({ x: 105.4, y, k: 'led', post: true });
   for (let x = 99; x <= 112; x += 6) for (const y of [45.5, 53.5]) lamps.push({ x: x + 0.5, y, k: 'led', post: true });
   for (const b of buildings) if (b.place) lamps.push({ x: b.front.x + 0.5, y: b.front.y - 0.3, k: 'led', door: true });

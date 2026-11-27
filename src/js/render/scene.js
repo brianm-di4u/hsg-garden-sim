@@ -340,7 +340,7 @@ return {y:y+0.95,d:()=>ctx.drawImage(objSprite(o,P,u),(x-0.3)*u,(y-0.6)*u)};
 function fixedEntry(ctx,gm,f,P,u){
 const sp=PA.propSprite(f.t,u,f.x,f.y);
 if(sp){const bx=(f.x+0.5)*u,by=(f.y+0.9)*u;return {y:f.y+0.95,d:()=>ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy)};}
-return {y:f.y+0.95,d:()=>ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u)};
+return {y:f.y+(f.t==='pergola'?1.05:0.95),d:()=>ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u)};
 }
 function weddingSetup(ctx,f,u){
 ctx.save();ctx.translate(f.x*u,f.y*u);ctx.scale(u,u);

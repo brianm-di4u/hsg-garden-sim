@@ -171,7 +171,7 @@ return { barn: 'Open: work-order board', greenhouse: 'Open: supply bench', stora
 }
 const inPackOffHotbar = (itemId) => S.inv.slice(sim.HOTBAR).some((it) => it && it.id === itemId);
 const inHotbarSlot = (itemId) => S.inv.slice(0, sim.HOTBAR).findIndex((it) => it && it.id === itemId);
-const f = gm.fixed[k];
+const f = gm.fixed[k] || (gm.fixed[t.px + ',' + t.py]?.t === 'pergola' ? gm.fixed[t.px + ',' + t.py] : null);
 if (f) {
 if (f.t === 'feeder') {
 if (S.feederFilled && S.feederFilled[k] === S.day) return 'Bird feeder (filled today)';

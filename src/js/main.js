@@ -393,7 +393,7 @@ const c = q[i]; if (c === goal) break;
 const cx = c % W, cy = (c / W) | 0;
 for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
 const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-const n = ny * W + nx; if (prev[n] !== -1 || sim.blocked(gm, nx, ny)) continue;
+const n = ny * W + nx; if (prev[n] !== -1 || sim.railBlocks(gm, cx, cy, nx, ny) || sim.blocked(gm, nx, ny)) continue;
 prev[n] = c; q.push(n);
 }
 }
