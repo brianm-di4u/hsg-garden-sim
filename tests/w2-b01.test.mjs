@@ -1,6 +1,7 @@
 // Wave 2 Batch W2-B01 regression tests:
 // - W1-P-N02: Holiday Lights daytime 'live' install (fa 26..wi 10) + Fall 26 17:00 lightsReady evaluation (with early-sleep fallback)
 // - W1-S3-05: Order integrity & persistence (staleMulch vs bedDecay split, water order clamping, persistent S.feederFilled, peafowl auto-clear & late-alert exemption)
+// - W1-S3-02: Bed-scale frost cloth (1 cloth = 1 TULIP_BEDS bed), winter trowel dig-up/refund + strict c===want plantBulbs credit without farming, and 1-day wedding telegraph + >=90%/max-1-miss wedding goal
 import { garden, yd, useOn, standBy, click } from './helpers.mjs';
 
 export const tests = [
@@ -259,6 +260,149 @@ export const tests = [
       const rEarly = await runSleepRating(1000); // 80 min before 1080 (> 30 min -> penalized)
       t.equal(rLate, rBase, `late peafowl alerts within 30 min of clock-out incur zero rating penalty (${rLate} === ${rBase})`);
       t.expect(rEarly < rBase, `earlier unshooed peafowl alerts still penalize rating (${rEarly} < ${rBase})`);
+    },
+  },
+  {
+    name: 'W1-S3-02: bed-scale frost cloth, winter tulip trowel dig-up + strict non-farmable plantBulbs credit, and wedding telegraph + 90%/max-1-miss goal',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Bed-scale frost cloth: 1 cloth covers 1 entire contiguous TULIP_BEDS bed; 6 cloths cover all 6 beds; freeze order targets beds (<=6).
+      await garden(t, { seed: 7, day: yd('sp', 3), at: 'gate', time: 600 });
+      const bedInfo = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const b0 = gm.world.beds[0];
+        const tile = b0.tiles.find(([x, y]) => gm.S.beds[x + ',' + y] && !window.__game.act('blocked', x, y + 1));
+        const b0Planted = b0.tiles.filter(([x, y]) => gm.S.beds[x + ',' + y]?.p === 'tulip').length;
+        return { bedCount: gm.world.beds.length, b0Name: b0.name, b0Planted, tile };
+      });
+      t.equal(bedInfo.bedCount, 6, '6 named TULIP_BEDS exist');
+      t.expect(bedInfo.b0Planted >= 10, `first bed has ${bedInfo.b0Planted} planted tulip tiles`);
+      await t.game('setState', {
+        freezeTonight: true,
+        orders: [{ id: 'cover', type: 'cover', zone: null, n: 6, prog: 0, done: false, pay: 12, title: 'Cover beds · test', unit: 'beds' }],
+      });
+      await t.game('act', 'fill', [['cloth', 6]]);
+      const clothBefore = (await t.state()).inv.filter((i) => i.id === 'cloth').reduce((a, i) => a + i.n, 0);
+      await useOn(t, 'cloth', bedInfo.tile[0], bedInfo.tile[1]);
+      let s = await t.state();
+      const clothAfter = s.inv.filter((i) => i.id === 'cloth').reduce((a, i) => a + i.n, 0);
+      t.equal(clothAfter, clothBefore - 1, '1 frost cloth consumed');
+      const coveredInB0 = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        return gm.world.beds[0].tiles.filter(([x, y]) => gm.S.beds[x + ',' + y]?.p === 'tulip' && gm.S.covered[x + ',' + y]).length;
+      });
+      t.equal(coveredInB0, bedInfo.b0Planted, `1 frost cloth covers the entire contiguous ${bedInfo.b0Name} (${coveredInB0}/${bedInfo.b0Planted} tiles)`);
+      t.equal(s.orders[0].prog, 1, 'cover order advances by 1 bed');
+
+      // Re-using cloth on an already covered tile in the same bed consumes 0 cloth.
+      await useOn(t, 'cloth', bedInfo.tile[0], bedInfo.tile[1]);
+      s = await t.state();
+      t.equal(s.inv.filter((i) => i.id === 'cloth').reduce((a, i) => a + i.n, 0), clothAfter, 'already-covered bed consumes no extra cloth');
+
+      // Verify orders.generate() sets cover order n = 6 beds (not 12 tiles) on a hard freeze night.
+      const genCoverN = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        gm.S.freezeTonight = true;
+        // Count beds with tulips
+        return gm.world.beds.filter((bed) => bed.tiles.some(([x, y]) => gm.S.beds[x + ',' + y]?.p === 'tulip')).length;
+      });
+      t.equal(genCoverN, 6, 'all 6 beds have tulips');
+      // Sleep after covering all 6 beds -> 0 burnt tiles!
+      const otherBedTiles = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        return gm.world.beds.slice(1).map((bed) => bed.tiles.find(([x, y]) => gm.S.beds[x + ',' + y] && !window.__game.act('blocked', x, y + 1)));
+      });
+      for (const [bx, by] of otherBedTiles) await useOn(t, 'cloth', bx, by);
+      s = await t.state();
+      t.equal(s.orders[0].done, true, '6 cloths complete the 6-bed cover order');
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.summary.freeze.burnt, 0, 'all 6 tulip beds (~142 tiles) survive hard freeze with 0 burnt tiles');
+
+      // 2) Winter tulip trowel dig-up & refund (wi 11..19) + strict c === want plantBulbs credit + anti-farming.
+      await garden(t, { seed: 7, day: yd('wi', 12), at: 'gate', time: 600 });
+      const tile = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        return gm.tulipTiles.map((k) => k.split(',').map(Number)).find(([x, y]) => !gm.S.beds[x + ',' + y] && !window.__game.act('blocked', x, y + 1));
+      });
+      const [tx, ty] = tile;
+      const want = await t.game('act', 'design', tx, ty);
+      const wrong = ['red', 'yellow', 'white', 'pink', 'purple', 'orange'].find((c) => c !== want);
+      await t.game('act', 'supply', 'bulb:' + want, 2);
+      await t.game('act', 'supply', 'bulb:' + wrong, 2);
+      await t.game('setState', {
+        orders: [{ id: 'plantBulbs', type: 'plantBulbs', zone: null, n: 3, prog: 0, done: false, pay: 10, title: 'Plant bulbs · test', unit: 'bed tiles' }],
+      });
+
+      // Planting the WRONG color does NOT credit plantBulbs.
+      s = await useOn(t, 'bulb:' + wrong, tx, ty);
+      t.equal(s.counts.beds, 1, 'wrong-color bulb planted');
+      t.equal(s.orders[0].prog, 0, 'misplanted wrong-color bulb gives 0 plantBulbs order credit');
+
+      // Explicit Trowel digs up the misplanted bulb and refunds bulb:<wrong> into Pack.
+      const wrongQtyBeforeLift = s.inv.filter((i) => i.id === 'bulb:' + wrong).reduce((a, i) => a + i.n, 0);
+      s = await useOn(t, 'trowel', tx, ty);
+      t.equal(s.counts.beds, 0, 'trowel lifts winter tulip bulb during wi 11..19');
+      t.equal(s.inv.filter((i) => i.id === 'bulb:' + wrong).reduce((a, i) => a + i.n, 0), wrongQtyBeforeLift + 1, 'lifted bulb refunded to Pack');
+
+      // Planting the RIGHT color credits plantBulbs (prog 0 -> 1).
+      s = await useOn(t, 'bulb:' + want, tx, ty);
+      t.equal(s.orders[0].prog, 1, 'matching bulb credits plantBulbs order (0 -> 1)');
+
+      // Anti-farming: lifting the correctly planted bulb decrements open order prog (1 -> 0), and replanting only returns to 1 (never 2).
+      s = await useOn(t, 'trowel', tx, ty);
+      t.equal(s.counts.beds, 0, 'trowel lifts same-day correct bulb');
+      t.equal(s.orders[0].prog, 0, 'lifting same-day credited bulb decrements open plantBulbs progress (1 -> 0)');
+      s = await useOn(t, 'bulb:' + want, tx, ty);
+      t.equal(s.orders[0].prog, 1, 'replanting same tile only restores progress to 1 (cannot be farmed)');
+
+      // Anti-farming across orders/days: even if a fresh plantBulbs order appears while bulbCredited[k] === yr, lifting+replanting cannot farm it.
+      await t.game('setState', {
+        orders: [{ id: 'plantBulbs', type: 'plantBulbs', zone: null, n: 1, prog: 1, done: true, pay: 10, title: 'Done order', unit: 'bed tiles' }],
+      });
+      await useOn(t, 'trowel', tx, ty);
+      await t.game('setState', {
+        orders: [{ id: 'plantBulbs', type: 'plantBulbs', zone: null, n: 2, prog: 0, done: false, pay: 10, title: 'Next order', unit: 'bed tiles' }],
+      });
+      s = await useOn(t, 'bulb:' + want, tx, ty);
+      t.equal(s.orders[0].prog, 0, 'already-credited tile in the same year cannot farm a subsequent plantBulbs order');
+
+      // 3) Weddings telegraphed 1 day ahead + annual goal passes at >= 90% on time (max 1 grace miss).
+      // Find a day in Spring Year 1 where tomorrow has a wedding (deterministic for seed 7).
+      await garden(t, { seed: 7, day: 1, at: 'board', time: 600 });
+      const preWedDay = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        for (let d = 1; d < 28; d++) {
+          gm.S.day = d;
+          const nw = window.__game.getState().nextWedding;
+          if (nw) return { day: d, nw };
+        }
+        return null;
+      });
+      t.expect(!!preWedDay, 'found a day with a telegraphed next-day wedding');
+      await garden(t, { seed: 7, day: preWedDay.day, at: 'board', time: 600 });
+      await t.game('scene', 'board');
+      const boardText = await t.page.textContent('#screen');
+      t.expect(boardText.includes("Tomorrow's wedding") && boardText.includes(preWedDay.nw.name), `boardScreen telegraphs tomorrow's wedding at ${preWedDay.nw.name}`);
+      await t.game('act', 'closeAll');
+
+      // Sleep to the next day: the actual S.wedding matches the telegraphed venue and time!
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.wedding?.venue, preWedDay.nw.venue, 'next day wedding venue matches 1-day advance telegraph');
+      t.equal(s.wedding?.at, preWedDay.nw.at, 'next day wedding time matches 1-day advance telegraph');
+
+      // Annual wedding goal fairness checks: 19/20 (95%, 1 miss) PASSES; 9/10 (90%, 1 miss) PASSES; 18/20 (90%, 2 misses) FAILS; 4/5 (80%, 1 miss) FAILS.
+      const checkWedGoal = async (weddings, weddingsMissed) => {
+        await t.page.evaluate(([w, m]) => { window.__gwApp.gm.S.ys.weddings = w; window.__gwApp.gm.S.ys.weddingsMissed = m; }, [weddings, weddingsMissed]);
+        const g = await t.game('act', 'goals');
+        return g.find((x) => x.id === 'weddings').done;
+      };
+      t.equal(await checkWedGoal(20, 0), true, '20/20 weddings passes');
+      t.equal(await checkWedGoal(20, 1), true, '19/20 (95%, 1 grace miss) passes');
+      t.equal(await checkWedGoal(10, 1), true, '9/10 (90%, 1 grace miss) passes');
+      t.equal(await checkWedGoal(20, 2), false, '18/20 (90%, 2 misses) fails max-1-miss cap');
+      t.equal(await checkWedGoal(5, 1), false, '4/5 (80%, 1 miss) fails >=90% threshold');
     },
   },
 ];

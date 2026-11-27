@@ -73,7 +73,7 @@ export function newGame(opts = {}) {
     v: VERSION, seed, day: opts.day ?? 0, time: D.DAY_START, tick: 0, weather: 'clear', freezeTonight: false,
     money: opts.money ?? 40, earned: 0, energy: D.MAX_ENERGY, maxEnergy: D.MAX_ENERGY, rs: hash(seed, 'run') | 0, crs: { rs: hash(seed, 'crowd') | 0 },
     player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#3a6a3a' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), can: D.CAN_CAP[1], tier: 1,
-    objs: {}, weeds: {}, leaves: {}, litter: {}, grass: {}, mulch: {}, beds: {}, covered: {}, watered: {},
+    objs: {}, weeds: {}, leaves: {}, litter: {}, grass: {}, mulch: {}, beds: {}, covered: {}, watered: {}, bulbCredited: {}, bulbCreditedDay: {},
     disp: {}, orders: [], daystats: {}, rate: { sum: 0, n: 0 }, rateBonus: 0, ratingHist: [], rating: 3,
     visitors: [], vseq: 0, peafowl: [], peafowlInBeds: {}, attend: 0, wedding: null, feedersDay: -99, feederFilled: {}, fairy: null,
     npcs: {}, almanac: [], flags: {}, stats: { litter: 0, limbs: 0, bulbs: 0, orders: 0, visitors: 0 }, ys: null, yearsDone: [],
@@ -421,7 +421,7 @@ export function supplyList(gm) {
   out.push({ id: 'straw', max: 20, note: 'Mulch for the beds' });
   if (D.inWindow([D.yd('wi', 1), D.yd('wi', 19)], d)) for (const c of Object.keys(D.TULIP_COLORS)) out.push({ id: 'bulb:' + c, max: 20, note: 'Planting season' });
   if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d)) out.push({ id: 'annuals', max: 20, note: 'Summer color' });
-  if (S.freezeTonight || S.orders.some((o) => o.type === 'cover' && !o.done)) out.push({ id: 'cloth', max: 20, note: 'Freeze tonight' });
+  if (S.freezeTonight || S.orders.some((o) => o.type === 'cover' && !o.done)) out.push({ id: 'cloth', max: 6, note: 'Freeze tonight (1 cloth per tulip bed)' });
   out.push({ id: 'seed', max: 4, note: 'Birdsong Trail feeders' });
   if (S.fairy !== cal.season(S) + cal.yearNo(S)) out.push({ id: 'decor', max: 1, note: 'This season\'s Fairy Village decor' });
   if (S.wedding && !S.wedding.setup && !count(S, 'kit')) out.push({ id: 'kit', max: 1, note: `Today: ${S.wedding.name}` });
@@ -473,7 +473,10 @@ export function talk(gm, id) {
   const h = hearts(n.pts), sea = cal.season(S);
   // Situational lines first.
   if (id === 'ruth') { const open = S.orders.filter((o) => !o.done); out.lines.push(open.length ? `${open.length} order${open.length > 1 ? 's' : ''} still open on the board. ${open[0].title}.` : 'Board\'s clear. Take a walk and look for anything I missed.'); }
-  if (id === 'mariana' && S.wedding) out.lines.push(S.wedding.setup ? 'Everything looks lovely. Thank you.' : `Wedding at ${S.wedding.name} at ${cal.clockOf(S.wedding.at)}. The kit is at the greenhouse.`);
+  if (id === 'mariana') {
+    if (S.wedding) out.lines.push(S.wedding.setup ? 'Everything looks lovely. Thank you.' : `Wedding at ${S.wedding.name} at ${cal.clockOf(S.wedding.at)}. The kit is at the greenhouse.`);
+    else { const nw = tomorrowWedding(S); if (nw) out.lines.push(`Heads up: tomorrow we have a wedding at ${nw.name} at ${cal.clockOf(nw.at)}. Grab the kit at the greenhouse in the morning.`); }
+  }
   if (id === 'dale') { if (disp.canInstall(S, 'hl')) { const c = disp.counts(gm, 'hl'); if (c.up < c.total) out.lines.push(`${c.up} of ${c.total} pieces are up. Grab more from Lights Storage.`); } }
   const cands = p.lines.filter((l) => l.h <= h && (!l.s || l.s === sea));
   if (cands.length) {
@@ -565,6 +568,19 @@ function yearReview(gm) {
   return rev;
 }
 
+// Pure deterministic wedding roll so weddings can be telegraphed 1 day ahead without shifting PRNG state.
+export function weddingForDay(seed, day) {
+  if (day <= 0) return null;
+  const probe = { day };
+  const sea = cal.season(probe), h = cal.hours(probe);
+  const p = h.mode !== 'day' ? 0 : (sea === 'sp' || sea === 'fa' ? 0.2 : 0.1) * (cal.weekend(probe) ? 2.2 : 1);
+  const r = stream(seed, 'wedding', day);
+  if (rnd(r) >= p) return null;
+  const venue = pick(r, ['chapel', 'chapel', 'pergola', 'koi']);
+  return { venue, name: { chapel: 'Anthony Chapel', pergola: 'Dooley Pergola', koi: 'Koi Pond Meadow' }[venue], at: rnd(r) < 0.6 ? 840 : 960, setup: false, struck: false, checked: false };
+}
+export const tomorrowWedding = (S) => weddingForDay(S.seed, S.day + 1);
+
 export function startDay(gm, first) {
   const S = gm.S;
   S.time = D.DAY_START; S.tick = 0; S.autoPath = null;
@@ -575,15 +591,8 @@ export function startDay(gm, first) {
   for (const b of S.peafowl) { const h = placeOf(gm, b.home); b.mode = 'peck'; b.x = h.x + 0.5; b.y = h.y + 0.9; b.t = 10; }
   S.attend = crowd.attendance(S);
   // A wedding today? About 200 a year at the real garden (game: often on spring and fall weekends).
-  const r = stream(S.seed, 'wedding', S.day);
-  const sea = cal.season(S), h = cal.hours(S);
-  const p = h.mode !== 'day' ? 0 : (sea === 'sp' || sea === 'fa' ? 0.2 : 0.1) * (cal.weekend(S) ? 2.2 : 1);
-  S.wedding = null;
-  if (!first && rnd(r) < p) {
-    const venue = pick(r, ['chapel', 'chapel', 'pergola', 'koi']);
-    S.wedding = { venue, name: { chapel: 'Anthony Chapel', pergola: 'Dooley Pergola', koi: 'Koi Pond Meadow' }[venue], at: rnd(r) < 0.6 ? 840 : 960, setup: false, struck: false, checked: false };
-    S.ys.weddings++;
-  }
+  S.wedding = first ? null : weddingForDay(S.seed, S.day);
+  if (S.wedding) S.ys.weddings++;
   for (const f of gm.world.fixed) if (f.t === 'venue') {
     const spot = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]].map(([dx, dy]) => ({ x: f.x + dx, y: f.y + dy })).find((p) => !blocked(gm, p.x, p.y));
     gm.world.places[f.k + 'Venue'] = spot || { x: f.x, y: f.y + 1 };

@@ -174,7 +174,7 @@ export function describeTarget(gm) {
   const o = S.objs[k];
   if (sel) {
     switch (id) {
-      case 'trowel': if (S.weeds[k]) return 'Pull weeds'; { const L = sim.bedLook(S, S.beds[k], d); if (L && (L.stage === 'spent' || L.stage === 'tired')) return 'Pull the spent plants'; } break;
+      case 'trowel': if (S.weeds[k]) return 'Pull weeds'; { const b = S.beds[k], L = sim.bedLook(S, b, d); if (L && (L.stage === 'spent' || L.stage === 'tired')) return 'Pull the spent plants'; if (tulipWindow && b && b.p === 'tulip') return 'Lift tulip bulbs'; } break;
       case 'rake': if (S.leaves[k]) return S.tier >= 2 ? 'Blow the leaves' : 'Rake leaves'; break;
       case 'mower': if (S.grass[k]) return 'Mow'; break;
       case 'can': if (o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) return `Water the ${D.PLANTS[o.k].name.toLowerCase()}`; if (S.beds[k] && S.beds[k].p === 'annual' && !S.watered[k]) return 'Water the annuals'; break;
@@ -195,7 +195,7 @@ export function describeTarget(gm) {
       return `Plant ${held} tulips`;
     }
     if (id === 'annuals' && bed && !S.beds[k]) return 'Plant annuals';
-    if (id === 'cloth' && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k]) return 'Cover with frost cloth';
+    if (id === 'cloth' && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k]) return 'Cover bed with frost cloth';
   }
   if (tulipWindow && bed && !S.beds[k]) {
     const want = sim.tulipDesign(bed, t.x, t.y, sim.yearNo(S)), wb = D.TULIP_BADGES[want];
@@ -574,11 +574,11 @@ function itemDetail(gm, it) {
 export function boardScreen(gm) {
   const S = gm.S;
   const li = (o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow"><b>${o.done ? '✓' : '◇'} ${esc(o.title)}</b><div class="small muted">${esc(D.ORDER_TYPES[o.type].unit)} · +$${o.pay}</div></div><span class="small">${o.done ? 'Done' : esc(sim.progressText(o))}</span></li>`;
-  const w = S.wedding;
+  const w = S.wedding, nw = sim.tomorrowWedding(S);
   const open = S.orders.filter((o) => !o.done).length;
   const primaryLabel = open > 0 && S.time < 900 ? 'Start shift' : 'Close';
   show(`<div class="panel">${head('Work-order board')}
-    <p class="small muted">${esc(sim.dateLabel(S))} (${esc(sim.realDate(sim.doy(S)))}). Visitors today: about ${S.attend}. ${w ? `Wedding: ${esc(w.name)} at ${sim.clockOf(w.at)}.` : ''} ${S.freezeTonight ? '<b>Hard freeze forecast tonight.</b>' : ''}</p>
+    <p class="small muted">${esc(sim.dateLabel(S))} (${esc(sim.realDate(sim.doy(S)))}). Visitors today: about ${S.attend}. ${w ? `Wedding today: ${esc(w.name)} at ${sim.clockOf(w.at)}.` : ''} ${nw ? `Tomorrow's wedding: ${esc(nw.name)} at ${sim.clockOf(nw.at)}.` : ''} ${S.freezeTonight ? '<b>Hard freeze forecast tonight.</b>' : ''}</p>
     <ul class="list">${S.orders.map(li).join('') || '<li class="muted">No orders today.</li>'}</ul>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-act="open" data-arg="bed">Clock out…</button><button class="btn" data-act="open" data-arg="journal">Journal</button><button class="btn primary" data-act="close" data-focus>${primaryLabel}</button></div></div>`);
 }
@@ -620,7 +620,9 @@ export function journalScreen(gm, tab = 'orders') {
       <p class="small muted">Your year-end review comes after the last day of winter. Each review brings better tools.</p>
       ${S.yearsDone.map((r) => `<p class="small">Year ${r.year}: ${r.passed}/4 goals, rating ${r.rating}, orders ${r.orders}.</p>`).join('')}`;
   } else if (tab === 'calendar') {
-    body = `<ul class="list">${sim.eventsAround(S, 40).map((e) => `<li class="li"><div class="grow"><b>${esc(e.name)}</b><div class="small muted">${esc(e.from)}${e.from !== e.to ? ' – ' + esc(e.to) : ''} (real dates)</div></div><span class="small">${e.now ? 'Now' : `in ${e.in} day${e.in > 1 ? 's' : ''}`}</span></li>`).join('')}</ul>
+    const nw = sim.tomorrowWedding(S);
+    const wedRow = nw ? `<li class="li"><div class="grow"><b>Wedding: ${esc(nw.name)}</b><div class="small muted">${esc(sim.clockOf(nw.at))} · grab the kit at the greenhouse</div></div><span class="small">Tomorrow</span></li>` : '';
+    body = `<ul class="list">${wedRow}${sim.eventsAround(S, 40).map((e) => `<li class="li"><div class="grow"><b>${esc(e.name)}</b><div class="small muted">${esc(e.from)}${e.from !== e.to ? ' – ' + esc(e.to) : ''} (real dates)</div></div><span class="small">${e.now ? 'Now' : `in ${e.in} day${e.in > 1 ? 's' : ''}`}</span></li>`).join('')}</ul>
       <p class="small muted">Each game season is three real months; one game day stands for about three real days.</p>`;
   } else if (tab === 'garden') {
     const z = sim.zoneStats(gm);
@@ -763,6 +765,6 @@ export function summaryScreen(gm, sum) {
     <p>Garden Rating yesterday: <b>${sum.rating != null ? sum.rating.toFixed(1) + ' ★' : 'no visitors'}</b> (${sum.visitors} visitor${sum.visitors === 1 ? '' : 's'} surveyed) · Pay: <b>${money(sum.wage + sum.orders.reduce((a, o) => a + o.pay, 0))}</b></p>
     <ul class="list">${sum.orders.map((o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow">${o.done ? '✓' : '✗'} ${esc(o.title)}</div>${o.pay ? `<span class="price">+$${o.pay}</span>` : ''}</li>`).join('') || '<li class="muted">No orders.</li>'}</ul>
     ${notes.map((n) => `<p class="small">${esc(n)}</p>`).join('')}
-    <p>Weather today: ${esc((WX[S.weather] || WX.clear)[1])}${S.freezeTonight ? ' · <b>hard freeze forecast tonight</b>' : ''}.</p>
+    <p>Weather today: ${esc((WX[S.weather] || WX.clear)[1])}${S.freezeTonight ? ' · <b>hard freeze forecast tonight</b>' : ''}.${S.wedding ? ` Wedding today: <b>${esc(S.wedding.name)}</b> at ${sim.clockOf(S.wedding.at)}.` : ''}${(() => { const nw = sim.tomorrowWedding(S); return nw ? ` Heads up for tomorrow: wedding at <b>${esc(nw.name)}</b> (${sim.clockOf(nw.at)}).` : ''; })()}</p>
     <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="cardnext" data-focus>Start the day</button></div></div>`);
 }

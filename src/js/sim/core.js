@@ -19,6 +19,17 @@ export function matches(itemId, want) {
   return itemId === want;
 }
 export function count(S, id) { let n = 0; for (const it of S.inv) if (it && matches(it.id, id)) n += it.n; return n; }
+export function canFit(S, id, n = 1) {
+  const def = D.ITEMS[id];
+  const max = def && def.kind === 'tool' ? 1 : 99;
+  let cap = 0;
+  for (const it of S.inv) {
+    if (!it) cap += max;
+    else if (it.id === id && it.n < max) cap += max - it.n;
+    if (cap >= n) return true;
+  }
+  return false;
+}
 export function addItem(S, id, n = 1) {
   const def = D.ITEMS[id];
   const max = def && def.kind === 'tool' ? 1 : 99;

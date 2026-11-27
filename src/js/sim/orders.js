@@ -3,7 +3,7 @@
 import * as D from './data.js';
 import { ZONES, G, W } from './world.js';
 import { stream, rnd, pick } from './rng.js';
-import { unkey, toast, sound, emit, ground } from './core.js';
+import { key, unkey, toast, sound, emit, ground } from './core.js';
 import { doy, season, yearNo, hours } from './calendar.js';
 import { zoneStats, needsPrune, bedLook, tulipProgress } from './garden.js';
 import { phase, counts } from './displays.js';
@@ -24,7 +24,10 @@ export function generate(gm) {
   const per = (fn) => visitorZones.map((Z) => ({ id: Z.id, v: fn(z[gm.zoneIdx[Z.id]], Z) })).filter((e) => e.v > 0).sort((a, b) => b.v - a.v);
   // Events first.
   if (S.wedding && !S.wedding.setup) urgent.push(order('wedding', null, 1, { title: `Set up the wedding at ${S.wedding.name} by ${S.wedding.at === 840 ? '2:00 PM' : '4:00 PM'}`, venue: S.wedding.venue }));
-  if (S.freezeTonight && Object.values(S.beds).some((b) => b.p === 'tulip')) urgent.push(order('cover', null, Math.min(12, Object.values(S.beds).filter((b) => b.p === 'tulip').length), { title: 'Hard freeze tonight: cover tulip beds with frost cloth' }));
+  if (S.freezeTonight) {
+    const tulipBeds = gm.world.beds.filter((bed) => bed.tiles.some(([x, y]) => { const b = S.beds[key(x, y)]; return b && b.p === 'tulip'; })).length;
+    if (tulipBeds > 0) urgent.push(order('cover', null, tulipBeds, { title: 'Hard freeze tonight: cover tulip beds with frost cloth' }));
+  }
   for (const show of ['fall', 'hl']) {
     const ph = phase(show, d), c = counts(gm, show);
     if ((ph === 'install' || (show === 'hl' && d === D.yd('fa', 26))) && c.up < c.total) urgent.push(order('install', null, Math.min(show === 'hl' ? 3 : 4, c.total - c.up), { title: show === 'hl' && d === D.yd('fa', 26) ? 'Holiday Lights: finish installing pieces before 5:00 PM opening' : `${show === 'hl' ? 'Holiday Lights' : 'Fall in the Woodlands'}: install pieces (take them from Lights Storage)` }));
@@ -112,10 +115,13 @@ export const progressText = (o) => `(${o.prog}/${o.n})`;
 export function goals(gm) {
   const S = gm.S, ys = S.ys, yr = yearNo(S), need = D.yearDef(yr).rating;
   const avg = ys.ratingDays ? ys.ratingSum / ys.ratingDays : 0;
+  const wedOnTime = Math.max(0, ys.weddings - ys.weddingsMissed);
+  const wedPct = ys.weddings > 0 ? wedOnTime / ys.weddings : 0;
+  const wedPass = ys.weddings > 0 && ys.weddingsMissed <= 1 && wedPct >= 0.9;
   return [
     { id: 'tulips', title: 'Plant the tulip beds to the design by the end of January (80%)', done: ys.tulipPct >= 80, text: ys.tulipPct != null ? `${ys.tulipPct}% planted to design` : 'Due at the end of January' },
     { id: 'lights', title: 'Holiday Lights fully installed and lit by opening night', done: !!ys.lightsReady, text: ys.lightsChecked ? (ys.lightsReady ? 'Ready on opening night' : `${ys.lightsPct}% ready on opening night`) : 'Opening night is late November' },
-    { id: 'weddings', title: 'Every wedding set up on time', done: ys.weddings > 0 && ys.weddingsMissed === 0, text: `${ys.weddings - ys.weddingsMissed}/${ys.weddings} on time` },
+    { id: 'weddings', title: 'Set up at least 90% of weddings on time (max 1 miss)', done: wedPass, text: ys.weddings ? `${wedOnTime}/${ys.weddings} on time (${Math.round(wedPct * 100)}%)` : 'No weddings yet' },
     { id: 'rating', title: `Average Garden Rating of ${need} or better`, done: avg >= need && ys.ratingDays >= 20, text: ys.ratingDays ? `${avg.toFixed(2)} over ${ys.ratingDays} days` : 'No visitors yet' },
   ];
 }

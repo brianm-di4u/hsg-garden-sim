@@ -3,7 +3,7 @@
 import * as D from './data.js';
 import { W, H, G, ZONES, ZONE_INDEX, isWalkway, isWater, tulipDesign } from './world.js';
 import { stream, rnd, ri, chance, pick } from './rng.js';
-import { key, unkey, ground, zoneAt, objAt, blocked, toast, sound, emit, spend, count } from './core.js';
+import { key, unkey, ground, zoneAt, objAt, blocked, toast, sound, emit, spend, count, addItem, canFit } from './core.js';
 import { doy, season, yearNo } from './calendar.js';
 
 // ---------- plant states ----------
@@ -244,6 +244,25 @@ export function careAt(gm, x, y, tool, record) {
         delete S.beds[k]; record('pullAnnuals', z.id, 1); touchStats(gm); sound(gm, 'till');
         return { done: true, fx: 'dirt' };
       }
+      if (b && b.p === 'tulip' && D.inEvent('tulipPlanting', doy(S))) {
+        const refundId = 'bulb:' + b.c;
+        if (!canFit(S, refundId, 1)) { toast(gm, 'Your pack is full. Make room before lifting these bulbs.', 'warn'); return { none: true }; }
+        if (!spend(gm, 'trowel')) return { none: true };
+        addItem(S, refundId, 1);
+        delete S.beds[k];
+        if (S.stats.bulbs > 0) S.stats.bulbs--;
+        if (S.bulbCreditedDay && S.bulbCreditedDay[k] === S.day) {
+          const openBulbOrder = S.orders.find((oo) => oo.type === 'plantBulbs' && !oo.done && oo.prog > 0);
+          if (openBulbOrder) {
+            openBulbOrder.prog--;
+            delete S.bulbCreditedDay[k];
+            if (S.bulbCredited) delete S.bulbCredited[k];
+          }
+        }
+        touchStats(gm); sound(gm, 'till');
+        toast(gm, `Lifted ${D.itemName(refundId).toLowerCase()} back into your pack.`);
+        return { done: true, fx: 'dirt' };
+      }
       if (o && o.t === 'plant' && o.k === 'privet') { toast(gm, 'Privet roots are too tough for a trowel. Use the saw.'); return { none: true }; }
       return null;
     }
@@ -339,11 +358,21 @@ export function materialAt(gm, x, y, id, record) {
     if (S.beds[k]) { toast(gm, 'Something is already planted there.'); return { none: true }; }
     if (S.weeds[k]) { toast(gm, 'Weed the bed first.'); return { none: true }; }
     if (!spend(gm, 'trowel')) return { none: true };
-    const c = id.slice(5), want = tulipDesign(bed, x, y, yearNo(S));
+    const c = id.slice(5), yr = yearNo(S), want = tulipDesign(bed, x, y, yr);
     S.beds[k] = { p: 'tulip', c, ok: c === want };
     S.stats.bulbs++;
-    record('plantBulbs', z.id, 1); touchStats(gm);
-    if (c !== want) toast(gm, `That tile is marked for ${want} in this year's design.`, 'warn');
+    if (c === want) {
+      S.bulbCredited = S.bulbCredited || {};
+      S.bulbCreditedDay = S.bulbCreditedDay || {};
+      if (S.bulbCredited[k] !== yr) {
+        S.bulbCredited[k] = yr;
+        S.bulbCreditedDay[k] = S.day;
+        record('plantBulbs', z.id, 1);
+      }
+    } else {
+      toast(gm, `That tile is marked for ${want} in this year's design. Use the trowel to lift it.`, 'warn');
+    }
+    touchStats(gm);
     return { used: true, fx: 'dirt' };
   }
   if (id === 'annuals') {
@@ -358,9 +387,15 @@ export function materialAt(gm, x, y, id, record) {
   if (id === 'cloth') {
     const b = S.beds[k];
     if (!b || b.p !== 'tulip') { toast(gm, 'Frost cloth protects tulip beds.'); return { none: true }; }
-    if (S.covered[k]) { toast(gm, 'Already covered.'); return { none: true }; }
+    const bedTiles = bed
+      ? bed.tiles.map(([tx, ty]) => key(tx, ty)).filter((tk) => S.beds[tk] && S.beds[tk].p === 'tulip')
+      : [k];
+    const uncovered = bedTiles.filter((tk) => !S.covered[tk]);
+    if (!uncovered.length) { toast(gm, bed ? `${bed.name} are already covered.` : 'Already covered.'); return { none: true }; }
     if (!spend(gm, 'place')) return { none: true };
-    S.covered[k] = 1; record('cover', z.id, 1);
+    for (const tk of uncovered) S.covered[tk] = 1;
+    record('cover', z.id, 1);
+    toast(gm, bed ? `Covered ${bed.name} (${uncovered.length} tiles).` : 'Covered with frost cloth.', 'good');
     return { used: true, fx: 'straw' };
   }
   return null;
