@@ -1,17 +1,42 @@
-# Image-generation prompts
+# Image-generation prompts & WF-2 Garvan Art Direction Spec
 
-Every painted image in `assets/` was made with the image generation tool of the OpenAI Codex CLI (session model GPT-6.1 Sol) from one of the
-prompts below, then packed by `tools/pack-art.mjs` with the settings in `art.json` (white keyed out, trimmed,
-resized, textures made seamless). The prompts are copied verbatim. They were written when the game lived in a
-monorepo, so most paths start `games/farm-sim/`; that folder is now the root of this repository.
+Painted images in `assets/` were generated with the image generation tool of the OpenAI Codex CLI (session model GPT-6.1 Sol) for Batches 1–15, and with Gemini image generation for the Batch 16 Grounds Operations Shed replacement (`bld-barn.webp`, Owner Decision 107), then packed by `tools/pack-art.mjs` with the settings in `art.json` (white keyed out, trimmed, resized, textures made seamless). All prompts below are copied verbatim for provenance. Earlier batches were written when the game lived in a monorepo, so most legacy paths start `games/farm-sim/`; that folder is now the root of this repository.
 
-Style references: the first batch (the pilot) had none. Every later batch names earlier generated images from
-`art-src/` (the approved pilot, or an earlier output) as its style reference. No photographs or third-party images
-were given to the generator, as references or as image-to-image inputs.
+Style references: the first batch (the pilot) had none. Every later batch names earlier generated images from `art-src/` (or shipped `assets/` for Batch 16) as its style reference. No photographs or third-party images were given to the generator, as references or as image-to-image inputs.
 
-The characters are not generated images: they are Blender renders from `art-src/blender/characters.py`.
-Generated source PNGs are kept out of git (`art-src/**/*.png`); the packed WebP files in `assets/` are the shipped
-output.
+The characters are not generated images: they are Blender renders from `art-src/blender/characters.py`. Groom's Quarters (`grooms`) is runtime-aliased in `src/js/render/painted.js` to horizontally flipped + cool-slate (`#5a6d7e` @ `0.24`) tinted `bld-brides.webp` (no separate static `bld-grooms.webp` generation per `CD-WF2-03`). Generated source PNGs are kept out of git (`art-src/**/*.png`); the packed WebP files in `assets/` are the shipped output.
+
+---
+
+## Locked WF-2 Art Direction: Three Pre-Pen Constraints (`G02-P01`) & Narrow Garvan Mood Board (`G02-P02`)
+
+All new or regenerated Garvan art (painted WebPs and Canvas 2D dynamic flora/props) MUST obey these locked constraints:
+
+### 1. Three Pre-Pen Concept Constraints (`G02-P01`)
+1. **Thematic Constraint**: Contemporary **Garvan Woodland Gardens** (2002–present, University of Arkansas Fay Jones School of Architecture and Design) on Hot Springs' Lake Hamilton peninsula. Every structure, prop, plant, and HUD motif belongs to native Ouachita fieldstone, warm honey yellow pine, weathered Arkansas cedar, standing-seam bronze/slate roofing, oxidized copper, and Southern botanical horticulture.
+   - **Hard Bans (`CD-WF2-01`, `CD-WF2-02`)**: Zero 1807–1955 farm-sim or roadside carnival motifs (Batches 1–14 below are archived legacy provenance only and strictly off-limits for Garvan art — including the superseded Batch 5 red gambrel carnival-show `bld-barn.png` and red-and-white striped booth awnings), zero violence (`CD-WF0-04`), and zero glossy OS system emojis in HUD controls or world bubbles.
+2. **Perspective & Camera Constraint**: High-angle `~55°` orthographic three-quarter projection (roof/canopy top + south facade visible, soft upper-left daylight, zero vanishing-point distortion) for buildings, trees, props, actors, and arched bridges, seated cleanly over straight-down orthographic marching-squares terrain with grounded contact shadows. Compact/mobile camera zoom classifies by **`R.mobile = R.cssW < 700 || R.cssH < 520`** (`CD-WF2-07`), with full `?art=0` Simple mode visual-hierarchy parity.
+3. **Mechanical-to-Visual Hooks**:
+   - **Single-Tint Keeper Silhouette (`CD-WF2-03`)**: Sunlit khaki-ochre shirt (`#d8c088`), slate-pine trousers (`#2f3b34`), canvas-tan cap (`#c49a52`), and warm-umber silhouette outline (`#3a2a20`).
+   - **Embodied Garvan Landmarks & Props (`CD-WF6-02`)**: Replacement `bld-barn.webp` weathered cedar-timber & standing-seam-metal Grounds Operations Shed (`w: 640`, `aspect >= 0.67`, preserving `CD-WF0-03` AI-art disclosure verbatim); `grooms` aliased in `src/js/render/painted.js` to horizontally flipped + cool-slate (`#5a6d7e` @ `0.24`) tinted `bld-brides.webp`; Ozark cedar `hl:cocoa` warming kiosk; arched bridges, G-scale Sugg train, and electric utility cart.
+   - **Dynamic Canvas 2D Flora (`CD-WF6-02`)**: Multi-lobe upper-left lit brushwork in `src/js/render/garden.js` & `src/js/render/scene.js` using warm-umber contour glazing (`#423124` max, `<= 0.30` alpha) and zero `#1a1612` black outlines.
+   - **Softened Portrait Framing**: Native `u = 96` (`<= 128px`) Blender portraits framed on a warm herbarium parchment-to-sage vignette mat (`#d8d2be -> #9aa88c`) with a crisp `1px #1f3326` inner mat border in `src/js/ui.js`.
+
+### 2. Narrow Garvan Mood Board: *Ozark Botanical Field-Guide Gouache* (`G02-P02`)
+- **Style Pillars**:
+  1. *Sunlit Ozark Gouache*: Soft upper-left daylight, multi-lobe dappled brushwork, warm-umber (`#423124` max) edge glazing — zero `#1a1612` black ink outlines on passive flora (`CD-WF6-02`).
+  2. *Fay Jones Organic Timber & Fieldstone*: Native Ouachita sandstone, honey yellow-pine lattices, weathered cedar, standing-seam dark bronze/slate roofs, oxidized copper.
+  3. *Herbarium Field-Guide Clarity*: Deep Ozark pine (`#1f3326`) panels, pressed-parchment (`#f2efe4`) typography, brass-gold (`#e0b048`) accents, linen/parchment portrait mats, and staked wooden nursery tags.
+  4. *Living Four-Season Arkansas Transformation*: Spring dogwood/tulip burst → cool dappled summer shade → crimson/ochre Japanese maples → deep indigo & jewel-lit Holiday Lights, preserving painterly `tex-snow` winter tufts and 2px meadow wildflowers (`G04-P07`, `CD-WF2-02`).
+- **Palette Anchors**: Deep Pine `#1f3326` · Herbarium Parchment `#f2efe4` · Linen Mat `#d8d2be` / Sage `#9aa88c` · Yellow-Pine Brass `#e0b048` · Warm Umber `#3a2a20` / `#423124` · Lake Hamilton Slate-Teal `#2f6a8a` · Keeper Khaki `#d8c088` / Trousers `#2f3b34` / Cap `#c49a52` · Urgent Fault Coral `#ff5a4a` · Wayfinding Marigold `#f4c542` · Hydration Sky-Cyan `#56c4f5` · Stale-Mulch Wash `rgba(110,104,96,0.42)`.
+- **Reference Motifs**: Anthony Chapel timber-and-glass gable (`vista-garvan.webp`), Garvan Pavilion unfolding-flower glass roof (`bld-pavilion.webp`), Full Moon Bridge stone arch reflected in koi water, weathered cedar Grounds Operations Shed (`bld-barn.webp`), carved cedar trail fingerposts, staked dark-pine nursery tags, and cedar winter warming kiosk.
+- **Emotional Tone**: Unhurried, sunlit, proud public-garden stewardship — warm Ozark craft and living seasonal spectacle readable at a glance on desktop and mobile.
+
+---
+
+## Archived Legacy Prompts — 1807–2026 Frontier Farm-Sim Provenance (Batches 1–14, Superseded)
+
+> **Archival provenance only — DO NOT reuse for Garvan art (`CD-WF2-01`).** Batches 1–14 below were authored for an earlier frontier farm-sim prototype (including the superseded Batch 5 `bld-barn.png` 1950s red gambrel carnival barn) and are retained verbatim strictly as provenance records for shared terrain/tree/prop assets. Active Garvan prompts begin at **Section 15**.
 
 ## 1. Pilot: painted style set (2026-10-29)
 
@@ -375,6 +400,12 @@ Files (all under `art-src/`):
 
 When done, list the files written and their pixel sizes.
 ```
+
+---
+
+## Active Garvan Woodland Gardens Prompts (Batches 15–16)
+
+All prompts below belong to the locked *Ozark Botanical Field-Guide Gouache* direction above.
 
 ## 15. Garvan batch: garden buildings, trees, peafowl, pine straw, title panorama (2026-11-01)
 
