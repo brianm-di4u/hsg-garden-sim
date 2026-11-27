@@ -53,14 +53,14 @@ export function zoneStats(gm) {
   const S = gm.S;
   const stamp = S.day * 100 + Math.floor(S.time / 60) + (gm.statsBump || 0);
   if (gm.zcache && gm.zcache.stamp === stamp) return gm.zcache.z;
-  const z = ZONES.map(() => ({ litter: 0, weeds: 0, leaves: 0, limbs: 0, stale: 0, dry: 0, grass: 0, shaggy: 0, bloom: 0, plants: 0, dark: 0 }));
+  const z = ZONES.map(() => ({ litter: 0, weeds: 0, leaves: 0, limbs: 0, stale: 0, staleMulch: 0, bedDecay: 0, dry: 0, waterable: 0, grass: 0, shaggy: 0, bloom: 0, plants: 0, dark: 0 }));
   const zi = (k) => { const [x, y] = unkey(k); return gm.world.zone[y * W + x]; };
   for (const k of Object.keys(S.litter)) z[zi(k)].litter++;
   for (const [k, v] of Object.entries(S.weeds)) z[zi(k)].weeds += v;
   for (const [k, v] of Object.entries(S.leaves)) { const [x, y] = unkey(k); z[zi(k)].leaves += v * (isWalkway(ground(gm, x, y)) ? 1 : 0.25); }
   for (const [k, v] of Object.entries(S.grass)) if (v >= 2) z[zi(k)].grass += v - 1;
   const d = doy(S), yr = yearNo(S);
-  for (const k of gm.bedTiles) { const age = S.day - (S.mulch[k] ?? -999); if (age > 60) z[zi(k)].stale++; }
+  for (const k of gm.bedTiles) { const age = S.day - (S.mulch[k] ?? -999); if (age > 60) { z[zi(k)].staleMulch++; z[zi(k)].stale++; } }
   for (const [k, o] of Object.entries(S.objs)) {
     if (o.t === 'limb') { z[zi(k)].limbs++; continue; }
     if (o.t !== 'plant' && o.t !== 'tree') continue;
@@ -68,10 +68,19 @@ export function zoneStats(gm) {
     const s = z[zi(k)];
     s.plants++;
     if ((o.hp ?? 100) < 50) s.dry++;
+    if (o.t === 'plant' && P.thirsty && o.k !== 'bonsai' && !S.watered[k]) s.waterable++;
     if (P.size !== 'tree' && needsPrune(o, d, yr)) s.shaggy++;
     if (plantLook(o, d).bloom) s.bloom++;
   }
-  for (const [k, b] of Object.entries(S.beds)) { const L = bedLook(S, b, d); if (L && (L.stage === 'bloom')) z[zi(k)].bloom += 1.5; if (L && (L.stage === 'spent' || L.stage === 'tired' || L.stage === 'burnt' || L.stage === 'dry')) z[zi(k)].stale += 1; }
+  for (const [k, b] of Object.entries(S.beds)) {
+    const L = bedLook(S, b, d);
+    if (b.p === 'annual' && !S.watered[k]) z[zi(k)].waterable++;
+    if (L && (L.stage === 'bloom')) z[zi(k)].bloom += 1.5;
+    if (L && (L.stage === 'spent' || L.stage === 'tired' || L.stage === 'burnt' || L.stage === 'dry')) {
+      z[zi(k)].bedDecay += 1;
+      z[zi(k)].stale += 1;
+    }
+  }
   for (const [id, st] of Object.entries(S.disp)) if (st && st.st === 'dark') { const m = gm.markerById[id]; if (m) z[gm.world.zone[m.y * W + m.x]].dark++; }
   ZONES.forEach((Z, i) => {
     const s = z[i], size = Math.max(1, (gm.zoneSize[i] || 200) / 220);

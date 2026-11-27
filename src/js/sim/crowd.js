@@ -175,7 +175,20 @@ export function peafowlTick(gm) {
     const k = key(Math.floor(b.x), Math.floor(b.y - 0.1));
     if (S.beds[k] && S.beds[k].p === 'tulip') out[b.id] = true;
   }
-  for (const id of Object.keys(out)) if (!S.peafowlInBeds[id]) { S.peafowlInBeds[id] = true; S.orders.push({ id: 'peafowl:' + id + S.time, type: 'peafowl', zone: null, n: 1, prog: 0, done: false, pay: 6, title: `Shoo ${id === 'george' ? 'George' : 'a peahen'} out of the tulip beds`, unit: 'bird', bird: id }); toast(gm, `${id === 'george' ? 'George is' : 'A peahen is'} scratching in the tulip beds!`, 'warn'); }
+  for (const id of Object.keys(out)) {
+    if (!S.peafowlInBeds[id]) {
+      S.peafowlInBeds[id] = true;
+      S.orders.push({ id: 'peafowl:' + id + S.time, type: 'peafowl', zone: null, n: 1, prog: 0, done: false, pay: 6, title: `Shoo ${id === 'george' ? 'George' : 'a peahen'} out of the tulip beds`, unit: 'bird', bird: id, spawnedAt: S.time });
+      toast(gm, `${id === 'george' ? 'George is' : 'A peahen is'} scratching in the tulip beds!`, 'warn');
+    }
+  }
+  // Auto-clear when a bird exits tulip beds naturally (or roosts) and retire its undone shoo order.
+  for (const id of Object.keys(S.peafowlInBeds || {})) {
+    if (S.peafowlInBeds[id] && !out[id]) {
+      delete S.peafowlInBeds[id];
+      S.orders = S.orders.filter((o) => !(o.type === 'peafowl' && o.bird === id && !o.done));
+    }
+  }
 }
 function nearVisitors(S, b) { return S.visitors.some((v) => Math.hypot(v.x - b.x, v.y - b.y) < 4); }
 // Straight-line walking with sliding collision. Returns true on arrival (or when stuck).

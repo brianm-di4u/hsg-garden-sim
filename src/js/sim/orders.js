@@ -50,7 +50,7 @@ export function generate(gm) {
   if (wd && wd.v >= 3) upkeep.push(order('weed', wd.id, Math.min(10, Math.ceil(wd.v / 1.6))));
   const gr = top(per((s) => s.grass));
   if (gr && gr.v >= 6) upkeep.push(order('mow', gr.id, Math.min(16, gr.v)));
-  const mu = top(per((s) => s.stale));
+  const mu = top(per((s) => s.staleMulch));
   if (mu && mu.v >= 4 && sea !== 'wi') upkeep.push(order('mulch', mu.id, Math.min(8, mu.v)));
   const pr = top(per((s) => s.shaggy));
   if (pr) upkeep.push(order('prune', pr.id, Math.min(5, pr.v)));
@@ -59,8 +59,12 @@ export function generate(gm) {
   const privet = Object.values(S.objs).filter((o) => o.t === 'plant' && o.k === 'privet').length;
   if (privet >= 3 && (sea === 'wi' || rnd(r) < 0.3)) upkeep.push(order('invasive', null, Math.min(3, privet), { title: 'Cut out invasive privet in the woods' }));
   if (sea === 'su' || (sea === 'sp' && (d % 28) > 20)) {
-    const thirsty = per((s, Z) => s.dry);
-    if (thirsty.length) upkeep.push(order('water', thirsty[0].id, Math.min(6, thirsty[0].v + 2)));
+    const thirsty = per((s) => (s.dry > 0 && s.waterable > 0 ? s.dry : 0));
+    if (thirsty.length) {
+      const zs = z[gm.zoneIdx[thirsty[0].id]];
+      const ask = Math.min(6, thirsty[0].v + 2, zs.waterable);
+      if (ask > 0) upkeep.push(order('water', thirsty[0].id, ask));
+    }
   }
   // Site chores.
   if (h.mode !== 'closed' || sea !== 'wi') upkeep.push(order('bonsai', 'welcome', gm.bonsai.length, { title: 'Water the bonsai (Weyerhaeuser Bonsai Garden)' }));

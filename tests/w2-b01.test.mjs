@@ -1,6 +1,7 @@
 // Wave 2 Batch W2-B01 regression tests:
 // - W1-P-N02: Holiday Lights daytime 'live' install (fa 26..wi 10) + Fall 26 17:00 lightsReady evaluation (with early-sleep fallback)
-import { garden, yd, useOn } from './helpers.mjs';
+// - W1-S3-05: Order integrity & persistence (staleMulch vs bedDecay split, water order clamping, persistent S.feederFilled, peafowl auto-clear & late-alert exemption)
+import { garden, yd, useOn, standBy, click } from './helpers.mjs';
 
 export const tests = [
   {
@@ -97,6 +98,167 @@ export const tests = [
       t.equal(s.ys.lightsChecked, true, 'early sleep on Fall 26 runs lightsChecked fallback');
       t.equal(s.ys.lightsReady, false, 'early sleep with 2 missing pieces records lightsReady = false');
       t.expect(s.ys.lightsPct > 90 && s.ys.lightsPct < 100, `early sleep records accurate lightsPct (${s.ys.lightsPct}%)`);
+    },
+  },
+  {
+    name: 'W1-S3-05: staleMulch vs bedDecay split, water order clamp, persistent S.feederFilled, and peafowl auto-clear + late-alert exemption',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Conflated stale-mulch fix: freshly mulched beds with spent tulips have bedDecay > 0, staleMulch === 0, and generate NO mulch order.
+      await garden(t, { seed: 7, day: yd('sp', 18), at: 'gate', time: 600 });
+      const mulchCheck = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const S = gm.S;
+        // Mark every bed tile freshly mulched today, and plant spent tulips in all tulip beds.
+        for (const k of gm.bedTiles) S.mulch[k] = S.day;
+        S.beds = {};
+        for (const k of gm.tulipTiles) S.beds[k] = { p: 'tulip', c: 'red', ok: true };
+        gm.zcache = null;
+        // Advance one day so orders.generate() runs on the freshly mulched spent-tulip state.
+        const pre = window.__gwApp.gm;
+        return { bedCount: Object.keys(S.beds).length };
+      });
+      t.expect(mulchCheck.bedCount > 20, `seeded ${mulchCheck.bedCount} spent tulip tiles`);
+      // Inspect zoneStats directly via sleep + next morning orders (all beds still freshly mulched: age === 1 <= 60).
+      await t.game('act', 'sleepSkip');
+      const freshStats = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        // Force beds back to spent tulips if crew didn't clear them (sp 19 is still spent) and check stats + orders.
+        gm.zcache = null;
+        const z = window.__game.act('zones');
+        const hasMulchOrder = gm.S.orders.some((o) => o.type === 'mulch');
+        return { hasMulchOrder, zLen: z.length };
+      });
+      t.equal(freshStats.hasMulchOrder, false, 'freshly mulched zones with spent beds do NOT generate an unsolvable mulch order');
+
+      // 2) Water order clamping: in Summer, if a zone has 1 dry thirsty plant and only 1 total waterable non-bonsai plant/annual, order n clamps to 1 (not 3).
+      await garden(t, { seed: 7, day: yd('su', 5), at: 'gate', time: 600 });
+      const waterRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const S = gm.S;
+        // Clear annuals and remove all thirsty non-bonsai plants except 1 dry thirsty plant in a visitor zone.
+        S.beds = {};
+        let kept = null, keptZone = null;
+        for (const [k, o] of Object.entries(S.objs)) {
+          if (o.t !== 'plant') continue;
+          const [x, y] = k.split(',').map(Number);
+          const zid = gm.world.zoneId(x, y);
+          if (o.k === 'hydrangea' || o.k === 'rose' || o.k === 'daylily') {
+            if (!kept && !['woods', 'hixson', 'parking', 'yard'].includes(zid)) { kept = k; keptZone = zid; o.hp = 20; }
+            else delete S.objs[k];
+          } else {
+            o.hp = 100;
+          }
+        }
+        // Keep everything else clean so water order makes the morning board.
+        S.litter = {}; S.weeds = {}; S.leaves = {}; S.grass = {};
+        for (const k of gm.bedTiles) S.mulch[k] = S.day;
+        S.feedersDay = S.day;
+        S.fairy = 'su1';
+        gm.zcache = null;
+        return { kept, keptZone };
+      });
+      t.expect(!!waterRes.kept, `kept exactly 1 dry thirsty plant in visitor zone (${waterRes.keptZone})`);
+      await t.game('act', 'sleepSkip');
+      const wo = (await t.state()).orders.find((o) => o.type === 'water');
+      t.expect(!!wo, 'summer dry plant generates a water order');
+      t.equal(wo && wo.n, 1, `water order clamps to actual waterable targets (1, not dry+2=3; got ${wo?.n})`);
+
+      // 3) Birdsong feeders: block duplicate same-day fills, persist S.feederFilled across save/reload, and require all 4 distinct feeders.
+      await garden(t, { seed: 7, day: 10, at: 'hixson', time: 600 });
+      await t.game('act', 'fill', [['seed', 6]]);
+      await t.game('setState', {
+        orders: [{ id: 'feeders:hixson', type: 'feeders', zone: 'hixson', n: 4, prog: 0, done: false, pay: 6, title: 'Fill feeders · test', unit: 'feeders' }],
+      });
+      const feeders = await t.page.evaluate(() => window.__gwApp.gm.feeders.map((f) => ({ x: f.x, y: f.y })));
+      t.equal(feeders.length, 4, '4 Birdsong Trail feeders exist');
+      const f0 = feeders[0];
+      await standBy(t, f0.x, f0.y);
+      await t.game('act', 'interact');
+      let s = await t.state();
+      const seedsAfter1 = s.inv.filter((i) => i.id === 'seed').reduce((a, i) => a + i.n, 0);
+      t.equal(seedsAfter1, 5, 'filling feeder #1 consumes 1 bird seed');
+      t.equal(s.orders[0].prog, 1, 'feeder #1 advances feeders order to 1/4');
+
+      // Second interact on the SAME feeder today must NOT consume seed or advance progress.
+      await t.game('act', 'interact');
+      s = await t.state();
+      const seedsAfterDup = s.inv.filter((i) => i.id === 'seed').reduce((a, i) => a + i.n, 0);
+      t.equal(seedsAfterDup, 5, 'duplicate same-day fill on feeder #1 does NOT consume seed');
+      t.equal(s.orders[0].prog, 1, 'duplicate same-day fill does NOT advance order past 1/4');
+
+      // Save + reload + continue: feeder #1 stays filled (persisted in S.feederFilled) and still rejects duplicate fill!
+      t.equal(await t.game('act', 'save'), true, 'saved game with feederFilled');
+      await t.reload();
+      await click(t, 'continue');
+      const persisted = await t.page.evaluate(([x, y]) => window.__gwApp.gm.S.feederFilled?.[x + ',' + y], [f0.x, f0.y]);
+      t.equal(persisted, 10, 'S.feederFilled persists across save and reload');
+      await standBy(t, f0.x, f0.y);
+      await t.game('act', 'interact');
+      s = await t.state();
+      t.equal(s.orders[0].prog, 1, 'after reload, feeder #1 still blocks duplicate same-day fill');
+
+      // Filling the remaining 3 distinct feeders completes the order and updates S.feedersDay.
+      for (const f of feeders.slice(1)) {
+        await standBy(t, f.x, f.y);
+        await t.game('act', 'interact');
+      }
+      s = await t.state();
+      t.equal(s.orders[0].done, true, 'filling all 4 distinct feeders completes the order');
+      t.equal(await t.page.evaluate(() => window.__gwApp.gm.S.feedersDay), 10, 'S.feedersDay updates once all 4 distinct feeders are filled');
+
+      // Backward compatibility (CD-WF0-05): old save without feederFilled loads cleanly with {}.
+      const raw = await t.game('act', 'rawSave');
+      const oldSave = JSON.parse(raw);
+      delete oldSave.state.feederFilled;
+      t.equal(await t.game('act', 'loadRaw', JSON.stringify(oldSave)), true, 'legacy save missing feederFilled loads cleanly');
+      t.equal(await t.page.evaluate(() => typeof window.__gwApp.gm.S.feederFilled === 'object' && window.__gwApp.gm.S.feederFilled !== null), true, 'legacy save initializes S.feederFilled = {}');
+
+      // 4) Peafowl auto-clear when exiting beds naturally + late-alert (<=30 min before clock-out) penalty exemption.
+      await garden(t, { seed: 7, day: yd('sp', 3), time: 620, at: 'gate' });
+      const bed = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const k = gm.tulipTiles.find((kk) => gm.S.beds[kk]);
+        const [x, y] = k.split(',').map(Number);
+        const b = gm.S.peafowl[0];
+        b.x = x + 0.5; b.y = y + 0.9; b.mode = 'peck'; b.t = 999;
+        return [x, y];
+      });
+      s = await t.game('step', 3);
+      t.expect(s.orders.some((o) => o.type === 'peafowl'), 'George entering tulip bed creates peafowl shoo order');
+      t.equal(await t.page.evaluate(() => !!window.__gwApp.gm.S.peafowlInBeds.george), true, 'S.peafowlInBeds.george set to true');
+
+      // Move George out of tulip beds naturally -> peafowlTick clears flag and retires the undone order.
+      await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const p = gm.world.places.welcomeFront;
+        const b = gm.S.peafowl[0];
+        b.x = p.x + 0.5; b.y = p.y + 0.9; b.mode = 'peck'; b.t = 999;
+      });
+      s = await t.game('step', 3);
+      t.equal(await t.page.evaluate(() => !!window.__gwApp.gm.S.peafowlInBeds.george), false, 'S.peafowlInBeds.george auto-clears on natural exit');
+      t.equal(s.orders.some((o) => o.type === 'peafowl' && !o.done), false, 'undone peafowl shoo order is retired when bird exits naturally');
+
+      // Late alert exemption: spawned 15 min before clock-out does NOT penalize rating, whereas >30 min DOES penalize.
+      const runSleepRating = async (spawnedAt) => {
+        await garden(t, { seed: 7, day: yd('sp', 3), time: 1080, at: 'start' });
+        await t.page.evaluate((sp) => {
+          const S = window.__gwApp.gm.S;
+          S.visitors = [{ id: 1, sat: 700, n: 10, saw: 0 }, { id: 2, sat: 700, n: 10, saw: 0 }, { id: 3, sat: 700, n: 10, saw: 0 }];
+          S.orders = sp == null ? [] : [
+            { id: 'peafowl:george:' + sp, type: 'peafowl', zone: null, n: 1, prog: 0, done: false, pay: 6, title: 'Shoo George', unit: 'bird', bird: 'george', spawnedAt: sp },
+            { id: 'peafowl:hen1:' + sp, type: 'peafowl', zone: null, n: 1, prog: 0, done: false, pay: 6, title: 'Shoo hen1', unit: 'bird', bird: 'hen1', spawnedAt: sp },
+            { id: 'peafowl:hen2:' + sp, type: 'peafowl', zone: null, n: 1, prog: 0, done: false, pay: 6, title: 'Shoo hen2', unit: 'bird', bird: 'hen2', spawnedAt: sp },
+          ];
+        }, spawnedAt);
+        await t.game('act', 'sleepSkip');
+        return (await t.state()).summary.rating;
+      };
+      const rBase = await runSleepRating(null);
+      const rLate = await runSleepRating(1065); // 15 min before 1080 (<= 30 min -> exempt)
+      const rEarly = await runSleepRating(1000); // 80 min before 1080 (> 30 min -> penalized)
+      t.equal(rLate, rBase, `late peafowl alerts within 30 min of clock-out incur zero rating penalty (${rLate} === ${rBase})`);
+      t.expect(rEarly < rBase, `earlier unshooed peafowl alerts still penalize rating (${rEarly} < ${rBase})`);
     },
   },
 ];

@@ -75,7 +75,7 @@ export function newGame(opts = {}) {
     player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#3a6a3a' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), can: D.CAN_CAP[1], tier: 1,
     objs: {}, weeds: {}, leaves: {}, litter: {}, grass: {}, mulch: {}, beds: {}, covered: {}, watered: {},
     disp: {}, orders: [], daystats: {}, rate: { sum: 0, n: 0 }, rateBonus: 0, ratingHist: [], rating: 3,
-    visitors: [], vseq: 0, peafowl: [], peafowlInBeds: {}, attend: 0, wedding: null, feedersDay: -99, fairy: null,
+    visitors: [], vseq: 0, peafowl: [], peafowlInBeds: {}, attend: 0, wedding: null, feedersDay: -99, feederFilled: {}, fairy: null,
     npcs: {}, almanac: [], flags: {}, stats: { litter: 0, limbs: 0, bulbs: 0, orders: 0, visitors: 0 }, ys: null, yearsDone: [],
     summary: null, passOut: false, autoPath: null,
   };
@@ -305,7 +305,13 @@ export function interactAt(gm, x, y, viaUse = false) {
   if (f) {
     const sel = selected(S);
     if (f.t === 'sign') return { sign: f.k };
-    if (f.t === 'feeder') { if (count(S, 'seed')) return fillFeeder(gm, f); toast(gm, S.day - S.feedersDay < 5 ? 'The feeder is full. Chickadees and titmice are busy at it.' : 'This feeder is nearly empty. Bring bird seed from the greenhouse.'); return { done: true }; }
+    if (f.t === 'feeder') {
+      const fk = key(f.x, f.y);
+      if (S.feederFilled && S.feederFilled[fk] === S.day) { toast(gm, 'This feeder was already filled today. Chickadees and titmice are busy at it.'); return { done: true }; }
+      if (count(S, 'seed')) return fillFeeder(gm, f);
+      toast(gm, S.day - S.feedersDay < 5 ? 'The feeder is full. Chickadees and titmice are busy at it.' : 'This feeder is nearly empty. Bring bird seed from the greenhouse.');
+      return { done: true };
+    }
     if (f.t === 'fairy') { if (count(S, 'decor')) return fairyDecor(gm); toast(gm, 'The Fairy Village: tiny houses tucked among the roots. The decor changes with the seasons.'); return { done: true }; }
     if (f.t === 'venue') return venueUse(gm, f, sel);
     if (f.t === 'pergola') { toast(gm, 'Dooley Pergola.'); return { done: true }; }
@@ -345,10 +351,17 @@ function consume(gm, id, r) {
 }
 function fillFeeder(gm, f) {
   const S = gm.S;
+  S.feederFilled = S.feederFilled || {};
+  const fk = key(f.x, f.y);
+  if (S.feederFilled[fk] === S.day) {
+    toast(gm, 'This feeder was already filled today.');
+    return { done: true };
+  }
+  if (!count(S, 'seed')) return { none: true };
   removeItem(S, 'seed', 1);
-  f.filled = S.day;
+  S.feederFilled[fk] = S.day;
   orders.record(gm, 'feeders', 'hixson', 1);
-  if (gm.feeders.every((x) => x.filled === S.day)) S.feedersDay = S.day;
+  if (gm.feeders.every((x) => S.feederFilled[key(x.x, x.y)] === S.day)) S.feedersDay = S.day;
   sound(gm, 'pickup'); toast(gm, 'Feeder filled.');
   return { done: true };
 }
@@ -510,7 +523,8 @@ export function sleep(gm, opts = {}) {
   for (const v of S.visitors) if (v.n) { S.rate.sum += Math.min(100, v.sat / v.n + (v.saw ? 8 : 0)); S.rate.n++; }
   S.stats.visitors += S.visitors.length;
   const open = S.orders.filter((o) => !o.done);
-  S.rateBonus -= open.length;
+  const penalizedOpen = open.filter((o) => !(o.type === 'peafowl' && o.spawnedAt != null && (S.time - o.spawnedAt) <= 30));
+  S.rateBonus -= penalizedOpen.length;
   const rating = crowd.dayRating(gm);
   const sum = { date: cal.dateLabel(S), real: cal.realDate(cal.doy(S)), orders: S.orders.map((o) => ({ title: o.title, done: o.done, pay: o.done ? o.pay : 0 })), rating, visitors: S.rate.n, wage: 0, passOut: !!opts.passOut, lost: 0 };
   // Pay: a day's wage for a day worked (any order done, or time on the clock).
