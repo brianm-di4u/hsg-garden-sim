@@ -87,7 +87,7 @@ export function treeSprite(kind, sea, u, x = 0, y = 0) {
   const w = (TREE[kind] || TREE.oak).w * u * vary, h = w * aspect(name);
   const flip = (x * 5 + y * 3) % 2 === 1;
   const tint = name === 'tree-oak-su' ? ['#3f7a2a', 0.38] : name === 'tree-oak-sp' ? ['#7cc048', 0.45] : null;
-  return { c: scaled(name, w, h, flip, tint), ox: -w / 2, oy: -h };
+  return { c: scaled(name, w, h, false, tint), ox: -w / 2, oy: -h, flip };
 }
 const PROP_IMG = { bench: 'street-bench' };
 export const PROP = { rock: 0.95, sign: 0.95, bench: 1.25 };
@@ -96,7 +96,7 @@ export function propSprite(t, u, x = 0, y = 0) {
   if (!w0 || !img(name)) return null;
   const w = w0 * u * (t === 'rock' || t === 'tuft' ? 0.9 + ((x * 7 + y * 3) % 5) / 20 : 1), h = w * aspect(name);
   const flip = t !== 'sign' && (x + y) % 2 === 1;
-  return { c: scaled(name, w, h, flip), ox: -w / 2, oy: -h };
+  return { c: scaled(name, w, h, false), ox: -w / 2, oy: -h, flip };
 }
 
 export const ANIMAL_W = { peacock: 1.0, 'peacock-fan': 1.45, peahen: 0.78 };
@@ -104,7 +104,7 @@ export function animalSprite(kind, face, u) {
   const name = 'animal-' + kind;
   if (!img(name)) return null;
   const w = (ANIMAL_W[kind] || 1) * u, h = w * aspect(name);
-  return { c: scaled(name, w, h, face === 'left'), ox: -w / 2, oy: -h };
+  return { c: scaled(name, w, h, false), ox: -w / 2, oy: -h, flip: face === 'left' };
 }
 export function lampSprite() { return null; }
 
@@ -115,13 +115,14 @@ export const FEET = 164 / 192;
 export function personSprite(id, look, face, frame, u) {
   if (!peopleReady()) return null;
   const w = Math.round(u * 1.3), h = Math.round(w * CELL_H / CELL_W);
-  const c = cached(`pp|${id}|${face}|${frame}|${w}`, w, h, (g) => {
+  const flip = face === 'right', keyFace = flip ? 'left' : face;
+  const c = cached(`pp|${id}|${keyFace}|${frame}|${w}`, w, h, (g) => {
     const cell = composeCell({ trousers: img('chars-trousers'), dress: img('chars-dress'), overlay: img('chars-overlay') },
-      face === 'up' ? { ...look, glasses: false } : look, SKINS[look.skin ?? 1], face, frame);
+      keyFace === 'up' ? { ...look, glasses: false } : look, SKINS[look.skin ?? 1], keyFace, frame);
     let src = cell, sw = CELL_W;
     while (sw / 2 >= w) { const t = document.createElement('canvas'); t.width = Math.ceil(src.width / 2); t.height = Math.ceil(src.height / 2); const tg = t.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.drawImage(src, 0, 0, t.width, t.height); src = t; sw = t.width; }
     g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
   });
-  return { c, ox: -w / 2, oy: -h * FEET };
+  return { c, ox: -w / 2, oy: -h * FEET, flip };
 }
 export { hasArt };

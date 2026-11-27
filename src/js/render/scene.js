@@ -10,6 +10,12 @@ import * as GA from './garden.js';
 import {OUTLINE as SPRITE_OUTLINE} from './sprites.js';
 import {noise} from '../sim/rng.js';
 const CHUNK=16,TALL_FADE=new Set(['chapel','treehouse','carillon']);
+function drawSp(ctx,sp,x,y){
+if(sp.flip||sp.rot||(sp.sx&&sp.sx!==1)||(sp.sy&&sp.sy!==1)){
+ctx.save();ctx.translate(x,y);if(sp.rot)ctx.rotate(sp.rot);
+ctx.scale((sp.flip?-1:1)*(sp.sx||1),sp.sy||1);ctx.drawImage(sp.c,sp.ox,sp.oy);ctx.restore();
+}else ctx.drawImage(sp.c,x+sp.ox,y+sp.oy);
+}
 export const KEEPER_LOOK={shirt:'#d8c088',pants:'#2f3b34',hair:'#3b2a1c',skin:2,hat:'cap',hatColor:'#c49a52',outline:SPRITE_OUTLINE};
 export const SURFACE_SHADER=SURFACE_SHADER_CONFIG;
 export const LIGHTING=LIGHTING_CONFIG;
@@ -185,7 +191,7 @@ if(!inView(Math.floor(v.x),Math.floor(v.y)))continue;
 const vid=v.id%24,look=sim.visitorLook(vid);
 list.push({y:v.y,sh:[v.x,v.y,0.28],d:()=>{
 const moving=v.moving&&!R.reduced,id='v'+vid,sp=PA.personSprite(id,look,v.face||'down',moving?walkFrame(now/150+v.id):'idle',u);
-if(sp)ctx.drawImage(sp.c,v.x*u+sp.ox,v.y*u+sp.oy);
+if(sp)drawSp(ctx,sp,v.x*u,v.y*u);
 else ctx.drawImage(personSprite(id,look,v.face||'down',moving?(Math.floor(now/160)%2):0,u),(v.x-0.5)*u,(v.y-1.5)*u);
 if(v.dog)dog(ctx,v,u,now);
 if(v.emoteT>0&&v.emote)bubble(ctx,v.x*u+u*0.4,(v.y-1.7)*u,v.emote,u*0.85);
@@ -196,7 +202,7 @@ if(n.hidden||!inView(Math.floor(n.x),Math.floor(n.y)))continue;
 const p=PEOPLE[id];
 list.push({y:n.y,sh:[n.x,n.y,0.3],d:()=>{
 const moving=n.moving&&!R.reduced,sp=PA.personSprite(id,p.look,n.face||'down',moving?walkFrame(now/140):'idle',u);
-if(sp)ctx.drawImage(sp.c,n.x*u+sp.ox,n.y*u+sp.oy);
+if(sp)drawSp(ctx,sp,n.x*u,n.y*u);
 else ctx.drawImage(personSprite(id,p.look,n.face||'down',moving?(Math.floor(now/160)%2):0,u),(n.x-0.5)*u,(n.y-1.5)*u);
 }});
 }
@@ -207,7 +213,7 @@ const frame=R.reduced?0:Math.floor(now/(b.mode==='peck'?380:180))%2;
 if(S.peafowlInBeds&&S.peafowlInBeds[b.id])beacons.push({kind:'peafowl',wx:b.x+0.3,wy:b.y-1.05,cutX:b.x,cutY:b.y-0.45});
 list.push({y:b.y,sh:[b.x,b.y,b.mode==='fan'?0.6:0.3],d:()=>{
 const art=PA.animalSprite(b.sex==='m'?(b.mode==='fan'?'peacock-fan':'peacock'):'peahen',b.face,u);
-if(art)ctx.drawImage(art.c,b.x*u+art.ox,b.y*u+art.oy);
+if(art)drawSp(ctx,art,b.x*u,b.y*u);
 else {const sp=GA.peafowlSprite(b,u,frame);ctx.drawImage(sp.c,b.x*u+sp.ox,b.y*u+sp.oy);}
 }});
 }
@@ -220,7 +226,7 @@ const pid='player|'+look.hat+look.hatColor,sp=PA.personSprite(pid,look,pl.face,f
 if(onCart)drawUtilityCart(ctx,pl,S.tier,u,true);
 if(swing&&behind)toolSwing(ctx,S,pl,since,u);
 const pyOff=onCart?-u*0.12:0;
-if(sp)ctx.drawImage(sp.c,pl.x*u+sp.ox,pl.y*u+sp.oy+pyOff);
+if(sp)drawSp(ctx,sp,pl.x*u,pl.y*u+pyOff);
 else ctx.drawImage(personSprite(pid,look,pl.face,pl.moving&&!R.reduced&&!onCart?(Math.floor(pl.walk/8)%2):0,u),(pl.x-0.5)*u,(pl.y-1.5)*u+pyOff);
 if(onCart)drawUtilityCart(ctx,pl,S.tier,u,false);
 if(swing&&!behind)toolSwing(ctx,S,pl,since,u);
@@ -326,7 +332,7 @@ const wrapDraw=st
 if(st&&st.st==='dark')beacons.push({kind:'fault',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
 else if(st&&st.st==='set')beacons.push({kind:'inspect',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
 else if(wrap&&wrap.wrap&&!st&&d===yd('fa',26))beacons.push({kind:'wrap',wx:x+0.82,wy:y+0.15,cutX:x+0.5,cutY:y+0.45});
-return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy},d:()=>{const b=behind(sp);if(b){ctx.globalAlpha=0.38;R.fadedTrees.push(x+','+y);}ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy);ctx.globalAlpha=1;if(wrapDraw)wrapDraw();}};
+return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy,flip:sp.flip},d:()=>{const b=behind(sp);if(b){ctx.globalAlpha=0.38;R.fadedTrees.push(x+','+y);}drawSp(ctx,sp,bx,by);ctx.globalAlpha=1;if(wrapDraw)wrapDraw();}};
 }
 if(o.t==='plant'){
 const L=sim.plantLook(o,d,yr);
@@ -340,12 +346,12 @@ const sh=L.bare?null:[x+0.5,y+(low?0.88:0.92),shR,low?0.48:0.72];
 return {y:y+(low?0.5:0.95),sh,plantSh:!!sh,d:()=>{ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy);if(thirsty)GA.drawTeardropBadge(ctx,bx+u*0.3,by-u*(low?0.72:1.15),u*0.78);}};
 }
 const sp=PA.propSprite(o.t,u,x,y);
-if(sp){const bx=(x+0.5)*u,by=(y+0.9)*u;return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy},d:()=>ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy)};}
+if(sp){const bx=(x+0.5)*u,by=(y+0.9)*u;return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy,flip:sp.flip,rot:sp.rot,sx:sp.sx,sy:sp.sy},d:()=>drawSp(ctx,sp,bx,by)};}
 return {y:y+0.95,d:()=>ctx.drawImage(objSprite(o,P,u),(x-0.3)*u,(y-0.6)*u)};
 }
 function fixedEntry(ctx,gm,f,P,u){
 const sp=PA.propSprite(f.t,u,f.x,f.y);
-if(sp){const bx=(f.x+0.5)*u,by=(f.y+0.9)*u;return {y:f.y+0.95,d:()=>ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy)};}
+if(sp){const bx=(f.x+0.5)*u,by=(f.y+0.9)*u;return {y:f.y+0.95,d:()=>drawSp(ctx,sp,bx,by)};}
 return {y:f.y+(f.t==='pergola'?1.05:0.95),d:()=>ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u)};
 }
 function weddingSetup(ctx,f,u){
@@ -438,7 +444,7 @@ let s=sils.get(c);
 if(!s){s=document.createElement('canvas');s.width=c.width;s.height=c.height;const g=s.getContext('2d');g.drawImage(c,0,0);g.globalCompositeOperation='source-in';g.fillStyle='#0c1410';g.fillRect(0,0,s.width,s.height);sils.set(c,s);}
 return s;
 }
-function silShadow(ctx,it,u,sun){const m=ctx.getTransform();ctx.setTransform(1,0,-sun.sx*0.85,-sun.sy*0.85,m.e+it.bx,m.f+it.by);ctx.globalAlpha=sun.a;ctx.drawImage(silhouette(it.c),it.ox,it.oy);ctx.globalAlpha=1;ctx.setTransform(m);}
+function silShadow(ctx,it,u,sun){const m=ctx.getTransform();ctx.setTransform(1,0,-sun.sx*0.85,-sun.sy*0.85,m.e+it.bx,m.f+it.by);if(it.rot)ctx.rotate(it.rot);if(it.flip||(it.sx&&it.sx!==1)||(it.sy&&it.sy!==1))ctx.scale((it.flip?-1:1)*(it.sx||1),it.sy||1);ctx.globalAlpha=sun.a;ctx.drawImage(silhouette(it.c),it.ox,it.oy);ctx.globalAlpha=1;ctx.setTransform(m);}
 function blobShadow(ctx,x,y,r,u,sun,mult=1){
 const a=Math.min(0.46,sun.a*1.55*mult),sx=(x+sun.sx*0.12)*u,sy=(y-0.04)*u;
 ctx.fillStyle='#0c1410';
