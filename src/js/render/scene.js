@@ -1,6 +1,6 @@
 import {W,H,G,isWalkway,isPaved} from '../sim/world.js';
 import * as sim from '../sim/sim.js';
-import {PEOPLE,ITEMS,PLANTS,inEvent} from '../sim/data.js';
+import {PEOPLE,ITEMS,PLANTS,inEvent,yd} from '../sim/data.js';
 import {palette,LIGHT,NIGHT,SIGN_FONT,rgba,mix,shade,SURFACE_SHADER_CONFIG,LIGHTING_CONFIG,WINDOW_ANCHORS} from './palette.js';
 import {cached,drawGround,drawBuilding,signText,personSprite,treeSprite,objSprite,iconCanvas,clearArt,tulipTagCanvas} from './art.js';
 import {ART,img as artImg} from './assets.js';
@@ -299,11 +299,13 @@ const art=PA.treeArt(o.k,P.sea);
 const painted=art&&(!L.bloom||art.endsWith('-'+P.sea)||art==='tree-magnolia')?PA.treeSprite(o.k,P.sea,u,x,y):null;
 if(ART.on&&!painted&&art)R.fallback.add(art);
 const sp=painted||(()=>{const c=treeSprite(o.k,P,u,L);return {c,ox:-u*0.8,oy:-u*2.35};})();
+const wrapOpen=wrap&&wrap.wrap&&!st&&(sim.canInstall(S,wrap.show,d)||(d===yd('fa',26)&&sim.phase(wrap.show,d)==='live'));
 const wrapDraw=st
 ?()=>GA.drawWrap(ctx,x,y,u,night&&st.st==='ok',st.st==='dark',R.reduced?0:now)
-:(wrap&&wrap.wrap&&sim.canInstall(S,wrap.show,d)?()=>GA.drawWrapMarker(ctx,x,y,u):null);
+:(wrapOpen?()=>GA.drawWrapMarker(ctx,x,y,u):null);
 if(st&&st.st==='dark')beacons.push({kind:'fault',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
 else if(st&&st.st==='set')beacons.push({kind:'inspect',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
+else if(wrap&&wrap.wrap&&!st&&d===yd('fa',26))beacons.push({kind:'wrap',wx:x+0.82,wy:y+0.15,cutX:x+0.5,cutY:y+0.45});
 return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy},d:()=>{const b=behind(sp);if(b)ctx.globalAlpha=0.45;ctx.drawImage(sp.c,bx+sp.ox,by+sp.oy);ctx.globalAlpha=1;if(wrapDraw)wrapDraw();}};
 }
 if(o.t==='plant'){
@@ -791,6 +793,10 @@ const r=u*0.34,ri=u*0.25;
 ctx.beginPath();ctx.moveTo(sx,sy-r);ctx.lineTo(sx+r,sy);ctx.lineTo(sx,sy+r);ctx.lineTo(sx-r,sy);ctx.closePath();ctx.fill();ctx.stroke();
 ctx.fillStyle=B.faultFill;ctx.beginPath();ctx.moveTo(sx,sy-ri);ctx.lineTo(sx+ri,sy);ctx.lineTo(sx,sy+ri);ctx.lineTo(sx-ri,sy);ctx.closePath();ctx.fill();
 ctx.fillStyle=B.plateBorder;ctx.font=`800 ${Math.round(u * 0.34)}px system-ui, sans-serif`;ctx.fillText('!',sx,sy+u*0.015);
+}else if(bc.kind==='wrap'){
+const r=u*0.26,ri=u*0.2,m=u*0.07;
+ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fill();ctx.stroke();
+ctx.fillStyle=B.inspectFill;ctx.beginPath();ctx.moveTo(sx,sy-ri);ctx.lineTo(sx+m,sy-m);ctx.lineTo(sx+ri,sy);ctx.lineTo(sx+m,sy+m);ctx.lineTo(sx,sy+ri);ctx.lineTo(sx-m,sy+m);ctx.lineTo(sx-ri,sy);ctx.lineTo(sx-m,sy-m);ctx.closePath();ctx.fill();
 }else {
 const pw=u*0.56,ph=u*0.54,x0=sx-pw*0.5,y0=sy-ph*0.52,p=u*0.06;
 ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0+pw,y0);ctx.lineTo(x0+pw,y0+ph*0.72);ctx.lineTo(sx,y0+ph*1.08);ctx.lineTo(x0,y0+ph*0.72);ctx.closePath();ctx.fill();ctx.stroke();

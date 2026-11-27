@@ -206,6 +206,7 @@ const hs = inHotbarSlot(m.item);
 if (hs >= 0) return `Place ${D.itemName(m.item)} (slot ${hs + 1})`;
 return `Needs ${D.itemName(m.item).toLowerCase()} (Lights Storage)`;
 }
+if (ph === 'live') return m.wrap ? 'Holiday Lights tree (wrap before 5:00 PM)' : `${D.itemName(m.item)} spot (place before 5:00 PM)`;
 } else {
 if (ph === 'strike') return id === 'reel' ? 'Take it down' : `Take down (${toolLbl('reel')})`;
 if (st.st === 'set') return id === 'reel' ? 'Test the lights' : `Test the lights (${toolLbl('reel')})`;
