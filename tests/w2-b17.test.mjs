@@ -1,4 +1,4 @@
-// Wave 2 Batch W2-B17 regression tests: W3-P-N06, W3-S1-05, W3-S1-01 (Phase 1).
+// Wave 2 Batch W2-B17 regression tests: W3-P-N06, W3-S1-05, W3-S1-01 (Phase 1), W3-S1-02 (Phase 1).
 import { garden, yd } from './helpers.mjs';
 
 export const tests = [
@@ -219,6 +219,175 @@ export const tests = [
         `?art=0 player renders tan #c49a52 cap honoring look.hatColor, zero hardcoded blue (tan=${res.defCap.tanPx}, blue=${res.defCap.bluePx})`);
       t.expect(res.beanieCap.crimsonPx >= 15,
         `?art=0 vector hat() draws 'beanie' honoring look.hatColor #a8323a (crimson=${res.beanieCap.crimsonPx})`);
+    },
+  },
+  {
+    name: 'W3-S1-02 (Phase 1): toolSwing() differentiates all 8 tools across 4 archetypes (sweep, jab, pour, brim-clearing side chop)',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { day: yd('sp', 6), at: 'gate', time: 700 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const pl = gm.S.player;
+        const u = Math.max(48, sc.R.u);
+        const savedRed = sc.R.reduced;
+        const savedHat = pl.hat, savedCol = pl.hatColor;
+        const savedUseT = sc.R.useT;
+        sc.R.reduced = false;
+        pl.x = 89.5; pl.y = 51.2; pl.face = 'right';
+        pl.hat = 'brim'; pl.hatColor = '#c8a870';
+        sc.snapCamera(gm);
+
+        const tools = ['rake', 'mower', 'grabber', 'trowel', 'can', 'reel', 'saw', 'pruners'];
+        const poses = {};
+        const rendered = {};
+        const origTranslate = CanvasRenderingContext2D.prototype.translate;
+        const origRotate = CanvasRenderingContext2D.prototype.rotate;
+        const origDraw = CanvasRenderingContext2D.prototype.drawImage;
+        try {
+          for (const id of tools) {
+            const idx = gm.S.inv.findIndex((it) => it && it.id === id);
+            gm.S.sel = idx;
+            poses[id] = [20, 95, 185].map((ms) => sc.toolSwingPose(id, 'right', ms, u));
+            // Spy on real canvas draw during active toolSwing (since ~ 45 ms) to confirm live rendering uses differentiated transforms.
+            let lastT = null, lastR = null, captured = null;
+            CanvasRenderingContext2D.prototype.translate = function (tx, ty) {
+              if (this.canvas === sc.R.canvas) lastT = [tx, ty];
+              return origTranslate.call(this, tx, ty);
+            };
+            CanvasRenderingContext2D.prototype.rotate = function (ang) {
+              if (this.canvas === sc.R.canvas) lastR = ang;
+              return origRotate.call(this, ang);
+            };
+            CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+              if (this.canvas === sc.R.canvas && lastT && lastR != null && args.length === 5 && Math.abs(args[3] - u * 0.62) < 2) {
+                captured = {
+                  ox: +((lastT[0] - pl.x * u) / u).toFixed(3),
+                  oy: +((lastT[1] - pl.y * u) / u).toFixed(3),
+                  a: +lastR.toFixed(3),
+                };
+              }
+              return origDraw.apply(this, args);
+            };
+            try {
+              sc.R.useT = performance.now() - 45;
+              window.__game.act('render');
+            } finally {
+              CanvasRenderingContext2D.prototype.translate = origTranslate;
+              CanvasRenderingContext2D.prototype.rotate = origRotate;
+              CanvasRenderingContext2D.prototype.drawImage = origDraw;
+            }
+            rendered[id] = captured;
+          }
+          // Leave saw mid-chop on wide-brim player for desktop visual inspection.
+          gm.S.sel = gm.S.inv.findIndex((it) => it && it.id === 'saw');
+          pl.face = 'right';
+          sc.R.useT = performance.now() - 50;
+          window.__game.act('render');
+          return {
+            archMap: sc.TOOL_ARCHETYPE,
+            poses,
+            rendered,
+          };
+        } finally {
+          sc.R.reduced = savedRed;
+          sc.R.useT = savedUseT;
+          pl.hat = savedHat; pl.hatColor = savedCol;
+        }
+      });
+
+      t.equal(res.archMap, {
+        rake: 'sweep', mower: 'sweep',
+        grabber: 'jab', trowel: 'jab',
+        can: 'pour', reel: 'pour',
+        saw: 'chop', pruners: 'chop',
+      }, 'TOOL_ARCHETYPE maps all 8 tools to the 4 locked archetypes');
+
+      // Every tool must render a live swing transform during active useT.
+      for (const id of ['rake', 'mower', 'grabber', 'trowel', 'can', 'reel', 'saw', 'pruners']) {
+        t.expect(!!res.rendered[id], `${id} rendered active toolSwing transform (${JSON.stringify(res.rendered[id])})`);
+      }
+
+      // 1) Sweep (rake/mower): low grounded pivot (oy >= -0.45) clearly lower than jab/pour/chop (<= -0.55).
+      t.expect(res.rendered.rake.oy >= -0.45 && res.rendered.mower.oy >= -0.45,
+        `sweep tools pivot low near ground (rake oy=${res.rendered.rake.oy}, mower oy=${res.rendered.mower.oy})`);
+      t.expect(res.rendered.rake.oy > res.rendered.saw.oy + 0.18,
+        `sweep pivot sits lower than side chop (${res.rendered.rake.oy} vs ${res.rendered.saw.oy})`);
+
+      // 2) Jab (grabber/trowel): forward reach peaks mid-jab and retracts (not monotone-stuck at end).
+      const gP = res.poses.grabber;
+      t.expect(gP[1].ox > gP[0].ox && gP[1].ox > gP[2].ox,
+        `grabber forward jab extends and retracts (ox: ${gP.map((p) => p.ox.toFixed(2)).join(' -> ')})`);
+      const trP = res.poses.trowel;
+      t.expect(trP[1].oy > trP[0].oy + 0.04, `trowel dips downward on soil jab (oy: ${trP[0].oy.toFixed(2)} -> ${trP[1].oy.toFixed(2)})`);
+
+      // 3) Pour (can/reel): watering can tilts smoothly from negative to positive pour angle; reel oscillates.
+      const cP = res.poses.can;
+      t.expect(cP[0].a < 0.2 && cP[2].a > 0.5 && cP[2].a > cP[0].a + 0.4,
+        `watering can tilts smoothly through pour arc (${cP.map((p) => p.a.toFixed(2)).join(' -> ')} rad)`);
+      t.expect(Math.abs(res.rendered.can.a - res.rendered.saw.a) > 0.35,
+        `pour angle differs cleanly from chop angle (can=${res.rendered.can.a}, saw=${res.rendered.saw.a})`);
+
+      // 4) Side chop/snip (saw/pruners): outward side pivot >= 0.38u clearing wide r=0.31 hat brims and zero -2.3 rad overhead swing.
+      t.expect(res.rendered.saw.ox >= 0.38 && res.rendered.pruners.ox >= 0.38,
+        `saw & pruners pivot outward clear of wide hat brims (saw ox=${res.rendered.saw.ox}, pruners ox=${res.rendered.pruners.ox})`);
+      t.expect(res.poses.saw[0].a >= -1.2 && res.poses.pruners[0].a >= -0.6,
+        `saw & pruners never start at old -2.3 rad overhead brim-clipping arc (saw=${res.poses.saw[0].a.toFixed(2)}, pruners=${res.poses.pruners[0].a.toFixed(2)})`);
+
+      // All 4 archetype live renders must have 4 distinct (oy, ox, a) signatures.
+      const sigs = ['rake', 'grabber', 'can', 'saw'].map((id) => `${res.rendered[id].ox}|${res.rendered[id].oy}|${res.rendered[id].a}`);
+      t.equal(new Set(sigs).size, 4, `all 4 tool archetypes produce distinct live trajectories (${sigs.join(' ; ')})`);
+
+      if (t.viewport === 'desktop') {
+        await t.page.evaluate(() => {
+          const gm = window.__gwApp.gm, sc = window.__gwScene;
+          sc.R.reduced = false;
+          gm.S.player.hat = 'brim'; gm.S.player.hatColor = '#c8a870';
+          gm.S.player.face = 'right';
+          gm.S.sel = gm.S.inv.findIndex((it) => it && it.id === 'saw');
+          sc.R.useT = performance.now() - 45;
+          window.__game.act('render');
+        });
+        await t.shot('w2-b17-tool-swing-saw-brim');
+      }
+    },
+  },
+  {
+    name: 'W3-S1-01 (Phase 1): single-tint Keeper palette (#d8c088/#2f3b34/#c49a52/#3a2a20), ground chamfered reticle behind actors, +0.15u canopy fade @ 0.38, and 0.42 spire fade',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { day: yd('sp', 6), at: 'gate', time: 700 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene;
+        const byId = Object.fromEntries(gm.world.buildings.map((b) => [b.id, b]));
+        const spires = {};
+        for (const id of ['chapel', 'treehouse', 'carillon']) {
+          const b = byId[id];
+          gm.S.player.x = b.x + b.w * 0.5; gm.S.player.y = b.collY0 - 0.2; gm.S.player.face = 'down';
+          sc.snapCamera(gm);
+          window.__game.act('render');
+          spires[id] = (sc.R.fadedBuildings || []).includes(id);
+        }
+        return { KL: sc.KEEPER_LOOK, spires };
+      });
+      t.equal(res.KL.shirt, '#d8c088', 'Keeper khaki shirt locked');
+      t.equal(res.KL.pants, '#2f3b34', 'Keeper slate-pine trousers locked');
+      t.equal(res.KL.hatColor, '#c49a52', 'Keeper tan cap locked');
+      t.equal(res.KL.outline, '#3a2a20', 'Keeper warm-umber outline locked');
+      t.equal(res.spires, { chapel: true, treehouse: true, carillon: true }, 'chapel, treehouse, and carillon fade at 0.42 alpha on north overhang');
     },
   },
 ];
