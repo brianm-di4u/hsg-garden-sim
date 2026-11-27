@@ -105,4 +105,111 @@ export const tests = [
       t.expect(stakeDesc.includes('[in Pack — press I]') && /Place/.test(stakeDesc), `display stake hints matching Pack piece (got "${stakeDesc}")`);
     },
   },
+  {
+    name: 'W2-S4-03: always-on actionable prompts, Smart Contextual Auto-Use (with Guards 1 & 2), feeder Pack hint, and zero silent dead-ends',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Actionable describeTarget() verb+tool prompts AND Smart Contextual Auto-Use when holding a mismatched tool (slot 0 = pruners).
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      await t.game('setState', {
+        litter: { '88,50': 'litter' },
+        weeds: { '88,53': 2 },
+        leaves: { '86,50': 2 },
+        grass: { '62,42': 3 },
+        objs: { '90,52': { t: 'limb', hp: 2 } },
+      });
+      await t.game('act', 'selectItem', 'pruners');
+
+      // Weeds while holding pruners: prompt names verb + Trowel; pressing use auto-pulls weeds!
+      await standBy(t, 88, 53);
+      const weedPrompt = await t.game('act', 'describe');
+      t.expect(/Pull weeds/.test(weedPrompt) && /Trowel/.test(weedPrompt), `weed prompt names verb+tool while holding pruners ("${weedPrompt}")`);
+      await t.game('act', 'useAt', 88, 53);
+      t.equal((await t.state()).counts.weeds, 0, 'Smart Contextual Auto-Use pulls weeds while holding pruners');
+
+      // Leaves while holding pruners: prompt names Rake leaves + Leaf rake; pressing use auto-rakes!
+      await standBy(t, 86, 50);
+      const leafPrompt = await t.game('act', 'describe');
+      t.expect(/Rake leaves/.test(leafPrompt) && /Leaf rake/.test(leafPrompt), `leaf prompt names verb+tool while holding pruners ("${leafPrompt}")`);
+      await t.game('act', 'useAt', 86, 50);
+      t.equal((await t.state()).counts.leaves, 0, 'Smart Contextual Auto-Use rakes leaves while holding pruners');
+
+      // Tall lawn while holding pruners: prompt names Mow lawn + Push mower; pressing use auto-mows!
+      await standBy(t, 62, 42);
+      const grassPrompt = await t.game('act', 'describe');
+      t.expect(/Mow lawn/.test(grassPrompt) && /Push mower/.test(grassPrompt), `tall grass prompt names verb+tool ("${grassPrompt}")`);
+      await t.game('act', 'useAt', 62, 42);
+      t.equal((await t.state()).counts.grass, 0, 'Smart Contextual Auto-Use mows tall grass while holding pruners');
+
+      // Fallen limb while holding pruners: prompt names Cut fallen limb + Pruning saw; pressing use auto-saws!
+      await standBy(t, 90, 52);
+      const limbPrompt = await t.game('act', 'describe');
+      t.expect(/Cut fallen limb/.test(limbPrompt) && /Pruning saw/.test(limbPrompt), `limb prompt names verb+tool ("${limbPrompt}")`);
+      await t.game('act', 'useAt', 90, 52);
+      t.equal((await t.game('act', 'objAt', 90, 52)).hp, 1, 'Smart Contextual Auto-Use saws fallen limb while holding pruners');
+
+      // Litter while holding pruners: auto-picks up!
+      await standBy(t, 88, 50);
+      const litPrompt = await t.game('act', 'describe');
+      t.expect(/Pick up litter/.test(litPrompt) && /Litter grabber/.test(litPrompt), `litter prompt names verb+tool ("${litPrompt}")`);
+      await t.game('act', 'useAt', 88, 50);
+      t.equal((await t.state()).counts.litter, 0, 'Smart Contextual Auto-Use picks up litter while holding pruners');
+
+      // 2) Bird feeder prompt names Bird seed [in Pack] when seed is in Pack slots 8..23.
+      await garden(t, { seed: 7, day: 3, at: 'hixson', time: 620 });
+      await t.game('act', 'fill', [['seed', 2]]);
+      const f0 = await t.page.evaluate(() => ({ x: window.__gwApp.gm.feeders[0].x, y: window.__gwApp.gm.feeders[0].y }));
+      await standBy(t, f0.x, f0.y);
+      await t.game('act', 'selectItem', 'pruners');
+      const feederPrompt = await t.game('act', 'describe');
+      t.expect(/Bird seed/.test(feederPrompt) && /\[in Pack/.test(feederPrompt), `feeder prompt names Bird seed in Pack ("${feederPrompt}")`);
+
+      // 3) Stale bed coaching toast when holding a tool with Pine straw in Pack slot 8 (zero silent no-op).
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const staleTile = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const k = gm.tulipTiles.find((kk) => !gm.S.weeds[kk] && !window.__game.act('blocked', +kk.split(',')[0], +kk.split(',')[1] + 1));
+        gm.S.mulch[k] = -100;
+        return k.split(',').map(Number);
+      });
+      await standBy(t, staleTile[0], staleTile[1]);
+      await t.game('act', 'selectItem', 'pruners');
+      await t.game('act', 'useAt', staleTile[0], staleTile[1]);
+      let s = await t.state();
+      t.expect(s.toasts.some((x) => /Pine straw is in your Pack/.test(x)), 'using a tool on a stale bed emits concise Pack coaching toast');
+
+      // 4) Guard 1: NEVER auto-lifts Winter planted tulip bulbs when holding a non-trowel tool (shows coaching toast instead).
+      await garden(t, { seed: 7, day: yd('wi', 12), at: 'gate', time: 620 });
+      const [bx, by] = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        return gm.tulipTiles.map((k) => k.split(',').map(Number)).find(([x, y]) => !gm.S.beds[x + ',' + y] && !gm.S.weeds[x + ',' + y] && !window.__game.act('blocked', x, y + 1));
+      });
+      const want = await t.game('act', 'design', bx, by);
+      await t.game('act', 'supply', 'bulb:' + want, 2);
+      // Plant with bulb selected, then switch to pruners and press use -> bulb MUST NOT be lifted!
+      await t.game('act', 'selectItem', 'bulb:' + want);
+      await t.game('act', 'useAt', bx, by);
+      t.equal((await t.state()).counts.beds, 1, 'winter tulip planted');
+      await t.game('act', 'selectItem', 'pruners');
+      await standBy(t, bx, by);
+      const liftHint = await t.game('act', 'describe');
+      t.expect(/select Trowel/i.test(liftHint), `planted winter tulip prompt tells player to select Trowel ("${liftHint}")`);
+      await t.game('act', 'useAt', bx, by);
+      s = await t.state();
+      t.equal(s.counts.beds, 1, 'Guard 1: non-trowel tool NEVER auto-lifts planted Winter tulip bulbs');
+      t.expect(s.toasts.some((x) => /Select the trowel to lift these tulip bulbs/.test(x)), 'Guard 1 emits trowel coaching toast');
+
+      // 5) Guard 2: holding bulb on a weedy empty Jan bed pre-preps the weed with owned trowel, while holding straw on recently mulched bed preserves guidance toast.
+      const [wx, wy] = await t.page.evaluate(([skipX, skipY]) => {
+        const gm = window.__gwApp.gm;
+        const hit = gm.tulipTiles.map((k) => k.split(',').map(Number)).find(([x, y]) => (x !== skipX || y !== skipY) && !gm.S.beds[x + ',' + y] && !window.__game.act('blocked', x, y + 1));
+        gm.S.weeds[hit[0] + ',' + hit[1]] = 1;
+        return hit;
+      }, [bx, by]);
+      await t.game('act', 'selectItem', 'bulb:' + want);
+      await t.game('act', 'useAt', wx, wy);
+      s = await t.state();
+      t.equal(await t.page.evaluate(([x, y]) => !!window.__gwApp.gm.S.weeds[x + ',' + y], [wx, wy]), false, 'Guard 2 pre-prep: holding bulb on weedy empty Jan bed clears blocking weed with owned trowel');
+    },
+  },
 ];

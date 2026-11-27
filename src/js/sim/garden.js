@@ -270,7 +270,11 @@ export function careAt(gm, x, y, tool, record) {
         toast(gm, `Lifted ${D.itemName(refundId).toLowerCase()} back into your pack.`);
         return { done: true, fx: 'dirt' };
       }
-      if (o && o.t === 'plant' && o.k === 'privet') { toast(gm, 'Privet roots are too tough for a trowel. Use the saw.'); return { none: true }; }
+      if (o && o.t === 'plant' && o.k === 'privet') {
+        if (count(S, 'saw')) return null;
+        toast(gm, 'Privet roots are too tough for a trowel. Use the saw.');
+        return { none: true };
+      }
       return null;
     }
     case 'rake': {
@@ -315,6 +319,7 @@ export function careAt(gm, x, y, tool, record) {
     case 'pruners': {
       if (!o || (o.t !== 'plant' && !(o.t === 'tree' && o.k === 'jmaple'))) return null;
       const P = D.PLANTS[o.k];
+      if ((!P.prune || !D.inWindow(P.prune, doy(S)) || o.pr === yearNo(S)) && o.t === 'plant' && P.thirsty && !S.watered[k] && count(S, 'can')) return null;
       if (!P.prune) { toast(gm, `${P.name}s don't need pruning.`); return { none: true }; }
       if (!D.inWindow(P.prune, doy(S))) { toast(gm, `Not now: prune ${P.name.toLowerCase()}s ${pruneWhen(P)}.`); return { none: true }; }
       if (o.pr === yearNo(S)) { toast(gm, 'Already pruned this year.'); return { none: true }; }
@@ -331,6 +336,11 @@ export function careAt(gm, x, y, tool, record) {
         if (o.hp <= 0) { delete S.objs[k]; gm.navVersion++; record(o.t === 'limb' ? 'debris' : 'invasive', z.id, 1); touchStats(gm); if (o.t === 'limb') S.stats.limbs++; }
         return { done: true, fx: 'chip' };
       }
+      if (o.t === 'plant') {
+        const P = D.PLANTS[o.k];
+        if (P && ((P.thirsty && !S.watered[k] && count(S, 'can')) || (needsPrune(o, doy(S), yearNo(S)) && count(S, 'pruners')))) return null;
+      }
+      if (o.t === 'tree' && gm.markerMap && gm.markerMap[k] && gm.markerMap[k].wrap && count(S, 'reel')) return null;
       if (o.t === 'tree' || o.t === 'plant') { toast(gm, 'The garden\'s plants stay. Only storm debris and invasive privet come out.'); return { none: true }; }
       return null;
     }

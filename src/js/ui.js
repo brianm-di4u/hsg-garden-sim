@@ -2,7 +2,7 @@
 // changed; clicks are delegated through data-act attributes (main.js routes them).
 import * as sim from './sim/sim.js';
 import * as D from './sim/data.js';
-import { ZONES, W } from './sim/world.js';
+import { ZONES, W, G, isWater } from './sim/world.js';
 import { iconURL, personSprite } from './render/art.js';
 import * as PA from './render/painted.js';
 import { UI_THEME } from './render/palette.js';
@@ -178,32 +178,46 @@ export function describeTarget(gm) {
     const b = gm.world.buildings[bi];
     return { barn: 'Open: work-order board', greenhouse: 'Open: supply bench', storage: 'Open: Lights Storage', cafe: 'Open: Chipmunk Café', welcome: 'Open: GardenShop', chapel: 'Read: Anthony Chapel', pavilion: 'Read: Garvan Pavilion', treehouse: 'Read: the Treehouse', carillon: 'Read: the carillon' }[b.id] || '';
   }
-  const f = gm.fixed[k];
-  if (f) return { sign: 'Read the plaque', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
-  const sel = sim.selected(S), id = sel && sel.id;
   const inPackOffHotbar = (itemId) => S.inv.slice(sim.HOTBAR).some((it) => it && it.id === itemId);
-  const m = gm.markerMap[k];
-  const d = sim.doy(S), tulipWindow = D.inEvent('tulipPlanting', d), bed = gm.bedMap[k];
-  if (m && (id === 'reel' || (id && id === m.item))) {
-    const st = S.disp[m.id];
-    if (!st) return m.wrap ? 'Wrap this tree in lights' : `Place ${D.itemName(m.item).toLowerCase()}`;
-    return { set: 'Test the lights', dark: 'Fix the dead strand', ok: sim.phase(m.show, d) === 'strike' ? 'Take it down' : 'Working' }[st.st];
-  }
-  if (m && !S.disp[m.id] && !m.wrap && sim.canInstall(S, m.show, d) && inPackOffHotbar(m.item)) {
-    return `Place ${D.itemName(m.item)} [in Pack — press I]`;
-  }
-  if (S.litter[k]) return 'Pick up litter';
-  const o = S.objs[k];
-  if (sel) {
-    switch (id) {
-      case 'trowel': if (S.weeds[k]) return 'Pull weeds'; { const b = S.beds[k], L = sim.bedLook(S, b, d); if (L && (L.stage === 'spent' || L.stage === 'tired')) return 'Pull the spent plants'; if (tulipWindow && b && b.p === 'tulip') return 'Lift tulip bulbs'; } break;
-      case 'rake': if (S.leaves[k]) return S.tier >= 2 ? 'Blow the leaves' : 'Rake leaves'; break;
-      case 'mower': if (S.grass[k]) return 'Mow'; break;
-      case 'can': if (o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) return `Water the ${D.PLANTS[o.k].name.toLowerCase()}`; if (S.beds[k] && S.beds[k].p === 'annual' && !S.watered[k]) return 'Water the annuals'; break;
-      case 'pruners': if (o && (o.t === 'plant' || o.k === 'jmaple') && sim.needsPrune(o, d, sim.yearNo(S))) return `Prune the ${D.PLANTS[o.k].name.toLowerCase()}`; break;
-      case 'saw': if (o && o.t === 'limb') return 'Cut up the fallen limb'; if (o && o.k === 'privet') return 'Cut out the privet'; break;
-      case 'straw': if (gm.world.g[t.y * W + t.x] === 15) return 'Spread pine straw'; break;
+  const inHotbarSlot = (itemId) => S.inv.slice(0, sim.HOTBAR).findIndex((it) => it && it.id === itemId);
+  const f = gm.fixed[k];
+  if (f) {
+    if (f.t === 'feeder') {
+      if (S.feederFilled && S.feederFilled[k] === S.day) return 'Bird feeder (filled today)';
+      if (inPackOffHotbar('seed')) return 'Fill feeder with Bird seed [in Pack]';
+      if (sim.count(S, 'seed')) return 'Fill bird feeder';
+      return 'Bird feeder (needs bird seed)';
     }
+    if (f.t === 'fairy' && S.fairy !== sim.season(S) + sim.yearNo(S) && sim.count(S, 'decor')) return 'Decorate Fairy Village';
+    return { sign: 'Read the plaque', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
+  }
+  const sel = sim.selected(S), id = sel && sel.id;
+  const m = gm.markerMap[k];
+  const d = sim.doy(S), tulipWindow = D.inEvent('tulipPlanting', d), bed = gm.bedMap[k], g = sim.ground(gm, t.x, t.y);
+  const o = S.objs[k];
+  const toolLbl = (tid) => D.toolName(tid, S.tier || 1);
+  if (m) {
+    const st = S.disp[m.id], ph = sim.phase(m.show, d);
+    if (!st) {
+      if (m.wrap && sim.canInstall(S, m.show, d)) return id === 'reel' ? 'Wrap this tree in lights' : `Wrap tree (${toolLbl('reel')})`;
+      if (!m.wrap && sim.canInstall(S, m.show, d)) {
+        if (id === m.item) return `Place ${D.itemName(m.item).toLowerCase()}`;
+        if (inPackOffHotbar(m.item)) return `Place ${D.itemName(m.item)} [in Pack — press I]`;
+        const hs = inHotbarSlot(m.item);
+        if (hs >= 0) return `Place ${D.itemName(m.item)} (slot ${hs + 1})`;
+        return `Needs ${D.itemName(m.item).toLowerCase()} (Lights Storage)`;
+      }
+    } else {
+      if (ph === 'strike') return id === 'reel' ? 'Take it down' : `Take down (${toolLbl('reel')})`;
+      if (st.st === 'set') return id === 'reel' ? 'Test the lights' : `Test the lights (${toolLbl('reel')})`;
+      if (st.st === 'dark') return id === 'reel' ? 'Fix the dead strand' : `Fix dead strand (${toolLbl('reel')})`;
+      if (st.st === 'ok' && id === 'reel') return 'Working';
+    }
+  }
+  // Selected-item explicit prompts (bulb Match/Mismatch, explicit trowel winter dig-up, equipped materials).
+  if (sel) {
+    if (id === 'trowel' && tulipWindow && S.beds[k] && S.beds[k].p === 'tulip') return 'Lift tulip bulbs';
+    if (id === 'straw' && g === G.BED) return 'Spread pine straw';
     if (id && id.startsWith('bulb:') && bed && !S.beds[k]) {
       const held = id.slice(5), hb = D.TULIP_BADGES[held];
       if (tulipWindow) {
@@ -219,23 +233,57 @@ export function describeTarget(gm) {
     if (id === 'annuals' && bed && !S.beds[k]) return 'Plant annuals';
     if (id === 'cloth' && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k]) return 'Cover bed with frost cloth';
   }
-  if (tulipWindow && bed && !S.beds[k]) {
+  // Always-on actionable verb+tool prompts (WF-1 R5 priority order; zero silent tool mismatches).
+  if (S.litter[k]) return id === 'grabber' ? 'Pick up litter' : `Pick up litter (${toolLbl('grabber')})`;
+  if (S.weeds[k]) return id === 'trowel' ? 'Pull weeds' : `Pull weeds (${toolLbl('trowel')})`;
+  if (S.leaves[k]) {
+    const v = S.tier >= 2 ? 'Blow leaves' : 'Rake leaves';
+    return id === 'rake' ? v : `${v} (${toolLbl('rake')})`;
+  }
+  if (o && o.t === 'limb') return id === 'saw' ? 'Cut up the fallen limb' : `Cut fallen limb (${toolLbl('saw')})`;
+  if (o && o.t === 'plant' && o.k === 'privet') return id === 'saw' ? 'Cut out the privet' : `Cut invasive privet (${toolLbl('saw')})`;
+  const b = S.beds[k], L = sim.bedLook(S, b, d);
+  if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d)))) {
+    return id === 'trowel' ? 'Pull the spent plants' : `Pull spent plants (${toolLbl('trowel')})`;
+  }
+  if (o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) {
+    return id === 'can' ? `Water the ${D.PLANTS[o.k].name.toLowerCase()}` : `Water ${D.PLANTS[o.k].name.toLowerCase()} (${toolLbl('can')})`;
+  }
+  if (b && b.p === 'annual' && !S.watered[k]) {
+    return id === 'can' ? 'Water the annuals' : `Water annuals (${toolLbl('can')})`;
+  }
+  if (isWater(g) && S.can < D.CAN_CAP[S.tier || 1]) {
+    return `Refill ${toolLbl('can').toLowerCase()}`;
+  }
+  if (o && (o.t === 'plant' || (o.t === 'tree' && o.k === 'jmaple')) && sim.needsPrune(o, d, sim.yearNo(S))) {
+    return id === 'pruners' ? `Prune the ${D.PLANTS[o.k].name.toLowerCase()}` : `Prune ${D.PLANTS[o.k].name.toLowerCase()} (${toolLbl('pruners')})`;
+  }
+  if (g === G.LAWN && S.grass[k]) return id === 'mower' ? 'Mow' : `Mow lawn (${toolLbl('mower')})`;
+  // Guard 1 & Pack-held consumable material prompts.
+  if (tulipWindow && b && b.p === 'tulip') return 'Lift tulip bulbs (select Trowel)';
+  if (tulipWindow && bed && !b) {
     const want = sim.tulipDesign(bed, t.x, t.y, sim.yearNo(S)), wb = D.TULIP_BADGES[want];
     if (wb) {
       if (inPackOffHotbar('bulb:' + want)) return `Plant ${wb.name} (${wb.code}) tulips [in Pack — press I]`;
+      const hs = inHotbarSlot('bulb:' + want);
+      if (hs >= 0) return `Plant ${wb.name} (${wb.code}) tulips (slot ${hs + 1})`;
       return `Tulip design: ${wb.name} (${wb.code})`;
     }
   }
-  if (S.freezeTonight && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k] && id !== 'cloth' && inPackOffHotbar('cloth')) {
-    return 'Cover with Frost cloth [in Pack — press I]';
+  if (S.freezeTonight && b && b.p === 'tulip' && !S.covered[k] && id !== 'cloth') {
+    if (inPackOffHotbar('cloth')) return 'Cover with Frost cloth [in Pack — press I]';
+    const hs = inHotbarSlot('cloth');
+    if (hs >= 0) return `Cover with Frost cloth (slot ${hs + 1})`;
   }
-  if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !S.beds[k] && id !== 'annuals' && inPackOffHotbar('annuals')) {
+  if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !b && id !== 'annuals' && inPackOffHotbar('annuals')) {
     return 'Plant summer annuals [in Pack — press I]';
   }
-  if (gm.world.g[t.y * W + t.x] === 15 && sim.season(S) !== 'wi' && (S.day - (S.mulch[k] ?? -999) > 60) && id !== 'straw' && inPackOffHotbar('straw')) {
-    return 'Mulch with Pine straw [in Pack — press I]';
+  if (g === G.BED && sim.season(S) !== 'wi' && (S.day - (S.mulch[k] ?? -999) > 60) && id !== 'straw') {
+    if (inPackOffHotbar('straw')) return 'Mulch with Pine straw [in Pack — press I]';
+    const hs = inHotbarSlot('straw');
+    if (hs >= 0) return `Mulch with Pine straw (slot ${hs + 1})`;
   }
-  if (sel && o && o.t === 'plant' && D.PLANTS[o.k]) { const L = sim.plantLook(o, d, sim.yearNo(S)); return `${D.PLANTS[o.k].name}${L.bloom ? ' (in bloom)' : ''}`; }
+  if (sel && o && o.t === 'plant' && D.PLANTS[o.k]) { const PL = sim.plantLook(o, d, sim.yearNo(S)); return `${D.PLANTS[o.k].name}${PL.bloom ? ' (in bloom)' : ''}`; }
   return '';
 }
 

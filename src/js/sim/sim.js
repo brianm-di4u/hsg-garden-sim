@@ -349,23 +349,148 @@ export function interactAt(gm, x, y, viaUse = false) {
   }
   return null;
 }
+function reelHasJob(gm, m) {
+  const S = gm.S, d = cal.doy(S), ph = disp.phase(m.show, d), st = S.disp[m.id];
+  if (ph === 'strike' && st) return true;
+  if (m.wrap && !st && disp.canInstall(S, m.show, d)) return true;
+  return !!(st && (st.st === 'set' || st.st === 'dark'));
+}
+// WF-1 R5 Smart Contextual Auto-Use: deterministic non-destructive priority dispatch across owned tools in Pack 0..23.
+// Guard 1: NEVER auto-invokes Winter tulip bulb dig-up (requires explicit Trowel selection).
+function smartAutoTool(gm, x, y, record) {
+  const S = gm.S, k = key(x, y), d = cal.doy(S), g = ground(gm, x, y), o = S.objs[k], m = gm.markerMap[k];
+  if (S.litter[k] && count(S, 'grabber')) return garden.careAt(gm, x, y, 'grabber', record);
+  if (m && (m.show === 'hl' || m.show === 'fall') && reelHasJob(gm, m) && count(S, 'reel')) return disp.reelOn(gm, m, record);
+  if (S.weeds[k] && count(S, 'trowel')) return garden.careAt(gm, x, y, 'trowel', record);
+  if (S.leaves[k] && count(S, 'rake')) return garden.careAt(gm, x, y, 'rake', record);
+  if (o && (o.t === 'limb' || (o.t === 'plant' && o.k === 'privet')) && count(S, 'saw')) return garden.careAt(gm, x, y, 'saw', record);
+  const b = S.beds[k], L = garden.bedLook(S, b, d);
+  if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d))) && count(S, 'trowel')) {
+    return garden.careAt(gm, x, y, 'trowel', record);
+  }
+  const thirstyPlant = o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k];
+  const thirstyAnnual = b && b.p === 'annual' && !S.watered[k];
+  const needRefill = isWater(g) && S.can < D.CAN_CAP[S.tier || 1];
+  if ((thirstyPlant || thirstyAnnual || needRefill) && count(S, 'can')) return garden.careAt(gm, x, y, 'can', record);
+  if (o && (o.t === 'plant' || (o.t === 'tree' && o.k === 'jmaple')) && garden.needsPrune(o, d, cal.yearNo(S)) && count(S, 'pruners')) {
+    return garden.careAt(gm, x, y, 'pruners', record);
+  }
+  if (g === G.LAWN && S.grass[k] && count(S, 'mower')) return garden.careAt(gm, x, y, 'mower', record);
+  return null;
+}
+function inPackOffHotbar(S, id) { return S.inv.slice(C.HOTBAR).some((it) => it && it.id === id); }
+function inHotbar(S, id) { return S.inv.slice(0, C.HOTBAR).some((it) => it && it.id === id); }
+// Concise 1-line coaching toast so actionable tiles never fail silently (CD-WF2-05, W2-S4-03, W2-P-N05).
+function coachTile(gm, x, y) {
+  const S = gm.S, k = key(x, y), d = cal.doy(S), g = ground(gm, x, y), o = S.objs[k], m = gm.markerMap[k], bed = gm.bedMap[k];
+  const tulipWindow = D.inEvent('tulipPlanting', d);
+  if (tulipWindow && S.beds[k] && S.beds[k].p === 'tulip') {
+    toast(gm, 'Select the trowel to lift these tulip bulbs.');
+    return true;
+  }
+  if (m && !S.disp[m.id] && !m.wrap && disp.canInstall(S, m.show, d)) {
+    if (inPackOffHotbar(S, m.item)) toast(gm, `${D.itemName(m.item)} is in your Pack — press I or tap Pack to move to hotbar.`);
+    else if (inHotbar(S, m.item)) toast(gm, `Select ${D.itemName(m.item)} on your hotbar to place it here.`);
+    else toast(gm, `This spot needs a ${D.itemName(m.item).toLowerCase()} from Lights Storage.`);
+    return true;
+  }
+  if (tulipWindow && bed && !S.beds[k]) {
+    const want = tulipDesignFor(gm, bed, x, y, cal.yearNo(S)), wb = D.TULIP_BADGES[want], bulbId = 'bulb:' + want;
+    if (wb) {
+      if (inPackOffHotbar(S, bulbId)) toast(gm, `${wb.name} (${wb.code}) tulip bulbs are in your Pack — press I to move to hotbar.`);
+      else if (inHotbar(S, bulbId)) toast(gm, `Select ${wb.name} (${wb.code}) tulip bulbs on your hotbar to plant here.`);
+      else toast(gm, `Design calls for ${wb.name} (${wb.code}) tulip bulbs from the greenhouse.`);
+      return true;
+    }
+  }
+  if (S.freezeTonight && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k]) {
+    if (inPackOffHotbar(S, 'cloth')) toast(gm, 'Frost cloth is in your Pack — press I to move it to the hotbar.');
+    else if (inHotbar(S, 'cloth')) toast(gm, 'Select frost cloth on your hotbar to cover this tulip bed.');
+    else toast(gm, 'Grab frost cloth at the greenhouse to cover this tulip bed.');
+    return true;
+  }
+  if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !S.beds[k] && inPackOffHotbar(S, 'annuals')) {
+    toast(gm, 'Summer annuals are in your Pack — press I to move them to the hotbar.');
+    return true;
+  }
+  if (g === G.BED && cal.season(S) !== 'wi' && (S.day - (S.mulch[k] ?? -999) > 60)) {
+    if (inPackOffHotbar(S, 'straw')) toast(gm, 'Pine straw is in your Pack — press I or tap Pack to move to hotbar.');
+    else if (inHotbar(S, 'straw')) toast(gm, 'Select pine straw on your hotbar to mulch this bed.');
+    else toast(gm, 'Grab pine straw at the greenhouse to mulch this bed.');
+    return true;
+  }
+  if (S.litter[k]) { toast(gm, 'Use the litter grabber to pick up litter.'); return true; }
+  if (m && (m.show === 'hl' || m.show === 'fall') && reelHasJob(gm, m)) { toast(gm, 'Use the light reel on Holiday Lights markers.'); return true; }
+  if (S.weeds[k]) { toast(gm, 'Use the trowel to pull weeds.'); return true; }
+  if (S.leaves[k]) { toast(gm, `Use the ${D.toolName('rake', S.tier).toLowerCase()} to clear leaves.`); return true; }
+  if (o && (o.t === 'limb' || (o.t === 'plant' && o.k === 'privet'))) { toast(gm, `Use the ${D.toolName('saw', S.tier).toLowerCase()} to cut this.`); return true; }
+  const L = garden.bedLook(S, S.beds[k], d);
+  if (L && (L.stage === 'spent' || L.stage === 'tired')) { toast(gm, 'Use the trowel to clear the spent plants.'); return true; }
+  if ((o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) || (S.beds[k] && S.beds[k].p === 'annual' && !S.watered[k])) {
+    toast(gm, `Use the ${D.toolName('can', S.tier).toLowerCase()} to water here.`);
+    return true;
+  }
+  if (o && (o.t === 'plant' || (o.t === 'tree' && o.k === 'jmaple')) && garden.needsPrune(o, d, cal.yearNo(S))) {
+    toast(gm, `Use the ${D.toolName('pruners', S.tier).toLowerCase()} to prune this.`);
+    return true;
+  }
+  if (g === G.LAWN && S.grass[k]) { toast(gm, `Use the ${D.toolName('mower', S.tier).toLowerCase()} to cut tall grass.`); return true; }
+  return false;
+}
 export function useItemAt(gm, x, y) {
-  const S = gm.S, k = key(x, y);
+  const S = gm.S, k = key(x, y), g = ground(gm, x, y);
   const sel = selected(S);
   const m = gm.markerMap[k];
   const record = rec(gm);
-  if (!sel) { if (S.litter[k]) return garden.careAt(gm, x, y, 'grabber', record); return { none: true }; }
-  const def = D.ITEMS[sel.id];
-  if (def.kind === 'tool') {
-    if (sel.id === 'reel') { if (m && (m.show === 'hl' || m.show === 'fall')) return disp.reelOn(gm, m, record) || { none: true }; toast(gm, 'The light reel works on Holiday Lights pieces and the trees marked for wrapping.'); return { none: true }; }
-    const r = garden.careAt(gm, x, y, sel.id, record);
-    if (r) return r;
-    if (sel.id === 'grabber' && S.litter[k] === undefined) return { none: true };
+  if (!sel) {
+    const auto = smartAutoTool(gm, x, y, record);
+    if (auto) return auto;
+    coachTile(gm, x, y);
     return { none: true };
   }
-  if (def.kind === 'display') { if (!m) { toast(gm, 'Display pieces go on their marked spots (look for the stakes).'); return { none: true }; } return consume(gm, sel.id, disp.placePiece(gm, m, sel.id, record)); }
+  const def = D.ITEMS[sel.id];
+  if (def.kind === 'tool') {
+    if (sel.id === 'reel') {
+      if (m && (m.show === 'hl' || m.show === 'fall')) {
+        const rr = disp.reelOn(gm, m, record);
+        if (rr) return rr;
+      }
+      const auto = smartAutoTool(gm, x, y, record);
+      if (auto) return auto;
+      if (!coachTile(gm, x, y)) toast(gm, 'The light reel works on Holiday Lights pieces and the trees marked for wrapping.');
+      return { none: true };
+    }
+    const r = garden.careAt(gm, x, y, sel.id, record);
+    if (r) return r;
+    const auto = smartAutoTool(gm, x, y, record);
+    if (auto) return auto;
+    coachTile(gm, x, y);
+    return { none: true };
+  }
+  if (def.kind === 'display') {
+    if (m) return consume(gm, sel.id, disp.placePiece(gm, m, sel.id, record));
+    const auto = smartAutoTool(gm, x, y, record);
+    if (auto) return auto;
+    toast(gm, 'Display pieces go on their marked spots (look for the stakes).');
+    return { none: true };
+  }
   if (def.kind === 'material') {
-    if (['straw', 'annuals', 'cloth'].includes(sel.id) || sel.id.startsWith('bulb:')) return consume(gm, sel.id, garden.materialAt(gm, x, y, sel.id, record));
+    if (['straw', 'annuals', 'cloth'].includes(sel.id) || sel.id.startsWith('bulb:')) {
+      // Guard 2 pre-prep exception: holding tulip bulbs on a weedy empty display bed clears weeds first.
+      if (sel.id.startsWith('bulb:') && gm.bedMap[k] && !S.beds[k] && S.weeds[k] && count(S, 'trowel')) {
+        return garden.careAt(gm, x, y, 'trowel', record);
+      }
+      const onValidTarget = (sel.id === 'straw' && g === G.BED)
+        || ((sel.id.startsWith('bulb:') || sel.id === 'annuals') && !!gm.bedMap[k])
+        || (sel.id === 'cloth' && !!(S.beds[k] && S.beds[k].p === 'tulip'));
+      if (!onValidTarget) {
+        const auto = smartAutoTool(gm, x, y, record);
+        if (auto) return auto;
+      }
+      return consume(gm, sel.id, garden.materialAt(gm, x, y, sel.id, record));
+    }
+    const auto = smartAutoTool(gm, x, y, record);
+    if (auto) return auto;
     toast(gm, { seed: 'Fill the feeders on the Birdsong Trail.', decor: 'This goes in the Fairy Village by the Treehouse.', kit: 'Set this up at today\'s wedding spot.' }[sel.id] || 'Nothing to do with that here.');
     return { none: true };
   }
