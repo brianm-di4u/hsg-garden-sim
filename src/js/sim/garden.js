@@ -295,7 +295,7 @@ if (!tiles.length) return null;
 if (!spend(gm, 'rake')) return { none: true };
 for (const [tx, ty] of tiles) {
 const kk = key(tx, ty), gg = ground(gm, tx, ty);
-if (gg === G.POND && !(gm.world.pools && gm.world.pools.has(kk))) record('koi', 'pinewind', 1); else if (gg === G.RAIL) record('track', 'cafe', 1); else record('rake', zoneAt(gm, tx, ty).id, 1);
+if (gg === G.POND && !(gm.world.pools && gm.world.pools.has(kk)) && zoneAt(gm, tx, ty).id === 'pinewind') record('koi', 'pinewind', 1); else if (gg === G.RAIL) record('track', 'cafe', 1); else record('rake', zoneAt(gm, tx, ty).id, 1);
 delete S.leaves[kk];
 }
 touchStats(gm); sound(gm, 'swish'); return { done: true, fx: 'leaf' };
