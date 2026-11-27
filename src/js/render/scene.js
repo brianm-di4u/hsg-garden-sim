@@ -163,11 +163,13 @@ for(const m of gm.world.markers){
 if(!inView(m.x,m.y)||m.wrap)continue;
 const st=S.disp[m.id];
 if(!st){if(sim.canInstall(S,m.show,d))list.push({y:m.y+0.5,d:()=>GA.drawStake(ctx,m.x,m.y,u,m.show==='hl'?'#f4c542':'#e8a020',m.item)});continue;}
-const lit=m.show==='hl'&&night&&st.st==='ok',sp=GA.pieceSprite(m.item,u,lit,st.st==='dark',R.reduced?0:now);
+const lit=m.show==='hl'&&night&&st.st==='ok',sp0=GA.pieceSprite(m.item,u,lit,st.st==='dark',R.reduced?0:now);
+const bt=m.item==='hl:blossom'?GA.blossomTransform(m.x,m.y):null;
+const sp=bt?{...sp0,rot:bt.rot,sx:bt.scale,sy:bt.scale}:sp0;
 if(st.st==='set')beacons.push({kind:'inspect',wx:m.x+0.8,wy:m.y-0.55,cutX:m.x+0.5,cutY:m.y+0.1});
 else if(st.st==='dark')beacons.push({kind:'fault',wx:m.x+0.8,wy:m.y-0.55,cutX:m.x+0.5,cutY:m.y+0.1});
 const shR=m.item==='hl:rose'?0.62:m.item==='hl:arch'?0.56:m.item==='hl:cocoa'?0.48:m.item==='hl:blossom'?0.28:0.4;
-list.push({y:m.y+0.92,sh:[m.x+0.5,m.y+0.93,shR,0.72],dispSh:true,d:()=>ctx.drawImage(sp.c,(m.x+0.5)*u+sp.ox,(m.y+0.95)*u+sp.oy)});
+list.push({y:m.y+0.92,sh:[m.x+0.5,m.y+0.93,shR,0.72],dispSh:true,d:()=>drawSp(ctx,sp,(m.x+0.5)*u,(m.y+0.95)*u)});
 }
 R.drawnBuildings=[];R.fadedTrees=[];R.fadedBuildings=[];
 const vx0=cam.x*u,vy0=cam.y*u,vx1=vx0+R.canvas.width,vy1=vy0+R.canvas.height;

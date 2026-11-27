@@ -14,23 +14,67 @@ ell(g,x,y,rx,ry,lf,gl,lw);
 ell(g,x-rx*0.22,y-ry*0.22,rx*0.56,ry*0.46,shade(lf,C.hi));
 ell(g,x-rx*0.32,y-ry*0.3,rx*0.26,ry*0.2,rgba(shade(lf,C.hi+0.1),0.72));
 }
+function brushedTaperedSpire(g,cx,by,u,lf,hi,lo,gl,lw,v=0){
+const lean=(v-1)*u*0.025;
+F(g,cx-u*0.055,by-u*0.18,u*0.11,u*0.16,'#5c422c');
+for(const [i,[oy,rw,rh]] of [[0.2,0.35,0.16],[0.42,0.29,0.15],[0.66,0.23,0.14],[0.89,0.15,0.13]].entries()){
+const ty=by-oy*u,W=rw*u*(1+(v-1)*0.04),H=rh*u,tx=cx+lean*i*0.45;
+ell(g,tx+u*0.04,ty+u*0.03,W,H,lo);
+poly(g,[[tx-W,ty+H*0.35],[tx-W*0.45,ty-H*0.55],[tx,ty-H*1.35],[tx+W*0.48,ty-H*0.5],[tx+W,ty+H*0.35]],shade(lf,(i-1)*0.03),gl,lw);
+ell(g,tx-W*0.34,ty-H*0.18,W*0.46,H*0.46,hi);
+ell(g,tx+W*0.28,ty+H*0.1,W*0.38,H*0.34,rgba(lo,0.72));
+}
+ell(g,cx+lean-u*0.03,by-u*1.06,u*0.05,u*0.08,hi);
+}
+function tieredCloudPad(g,cx,my,u,lf,hi,lo,gl,lw,v=0){
+const tiers=v===1?[[-0.25,0.08,0.29],[0.24,0.04,0.3],[-0.04,-0.12,0.28],[0.1,-0.22,0.24]]:v===2?[[-0.22,0.09,0.3],[0.2,0.05,0.31],[-0.1,-0.15,0.28],[0.16,-0.13,0.24]]:[[-0.23,0.06,0.3],[0.22,0.03,0.32],[0,-0.17,0.31]];
+for(const [ox,oy,s] of tiers)pad(g,cx+ox*u,my+oy*u,s*u,s*u*0.72,lf,lw,gl);
+}
+function archingBladeFountain(g,cx,by,u,o,L,lf,hi,lo,gl,lw,x,y){
+const C=SURFACE_SHADER_CONFIG.flora;
+g.lineCap='round';
+if(L.bare){for(let i=0;i<4;i++)qc(g,cx+(i-1.5)*u*0.08,by,cx+(i-1.5)*u*0.1,by-u*0.1,cx+(i-1.5)*u*0.14,by-u*0.18,i%2?'#7d623c':'#9a7c4e',Math.max(1,u*0.028));return;}
+ell(g,cx,by-u*0.06,u*0.24,u*0.08,rgba(lo,0.45));
+const n=o.k==='wildflower'?7:6,y0=by-u*0.05;
+for(let i=0;i<n;i++){
+const f=(i-(n-1)/2)/Math.max(1,(n-1)/2),a=-Math.PI/2+(i-(n-1)/2)*(o.k==='fern'?0.36:0.27),len=u*(o.k==='fern'?0.55:0.46)*(0.82+noise(x,y,i)*0.36);
+const ex=cx+Math.cos(a)*len,ey=y0+Math.sin(a)*len;
+qc(g,cx,y0,cx+Math.cos(a)*len*0.52,y0+Math.sin(a)*len*0.72,ex,ey,f<0?hi:f>0.25?lo:lf,u*(o.k==='fern'?0.065:0.044));
+if(o.k==='fern')for(let t=0.35;t<=0.82;t+=0.22){const px=cx+(ex-cx)*t,py=y0+(ey-y0)*t;ln(g,px-u*0.06,py+u*0.02,px+u*0.06,py-u*0.02,rgba(f<0?shade(lf,0.22):lo,0.65),Math.max(1,u*0.02));}
+if(L.bloom&&i%2===0){
+if(o.k==='daffodil'){ell(g,ex+u*0.015,ey+u*0.015,u*0.09,u*0.08,rgba(C.contour,0.22));ell(g,ex,ey,u*0.09,u*0.08,L.bloom);ell(g,ex-u*0.02,ey-u*0.02,u*0.045,u*0.038,rgba('#ffffff',0.45));ell(g,ex,ey,u*0.04,u*0.04,'#e89a22');}
+else if(o.k==='daylily'){for(let p=0;p<5;p++){const pa=p/5*Math.PI*2;ell(g,ex+Math.cos(pa)*u*0.06,ey+Math.sin(pa)*u*0.05,u*0.052,u*0.032,p<2?shade(L.bloom,0.14):L.bloom);}ell(g,ex,ey,u*0.026,u*0.026,'#fae47a');}
+else{ell(g,ex,ey,u*0.055,u*0.05,['#f2d24a','#b67ad8','#e8803a','#f4f0e4'][i%4]);ell(g,ex-u*0.015,ey-u*0.015,u*0.025,u*0.02,rgba('#ffffff',0.5));}
+}
+}
+}
+function organicMultiLobeMound(g,cx,by,u,o,L,lf,hi,lo,gl,lw,x,y,v=0){
+const C=SURFACE_SHADER_CONFIG.flora,tall=o.k==='camellia'||o.k==='privet',airy=o.k==='hydrangea'||o.k==='peony'||o.k==='rose';
+const r=u*(o.k==='rhododendron'||tall?0.48:0.43),my=by-r*(tall?0.94:0.86),dx=(v-1)*0.07;
+ell(g,cx+r*(0.08+dx*0.4),my+r*0.16,r*(airy?1.02:0.95),r*(tall?0.84:0.74),lo);
+const lobes=tall
+?[[-0.36+dx,0.14,0.48,0.44,0.02],[0.38+dx,0.16,0.46,0.42,-0.14],[-0.22,-0.34,0.46,0.46,0.08],[0.24,-0.3,0.44,0.44,-0.08],[0.02,-0.52,0.42,0.38,0.12],[0,0.02,0.62,0.54,-0.03]]
+:airy
+?[[-0.5+dx,0.1,0.46,0.38,0.03],[0.5+dx,0.12,0.45,0.37,-0.13],[-0.34,-0.28,0.48,0.4,0.08],[0.34,-0.24,0.46,0.38,-0.07],[0,-0.38,0.5,0.4,0.1],[-0.04,0.14,0.58,0.44,-0.05]]
+:[[-0.46+dx,0.12,0.55,0.44,0],[0.47+dx,0.15,0.53,0.42,-0.14],[-0.28,-0.3,0.55,0.44,0.07],[0.31,-0.25,0.5,0.42,-0.08],[0,0.06,0.7,0.55,-0.02],[-0.06,-0.35,0.52,0.42,0.09]];
+for(const [ox,oy,rx,ry,dt] of lobes)ell(g,cx+ox*r,my+oy*r,rx*r,ry*r,shade(lf,dt),gl,lw*0.75);
+for(let i=0;i<6;i++){const a=i*1.05+v*0.85,px=cx+Math.cos(a)*r*0.46,py=my+Math.sin(a)*r*0.36;ell(g,px,py,r*0.29,r*0.21,shade(lf,px<cx&&py<my?C.hi:px>cx&&py>my?C.lo*0.85:i%2?0.06:-0.08));}
+for(const [ox,oy,rx,ry] of [[-0.3,-0.3,0.32,0.24],[-0.08,-0.39,0.28,0.2],[-0.42,-0.08,0.24,0.19]])ell(g,cx+ox*r,my+oy*r,rx*r,ry*r,hi);
+ell(g,cx-r*0.26,my-r*0.33,r*0.16,r*0.12,rgba(shade(lf,C.hi+0.1),0.75));
+return {r,my};
+}
+export const CANOPY_TEMPLATES={organicMultiLobeMound,tieredCloudPad,archingBladeFountain,brushedTaperedSpire};
+export function blossomTransform(x=0,y=0){
+const h1=Math.abs(x*7+y*13)%9,h2=Math.abs(x*11+y*5)%9;
+return {scale:+(0.92+h1*0.02).toFixed(3),rot:+((-14+h2*3.5)*Math.PI/180).toFixed(4)};
+}
 export function plantSprite(o,L,u,x,y){
 const w=u*1.2,h=u*1.3;
-const c=cached(`pl|${o.k}|${L.leaf}|${L.bloom||''}|${L.bare?1:0}|${L.sick?1:0}|${L.shaggy?1:0}|${o.cloud?1:0}|${(x*3+y)%3}|${u}`,w,h,(g)=>{
-const cx=w/2,by=h-u*0.06,v=(x*3+y)%3,C=SURFACE_SHADER_CONFIG.flora,gl=glz(C.contourAlpha),lw=Math.max(1,u*0.022);
+const c=cached(`pl|${o.k}|${L.leaf}|${L.bloom||''}|${L.bare?1:0}|${L.sick?1:0}|${L.shaggy?1:0}|${o.cloud?1:0}|${Math.abs(x*7+y*5)%3}|${u}`,w,h,(g)=>{
+const cx=w/2,by=h-u*0.06,v=Math.abs(x*7+y*5)%3,C=SURFACE_SHADER_CONFIG.flora,gl=glz(C.contourAlpha),lw=Math.max(1,u*0.022);
 const lf=L.sick?mix(L.leaf,SURFACE_SHADER_CONFIG.thirst.leafTint,SURFACE_SHADER_CONFIG.thirst.leafMix):L.leaf,hi=shade(lf,C.hi),lo=shade(lf,C.lo);
 switch(o.k){
-case 'conifer':{
-F(g,cx-u*0.055,by-u*0.18,u*0.11,u*0.16,'#5c422c');
-for(const [i,[oy,rw,rh]] of [[0.2,0.34,0.16],[0.42,0.29,0.15],[0.66,0.23,0.14],[0.89,0.15,0.13]].entries()){
-const ty=by-oy*u,W=rw*u,H=rh*u;
-ell(g,cx+u*0.04,ty+u*0.03,W,H,lo);
-poly(g,[[cx-W,ty+H*0.35],[cx-W*0.45,ty-H*0.55],[cx,ty-H*1.35],[cx+W*0.48,ty-H*0.5],[cx+W,ty+H*0.35]],shade(lf,(i-1)*0.03),gl,lw);
-ell(g,cx-W*0.34,ty-H*0.18,W*0.46,H*0.46,hi);
-ell(g,cx+W*0.28,ty+H*0.1,W*0.38,H*0.34,rgba(lo,0.72));
-}
-ell(g,cx-u*0.03,by-u*1.06,u*0.05,u*0.08,hi);break;
-}
+case 'conifer':brushedTaperedSpire(g,cx,by,u,lf,hi,lo,gl,lw,v);break;
 case 'bonsai':{
 g.save();g.translate(cx,by);g.scale(u,u);
 ell(g,0,-0.02,0.44,0.08,rgba('#2a2018',0.24));
@@ -48,34 +92,12 @@ qc(g,-0.02,py-0.22,-0.2,py-0.4,0.02,py-0.54,'#8b6644',0.026);
 for(const [ox,oy,rx,ry] of [[-0.17,0.5,0.17,0.088],[0.14,0.58,0.16,0.084],[0.01,0.7,0.18,0.092]])pad(g,ox,py-oy,rx,ry,lf,lw2*0.85,gl);
 g.restore();break;
 }
-case 'daylily':case 'fern':case 'daffodil':case 'wildflower':{
-g.lineCap='round';
-if(L.bare){for(let i=0;i<4;i++)qc(g,cx+(i-1.5)*u*0.08,by,cx+(i-1.5)*u*0.1,by-u*0.1,cx+(i-1.5)*u*0.14,by-u*0.18,i%2?'#7d623c':'#9a7c4e',Math.max(1,u*0.028));break;}
-ell(g,cx,by-u*0.06,u*0.24,u*0.08,rgba(lo,0.45));
-const n=o.k==='wildflower'?7:6,y0=by-u*0.05;
-for(let i=0;i<n;i++){
-const f=(i-(n-1)/2)/Math.max(1,(n-1)/2),a=-Math.PI/2+(i-(n-1)/2)*(o.k==='fern'?0.36:0.27),len=u*(o.k==='fern'?0.55:0.46)*(0.82+noise(x,y,i)*0.36);
-const ex=cx+Math.cos(a)*len,ey=y0+Math.sin(a)*len;
-qc(g,cx,y0,cx+Math.cos(a)*len*0.52,y0+Math.sin(a)*len*0.72,ex,ey,f<0?hi:f>0.25?lo:lf,u*(o.k==='fern'?0.065:0.044));
-if(o.k==='fern')for(let t=0.35;t<=0.82;t+=0.22){const px=cx+(ex-cx)*t,py=y0+(ey-y0)*t;ln(g,px-u*0.06,py+u*0.02,px+u*0.06,py-u*0.02,rgba(f<0?shade(lf,0.22):lo,0.65),Math.max(1,u*0.02));}
-if(L.bloom&&i%2===0){
-if(o.k==='daffodil'){ell(g,ex+u*0.015,ey+u*0.015,u*0.09,u*0.08,rgba(C.contour,0.22));ell(g,ex,ey,u*0.09,u*0.08,L.bloom);ell(g,ex-u*0.02,ey-u*0.02,u*0.045,u*0.038,rgba('#ffffff',0.45));ell(g,ex,ey,u*0.04,u*0.04,'#e89a22');}
-else if(o.k==='daylily'){for(let p=0;p<5;p++){const pa=p/5*Math.PI*2;ell(g,ex+Math.cos(pa)*u*0.06,ey+Math.sin(pa)*u*0.05,u*0.052,u*0.032,p<2?shade(L.bloom,0.14):L.bloom);}ell(g,ex,ey,u*0.026,u*0.026,'#fae47a');}
-else{ell(g,ex,ey,u*0.055,u*0.05,['#f2d24a','#b67ad8','#e8803a','#f4f0e4'][i%4]);ell(g,ex-u*0.015,ey-u*0.015,u*0.025,u*0.02,rgba('#ffffff',0.5));}
-}
-}
-break;
-}
+case 'daylily':case 'fern':case 'daffodil':case 'wildflower':
+archingBladeFountain(g,cx,by,u,o,L,lf,hi,lo,gl,lw,x,y);break;
 default:{
-const r=u*(o.k==='rhododendron'||o.k==='camellia'||o.k==='privet'?0.48:0.42),my=by-r*0.88;
-if(o.cloud){for(const [ox,oy,s] of [[-0.22,0.06,0.3],[0.21,0.03,0.32],[0,-0.17,0.31]])pad(g,cx+ox*u,my+oy*u,s*u,s*u*0.74,lf,lw,gl);}
-else{
-ell(g,cx+r*0.08,my+r*0.14,r*0.96,r*0.78,lo);
-for(const [ox,oy,rx,ry,dt] of [[-0.44,0.12,0.56,0.46,0],[0.46,0.14,0.54,0.44,-0.14],[-0.28,-0.3,0.56,0.46,0.06],[0.3,-0.26,0.52,0.44,-0.08],[0,0.06,0.72,0.58,-0.02],[-0.04,-0.34,0.54,0.44,0.08]])ell(g,cx+ox*r,my+oy*r,rx*r,ry*r,shade(lf,dt),gl,lw*0.75);
-for(let i=0;i<6;i++){const a=i*1.05+v*0.8,px=cx+Math.cos(a)*r*0.46,py=my+Math.sin(a)*r*0.36;ell(g,px,py,r*0.3,r*0.22,shade(lf,px<cx&&py<my?C.hi:px>cx&&py>my?C.lo*0.85:i%2?0.06:-0.08));}
-for(const [ox,oy,rx,ry] of [[-0.3,-0.3,0.32,0.24],[-0.08,-0.38,0.28,0.2],[-0.42,-0.08,0.24,0.19]])ell(g,cx+ox*r,my+oy*r,rx*r,ry*r,hi);
-ell(g,cx-r*0.26,my-r*0.32,r*0.16,r*0.12,rgba(shade(lf,C.hi+0.1),0.75));
-}
+let r=u*(o.k==='rhododendron'||o.k==='camellia'||o.k==='privet'?0.48:0.42),my=by-r*0.88;
+if(o.cloud)tieredCloudPad(g,cx,my,u,lf,hi,lo,gl,lw,v);
+else ({r,my}=organicMultiLobeMound(g,cx,by,u,o,L,lf,hi,lo,gl,lw,x,y,v));
 if(L.bloom){
 const nb=o.k==='hydrangea'?5:o.k==='camellia'||o.k==='rose'||o.k==='peony'?7:15,s=o.k==='hydrangea'?0.13:o.k==='azalea'?0.062:0.082,bc=o.cloud?'#f8f5ec':L.bloom;
 for(let i=0;i<nb;i++){

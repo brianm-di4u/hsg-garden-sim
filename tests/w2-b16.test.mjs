@@ -251,4 +251,144 @@ export const tests = [
       if (t.viewport === 'desktop') await t.shot('w2-b16-grooms-alias');
     },
   },
+  {
+    name: 'W3-S4-04: rock.webp deterministic mirror/rot/sx/sy/moss variety, 3 autumn glaze buckets (jmaple/oak/dogwood), 4 composable Canvas 2D canopy templates, and hl:blossom scale/rot jitter',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { day: yd('fa', 22), at: 'koi', time: 900 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const sc = window.__gwScene;
+        const PA = sc.painted;
+        const GA = sc.garden;
+        const gm = window.__gwApp.gm;
+        const u = Math.max(48, sc.R.u);
+
+        const avgRgb = (cv) => {
+          const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+          let r = 0, g = 0, b = 0, n = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 160) continue;
+            r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+          }
+          return n ? { r: r / n, g: g / n, b: b / n, lum: (r * 0.3 + g * 0.59 + b * 0.11) / n } : { r: 0, g: 0, b: 0, lum: 0 };
+        };
+
+        // 1) Rock multiplication: mirror, -12/0/+12 deg rot, non-uniform sx 0.85..1.18, sy 0.82..1.12, optional olive moss glaze.
+        const rots = new Set(), flips = new Set(), sxs = [], sys = [], mosses = new Set();
+        let plainRock = null, mossRock = null;
+        for (let x = 0; x < 12; x++) for (let y = 0; y < 6; y++) {
+          const sp = PA.propSprite('rock', u, x, y);
+          rots.add(Math.round((sp.rot || 0) * 180 / Math.PI));
+          flips.add(!!sp.flip);
+          sxs.push(sp.sx); sys.push(sp.sy);
+          mosses.add(!!sp.moss);
+          if (sp.moss && !mossRock) mossRock = sp.c;
+          if (!sp.moss && !plainRock) plainRock = sp.c;
+        }
+        const rockPlainRgb = avgRgb(plainRock), rockMossRgb = avgRgb(mossRock);
+
+        // 2) 3 subtle (+/-6%) seasonal glaze buckets on autumn jmaple, oak, and dogwood.
+        const fallCheck = (kind) => {
+          const byBucket = new Map();
+          for (let x = 0; x < 15; x++) {
+            const sp = PA.treeSprite(kind, 'fa', u, x, 0);
+            if (!byBucket.has(sp.glaze)) byBucket.set(sp.glaze, avgRgb(sp.c).lum);
+          }
+          const lums = [0, 1, 2].map((i) => byBucket.get(i));
+          return { buckets: byBucket.size, lums };
+        };
+        const jmapleFa = fallCheck('jmaple');
+        const oakFa = fallCheck('oak');
+        const dogwoodFa = fallCheck('dogwood');
+
+        // 3) 4 composable painterly Canvas 2D botanical canopy templates with zero #1a1612 ink and species silhouette variety.
+        const tplNames = Object.keys(GA.CANOPY_TEMPLATES || {});
+        const sig = (k, cloud = false, x = 10, y = 10) => {
+          const cv = GA.plantSprite({ t: 'plant', k, c: 0, hp: 100, cloud }, { leaf: '#3f6e34', bloom: null, bare: false, sick: false, shaggy: false }, u, x, y).c;
+          const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+          let h = 2166136261, ink = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] >= 220 && d[i] <= 32 && d[i + 1] <= 28 && d[i + 2] <= 24) ink++;
+            if (i % 16 === 0) h = Math.imul(h ^ (d[i] >> 3) ^ ((d[i + 1] >> 3) << 5) ^ ((d[i + 3] >> 4) << 10), 16777619) >>> 0;
+          }
+          return { h, ink };
+        };
+        const sAz = sig('azalea', false, 10, 10), sCam = sig('camellia', false, 10, 10), sHyd = sig('hydrangea', false, 10, 10);
+        const sCloud = sig('azalea', true, 10, 10), sCon = sig('conifer', false, 10, 10), sFern = sig('fern', false, 10, 10);
+        const sAzV1 = sig('azalea', false, 11, 10);
+
+        // 4) hl:blossom +/-8% scale and +/-14 deg rotation jitter across the 8 Great Lawn markers.
+        const bMarkers = gm.world.markers.filter((m) => m.item === 'hl:blossom');
+        const bTfs = bMarkers.map((m) => GA.blossomTransform(m.x, m.y));
+        const bScales = bTfs.map((b) => b.scale);
+        const bRotsDeg = bTfs.map((b) => +(b.rot * 180 / Math.PI).toFixed(1));
+
+        return {
+          rots: [...rots].sort((a, b) => a - b),
+          flipCount: flips.size,
+          minSx: Math.min(...sxs), maxSx: Math.max(...sxs),
+          minSy: Math.min(...sys), maxSy: Math.max(...sys),
+          mossCount: mosses.size,
+          mossGreenShift: (rockMossRgb.g - rockMossRgb.r) - (rockPlainRgb.g - rockPlainRgb.r),
+          jmapleFa, oakFa, dogwoodFa,
+          tplNames,
+          shrubSigs: [sAz.h, sCam.h, sHyd.h, sCloud.h, sCon.h, sFern.h, sAzV1.h],
+          shrubInk: sAz.ink + sCam.ink + sHyd.ink + sCloud.ink + sCon.ink + sFern.ink,
+          bCount: bMarkers.length,
+          bUniqueTransforms: new Set(bTfs.map((b) => `${b.scale}|${b.rot}`)).size,
+          bMinS: Math.min(...bScales), bMaxS: Math.max(...bScales),
+          bMinR: Math.min(...bRotsDeg), bMaxR: Math.max(...bRotsDeg),
+        };
+      });
+
+      t.equal(res.rots, [-12, 0, 12], `rock.webp rotates across -12/0/+12 deg (${res.rots.join(',')})`);
+      t.equal(res.flipCount, 2, 'rock.webp mirrors deterministically at draw time');
+      t.expect(res.minSx >= 0.85 && res.maxSx <= 1.18 && res.maxSx - res.minSx > 0.25,
+        `rock.webp non-uniform sx spans 0.85..1.18 (${res.minSx}..${res.maxSx})`);
+      t.expect(res.minSy >= 0.82 && res.maxSy <= 1.12 && res.maxSy - res.minSy > 0.22,
+        `rock.webp non-uniform sy spans 0.82..1.12 (${res.minSy}..${res.maxSy})`);
+      t.equal(res.mossCount, 2, 'rock.webp emits both plain and olive-moss glazed boulders');
+      t.expect(res.mossGreenShift > 3, `olive moss glaze shifts boulder greener (+${res.mossGreenShift.toFixed(1)} g-r)`);
+
+      for (const [label, r] of [['jmaple', res.jmapleFa], ['oak', res.oakFa], ['dogwood', res.dogwoodFa]]) {
+        t.equal(r.buckets, 3, `autumn ${label} uses 3 seasonal glaze buckets`);
+        t.expect(r.lums[0] < r.lums[1] - 1 && r.lums[2] > r.lums[1] + 1,
+          `autumn ${label} glaze buckets step subtle value/warmth (${r.lums.map((v) => v.toFixed(1)).join(' < ')})`);
+      }
+
+      for (const name of ['organicMultiLobeMound', 'tieredCloudPad', 'archingBladeFountain', 'brushedTaperedSpire']) {
+        t.expect(res.tplNames.includes(name), `CANOPY_TEMPLATES exports ${name}`);
+      }
+      t.equal(res.shrubInk, 0, 'all 4 botanical canopy templates use zero #1a1612 black ink');
+      t.equal(new Set(res.shrubSigs).size, res.shrubSigs.length, 'species habits and per-tile offsets produce distinct non-cloned silhouettes');
+
+      t.expect(res.bCount >= 8, `Great Lawn has ${res.bCount} hl:blossom markers`);
+      t.expect(res.bUniqueTransforms >= 5, `hl:blossom row breaks stamp-clone repetition (${res.bUniqueTransforms}/${res.bCount} distinct transforms)`);
+      t.expect(res.bMinS >= 0.92 && res.bMaxS <= 1.08 && res.bMaxS > res.bMinS,
+        `hl:blossom scale jitter stays within +/-8% (${res.bMinS}..${res.bMaxS})`);
+      t.expect(res.bMinR >= -14 && res.bMaxR <= 14 && res.bMaxR > res.bMinR,
+        `hl:blossom rotation jitter stays within +/-14 deg (${res.bMinR}..${res.bMaxR})`);
+
+      if (t.viewport === 'desktop') {
+        await t.shot('w2-b16-fall-koi-rocks-maples');
+        // Also capture Holiday Lights blossom row on Fall 26 evening.
+        await garden(t, { day: yd('fa', 26), at: 'lawnEast', time: 1140 });
+        await t.waitForStable();
+        await t.page.evaluate(() => {
+          const gm = window.__gwApp.gm, sc = window.__gwScene;
+          for (const m of gm.world.markers) if (m.show === 'hl') gm.S.disp[m.id] = { st: 'ok' };
+          gm.S.player.x = 61; gm.S.player.y = 48.2;
+          sc.snapCamera(gm);
+          window.__game.act('render');
+        });
+        await t.shot('w2-b16-blossom-row');
+      }
+    },
+  },
 ];
