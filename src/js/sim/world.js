@@ -10,9 +10,9 @@ export const isPaved = (g) => g === G.PATH || g === G.ROAD || g === G.BRIDGE || 
 export const isWalkway = (g) => isPaved(g) || g === G.LAWN;
 export const ZONES = [
   { id: 'yard', name: 'Maintenance yard', r: [98, 58, 119, 89] },
-  { id: 'parking', name: 'Parking lot', r: [95, 42, 119, 57], visitor: true },
+  { id: 'parking', name: 'Parking lot', r: [96, 42, 119, 57], visitor: true },
   { id: 'chapel', name: 'Anthony Chapel', r: [94, 21, 119, 41], visitor: true, sign: 'chapel' },
-  { id: 'welcome', name: 'Welcome Center and Bonsai Garden', r: [78, 45, 94, 56], visitor: true, sign: 'welcome' },
+  { id: 'welcome', name: 'Welcome Center and Bonsai Garden', r: [78, 45, 95, 56], visitor: true, sign: 'welcome' },
   { id: 'cafe', name: 'Chipmunk Café and Train Garden', r: [76, 29, 94, 44], visitor: true, sign: 'train' },
   { id: 'pavilion', name: 'Garvan Pavilion and Sensory Garden', r: [69, 36, 77, 48], visitor: true, sign: 'pavilion' },
   { id: 'lawn', name: 'Great Lawn and Amphitheater', r: [46, 34, 68, 52], visitor: true, sign: 'klipsch' },
@@ -39,9 +39,9 @@ export function landAt(x, y) {
 export const LOOP = [[104, 50], [96, 50], [90, 50], [84, 50], [80, 52], [78, 55], [75, 57], [71, 58], [66, 59], [61, 60], [57, 60], [52, 59], [47, 56],
   [40, 52], [33, 48], [26, 46], [19, 45], [14, 44], [14, 41], [19, 37], [25, 33], [31, 30], [37, 30], [41, 30], [51, 30], [55, 29], [59, 30],
   [62, 33], [65, 35], [68, 37], [69, 41], [70, 44], [74, 44], [78, 44], [82, 42], [84, 41], [84, 47], [86, 50], [96, 50], [104, 50]];
-export const SHORT = [[104, 50], [96, 50], [90, 50], [84, 49], [74, 49], [64, 49], [60, 46], [62, 43], [66, 44], [70, 44], [74, 44], [78, 44], [82, 42], [84, 41], [84, 47], [86, 50], [96, 50], [104, 50]];
+export const SHORT = [[104, 50], [96, 50], [90, 50], [84, 49], [74, 49], [64, 49], [60, 49], [60, 44], [66, 44], [70, 44], [74, 44], [78, 44], [82, 42], [84, 41], [84, 47], [86, 50], [96, 50], [104, 50]];
 export const LIGHTS_ROUTE = SHORT;
-const PROMENADE = [[84, 49], [58, 49]], CHAPEL_WALK = [[106, 44], [106, 37]], CELEBRATION_WALK = [[104, 40], [101, 37]];
+const PROMENADE = [[84, 49], [58, 49]], CHAPEL_WALK = [[106, 44], [106, 37]], CELEBRATION_WALK = [[104, 40], [101, 37]], GROOMS_WALK = [[106, 36], [110, 36], [110, 33], [114, 33], [114, 27]];
 const AMPHI_WALK = [[58, 49], [55, 46], [53, 43]], TREEHOUSE_WALK = [[60, 30], [60, 23]], KOI_WALK = [[71, 58], [73, 62], [74, 65]];
 const BIRDSONG = [[60, 26], [62, 18], [68, 12], [75, 14], [77, 19], [71, 22], [64, 24], [60, 26]];
 const SHORE_TRAIL = [[60, 72], [50, 69], [40, 64], [31, 58], [23, 54], [17, 50], [14, 46]];
@@ -60,13 +60,13 @@ export const TULIP_BEDS = [
 ];
 // Perennial beds (mulch, weeds, shrubs).
 const SHRUB_BEDS = [[77, 39, 82, 42], [88, 40, 93, 41], [96, 44, 97, 49], [101, 41, 104, 42], [108, 37, 112, 38], [42, 57, 45, 62], [56, 41, 57, 46],
-  [66, 31, 69, 32], [79, 46, 82, 47]];
+  [66, 31, 69, 32]];
 // Display markers: where each Holiday Lights or Fall in the Woodlands piece goes. Nudged to free ground at build.
 const HL_SPOTS = [
   ['rose', 'hl:rose', 63, 43], ['gallery1', 'hl:rose', 60, 41], ['gallery2', 'hl:rose', 66, 41],
-  ...[59, 60, 61, 62, 63, 64, 65, 66].map((x, i) => ['blossom' + i, 'hl:blossom', x, 46]),
+  ...[[59, 46], [59, 47], [62, 46], [63, 46], [64, 46], [65, 46], [66, 46], [67, 46]].map(([x, y], i) => ['blossom' + i, 'hl:blossom', x, y]),
   ...[68, 71, 74, 77].map((x, i) => ['arch' + i, 'hl:arch', x, 49]),
-  ['pole0', 'hl:pole', 82, 47], ['pole1', 'hl:pole', 94, 47], ['pole2', 'hl:pole', 77, 53], ['pole3', 'hl:pole', 70, 56], ['pole4', 'hl:pole', 57, 47],
+  ['pole0', 'hl:pole', 83, 46], ['pole1', 'hl:pole', 94, 47], ['pole2', 'hl:pole', 77, 53], ['pole3', 'hl:pole', 70, 56], ['pole4', 'hl:pole', 57, 47],
   ['pole5', 'hl:pole', 68, 46], ['pole6', 'hl:pole', 80, 40], ['pole7', 'hl:pole', 90, 38], ['pole8', 'hl:pole', 64, 36], ['pole9', 'hl:pole', 76, 46],
   ['set0', 'hl:set', 82, 50], ['set1', 'hl:set', 102, 44], ['set2', 'hl:set', 78, 37], ['set3', 'hl:set', 92, 39], ['set4', 'hl:set', 64, 30], ['set5', 'hl:set', 73, 61],
   ['cocoa', 'hl:cocoa', 80, 48],
@@ -138,8 +138,8 @@ export function buildWorld(seed) {
       }
     }
   };
-  fill(58, 38, 68, 47, G.LAWN, onLand); fill(70, 63, 76, 68, G.LAWN, onLand);
-  fill(84, 48, 97, 51, G.STONE, onLand); fill(70, 43, 77, 45, G.STONE, onLand); fill(9, 41, 15, 47, G.STONE, onLand);
+  fill(58, 38, 68, 47, G.LAWN, onLand); fill(70, 63, 76, 68, G.LAWN, onLand); fill(79, 45, 82, 47, G.LAWN, onLand);
+  fill(84, 48, 97, 51, G.STONE, onLand); fill(70, 43, 77, 45, G.STONE, onLand); fill(9, 41, 15, 47, G.STONE, onLand); fill(109, 33, 111, 34, G.STONE, onLand);
   for (let y = 37; y <= 45; y++) for (let x = 48; x <= 56; x++) if (Math.hypot((x - 52) * 0.8, y - 44) <= 7.5) set(x, y, y % 2 ? G.STONE : G.GRASS);
   for (let y = 28; y <= 36; y++) for (let x = 96; x <= 104; x++) if (Math.hypot(x - 100, y - 32) <= 3.4) set(x, y, G.LAWN);
   fill(96, 42, 114, 56, G.PARKING, onLand); fill(102, 59, 117, 74, G.GRAVEL, onLand);
@@ -161,7 +161,7 @@ export function buildWorld(seed) {
   line(PROMENADE, 2, G.STONE); line(LOOP, 2, G.PATH, { bridge: G.BRIDGE, keep: (v) => v === G.STONE || v === G.PARKING });
   line([[41, 30], [51, 30]], 2, G.BOARDWALK, { bridge: G.BOARDWALK });
   line(SHORT, 2, G.PATH, { bridge: G.BRIDGE, keep: (v) => v === G.STONE || v === G.PARKING || v === G.LAWN });
-  line(CHAPEL_WALK, 2, G.STONE); line(CELEBRATION_WALK, 1, G.STONE); line(AMPHI_WALK, 2, G.STONE, { keep: (v) => v === G.LAWN });
+  line(CHAPEL_WALK, 2, G.STONE); line(CELEBRATION_WALK, 1, G.STONE); line(GROOMS_WALK, 1, G.STONE); line(AMPHI_WALK, 2, G.STONE, { keep: (v) => v === G.LAWN });
   line(TREEHOUSE_WALK, 2, G.PATH, { bridge: G.BRIDGE }); line(KOI_WALK, 1, G.STONE, { bridge: G.BRIDGE });
   line(BIRDSONG, 1, G.PATH, { bridge: G.BRIDGE }); line(SHORE_TRAIL, 1, G.PATH, { bridge: G.BRIDGE }); line(CAMELLIA_TRAIL, 1, G.PATH, { bridge: G.BRIDGE });
   line(SERVICE, 2, G.GRAVEL); line(SERVICE_WEST, 2, G.GRAVEL, { bridge: G.BRIDGE, keep: (v) => v === G.STONE || v === G.PATH });
@@ -209,7 +209,7 @@ export function buildWorld(seed) {
   const lamps = [];
   for (let x = 60; x <= 82; x += 4) lamps.push({ x: x + 0.5, y: 48.6, k: 'led', post: true });
   for (let x = 86; x <= 96; x += 5) lamps.push({ x: x + 0.5, y: 51.9, k: 'led', post: true });
-  for (let y = 38; y <= 44; y += 3) lamps.push({ x: 105.4, y: y + 0.5, k: 'led', post: true });
+  for (const y of [40.2, 42.5, 44.5]) lamps.push({ x: 105.4, y, k: 'led', post: true });
   for (let x = 99; x <= 112; x += 6) for (const y of [45.5, 53.5]) lamps.push({ x: x + 0.5, y, k: 'led', post: true });
   for (const b of buildings) if (b.place) lamps.push({ x: b.front.x + 0.5, y: b.front.y - 0.3, k: 'led', door: true });
   return { W, H, g, lake, zone, buildings, places, fixed, lamps, markers, wraps, beds, routes: { loop: LOOP, short: SHORT, lights: LIGHTS_ROUTE }, special: {}, pools: SPR, zoneId };
@@ -234,6 +234,8 @@ export function gardenPlantings(world, seed) {
   for (const b of world.buildings) for (let y = b.y - 1; y <= b.y + b.h; y++) for (let x = b.x - 1; x <= b.x + b.w; x++) occupied.add(x + ',' + y);
   for (let y = 33; y <= 35; y++) for (let x = 78; x <= 82; x++) occupied.add(x + ',' + y);
   for (let y = 53; y <= 55; y++) for (let x = 80; x <= 83; x++) occupied.add(x + ',' + y);
+  for (let y = 45; y <= 47; y++) for (let x = 79; x <= 82; x++) occupied.add(x + ',' + y);
+  for (let y = 37; y <= 39; y++) for (let x = 103; x <= 105; x++) occupied.add(x + ',' + y);
   for (const f of world.fixed) occupied.add(f.x + ',' + f.y);
   for (const m of world.markers) if (!m.wrap) occupied.add(m.x + ',' + m.y);
   for (const p of Object.values(world.places)) { occupied.add(p.x + ',' + p.y); occupied.add(p.x + ',' + (p.y - 1)); }
