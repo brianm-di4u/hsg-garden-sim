@@ -48,6 +48,7 @@ export const bedLook = garden.bedLook;
 export const tulipProgress = garden.tulipProgress;
 export const needsPrune = garden.needsPrune;
 export const phase = disp.phase;
+export const canInstall = disp.canInstall;
 export const counts = disp.counts;
 export const pieceState = disp.pieceState;
 export const lit = disp.lit;
@@ -162,6 +163,14 @@ export function tick(gm, input = {}) {
   moveNpcs(gm);
   crowd.crowdTick(gm);
 }
+function checkLightsOpening(gm) {
+  const S = gm.S;
+  if (S.ys.lightsChecked) return;
+  const c = disp.counts(gm, 'hl');
+  S.ys.lightsChecked = true;
+  S.ys.lightsPct = Math.round(c.ok / Math.max(1, c.total) * 100);
+  S.ys.lightsReady = c.ok >= c.total;
+}
 // Once a game minute: weddings start and end, the café closes, the lights come on.
 function minute(gm) {
   const S = gm.S, w = S.wedding;
@@ -171,6 +180,9 @@ function minute(gm) {
     else { toast(gm, `A wedding is under way at ${w.name}. ♥`, 'good'); emit(gm, 'sound', { id: 'bells' }); }
   }
   const h = cal.hours(S);
+  if (h.mode === 'lights' && cal.doy(S) === D.yd('fa', 26) && S.time >= h.open && !S.ys.lightsChecked) {
+    checkLightsOpening(gm);
+  }
   if (h.mode === 'lights' && S.time === h.open) toast(gm, 'The gates open for Holiday Lights.', 'good');
   if (h.mode === 'day' && S.time === h.open) toast(gm, 'The gates are open. Visitors are coming in.');
   if (h.mode !== 'closed' && S.time === h.close) toast(gm, 'The garden is closing for the day.');
@@ -449,7 +461,7 @@ export function talk(gm, id) {
   // Situational lines first.
   if (id === 'ruth') { const open = S.orders.filter((o) => !o.done); out.lines.push(open.length ? `${open.length} order${open.length > 1 ? 's' : ''} still open on the board. ${open[0].title}.` : 'Board\'s clear. Take a walk and look for anything I missed.'); }
   if (id === 'mariana' && S.wedding) out.lines.push(S.wedding.setup ? 'Everything looks lovely. Thank you.' : `Wedding at ${S.wedding.name} at ${cal.clockOf(S.wedding.at)}. The kit is at the greenhouse.`);
-  if (id === 'dale') { const ph = disp.phase('hl', cal.doy(S)); if (ph === 'install') { const c = disp.counts(gm, 'hl'); out.lines.push(`${c.up} of ${c.total} pieces are up. Grab more from Lights Storage.`); } }
+  if (id === 'dale') { if (disp.canInstall(S, 'hl')) { const c = disp.counts(gm, 'hl'); if (c.up < c.total) out.lines.push(`${c.up} of ${c.total} pieces are up. Grab more from Lights Storage.`); } }
   const cands = p.lines.filter((l) => l.h <= h && (!l.s || l.s === sea));
   if (cands.length) {
     const best = cands.filter((l) => l.h === Math.max(...cands.map((c) => c.h)));
@@ -512,11 +524,11 @@ export function sleep(gm, opts = {}) {
   disp.nightly(gm, sum);
   garden.overnight(gm, sum);
   const lastDoy = cal.doy(S);
+  if (lastDoy === D.yd('fa', 26) && !S.ys.lightsChecked) checkLightsOpening(gm);
   S.day++;
   const d = cal.doy(S);
   // Year milestones.
   if (lastDoy === D.yd('wi', 19)) { const t = garden.tulipProgress(gm); S.ys.tulipPct = Math.round(t.right / Math.max(1, t.total) * 100); }
-  if (d === D.yd('fa', 26)) { const c = disp.counts(gm, 'hl'); S.ys.lightsChecked = true; S.ys.lightsPct = Math.round(c.ok / Math.max(1, c.total) * 100); S.ys.lightsReady = c.ok >= c.total; }
   if (d === 0) sum.yearEnd = yearReview(gm);
   S.summary = sum;
   S.passOut = !!opts.passOut;

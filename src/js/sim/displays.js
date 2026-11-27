@@ -5,7 +5,7 @@
 import * as D from './data.js';
 import { stream, rnd, pick } from './rng.js';
 import { key, toast, sound, emit, addItem, removeItem, count, spend } from './core.js';
-import { doy } from './calendar.js';
+import { doy, hours } from './calendar.js';
 
 // Phase windows (day of year). Game choice informed by research/garvan-operations.md.
 export const SHOWS = {
@@ -18,6 +18,16 @@ export function phase(show, d) {
   if (D.inWindow(s.live, d)) return 'live';
   if (D.inWindow(s.strike, d)) return 'strike';
   return null;
+}
+// Install/recovery allowance: Fall allows setup throughout 'live'; Holiday Lights allows daytime setup before
+// evening gates open (17:00 = 1020) and on closed holidays across the live window (fa 26..wi 10).
+export function canInstall(S, show, d = doy(S)) {
+  const ph = phase(show, d);
+  if (ph === 'install') return true;
+  if (ph !== 'live') return false;
+  if (show === 'fall') return true;
+  if (show === 'hl') return S.time < 1020 || hours(S).mode === 'closed';
+  return false;
 }
 export const pieceState = (S, id) => (S.disp[id] ? S.disp[id].st : 'stored');
 export const isUp = (S, id) => !!S.disp[id];
@@ -40,7 +50,12 @@ export function placePiece(gm, m, itemId, record) {
   const S = gm.S, d = doy(S), ph = phase(m.show, d);
   if (!count(S, itemId)) return { none: true };
   if (m.item !== itemId) { toast(gm, `This spot is marked for a ${D.itemName(m.item).toLowerCase()}.`); return { none: true }; }
-  if (ph !== 'install' && !(ph === 'live' && m.show === 'fall')) { toast(gm, `${SHOWS[m.show].name} pieces go out during the install window.`); return { none: true }; }
+  if (!canInstall(S, m.show, d)) {
+    toast(gm, ph === 'live' && m.show === 'hl'
+      ? 'Holiday Lights pieces go out during the day (before 5:00 PM opening).'
+      : `${SHOWS[m.show].name} pieces go out during the install window.`);
+    return { none: true };
+  }
   if (S.disp[m.id]) { toast(gm, 'That piece is already in place.'); return { none: true }; }
   if (!spend(gm, 'place')) return { none: true };
   S.disp[m.id] = { st: m.show === 'fall' ? 'ok' : 'set' };
@@ -59,7 +74,12 @@ export function reelOn(gm, m, record) {
     return { done: true, fx: 'spark' };
   }
   if (m.wrap && !st) {
-    if (ph !== 'install') { toast(gm, 'Trees are wrapped during the Holiday Lights install (from mid-September).'); return { none: true }; }
+    if (!canInstall(S, m.show, d)) {
+      toast(gm, ph === 'live' && m.show === 'hl'
+        ? 'Wrap trees during the day (before 5:00 PM opening).'
+        : 'Trees are wrapped during the Holiday Lights install (from mid-September).');
+      return { none: true };
+    }
     if (!spend(gm, 'reel')) return { none: true };
     S.disp[m.id] = { st: 'set' };
     record('install', null, 1); sound(gm, 'place');
@@ -90,8 +110,7 @@ export function takeFromStorage(gm) {
   const want = {};
   for (const m of gm.world.markers) {
     if (m.wrap || S.disp[m.id]) continue;
-    const ph = phase(m.show, d);
-    if (ph !== 'install' && !(ph === 'live' && m.show === 'fall')) continue;
+    if (!canInstall(S, m.show, d)) continue;
     want[m.item] = (want[m.item] || 0) + 1;
   }
   let given = 0;

@@ -27,7 +27,7 @@ export function generate(gm) {
   if (S.freezeTonight && Object.values(S.beds).some((b) => b.p === 'tulip')) urgent.push(order('cover', null, Math.min(12, Object.values(S.beds).filter((b) => b.p === 'tulip').length), { title: 'Hard freeze tonight: cover tulip beds with frost cloth' }));
   for (const show of ['fall', 'hl']) {
     const ph = phase(show, d), c = counts(gm, show);
-    if (ph === 'install' && c.up < c.total) urgent.push(order('install', null, Math.min(show === 'hl' ? 3 : 4, c.total - c.up), { title: `${show === 'hl' ? 'Holiday Lights' : 'Fall in the Woodlands'}: install pieces (take them from Lights Storage)` }));
+    if ((ph === 'install' || (show === 'hl' && d === D.yd('fa', 26))) && c.up < c.total) urgent.push(order('install', null, Math.min(show === 'hl' ? 3 : 4, c.total - c.up), { title: show === 'hl' && d === D.yd('fa', 26) ? 'Holiday Lights: finish installing pieces before 5:00 PM opening' : `${show === 'hl' ? 'Holiday Lights' : 'Fall in the Woodlands'}: install pieces (take them from Lights Storage)` }));
     if (c.set > 0) urgent.push(order('test', null, Math.min(5, c.set)));
     if (ph === 'live' && c.dark > 0) urgent.push(order('repair', null, c.dark));
     if (ph === 'strike' && c.up > 0) urgent.push(order('strike', null, Math.min(4, c.up), { title: `${show === 'hl' ? 'Holiday Lights' : 'Fall display'}: take pieces down` }));

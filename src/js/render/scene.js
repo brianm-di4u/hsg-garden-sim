@@ -158,8 +158,8 @@ export function draw(gm, ui) {
   // Display pieces and their stakes.
   for (const m of gm.world.markers) {
     if (!inView(m.x, m.y) || m.wrap) continue;
-    const st = S.disp[m.id], ph = sim.phase(m.show, d);
-    if (!st) { if (ph === 'install' || (ph === 'live' && m.show === 'fall')) list.push({ y: m.y + 0.5, d: () => GA.drawStake(ctx, m.x, m.y, u, m.show === 'hl' ? '#4ac8f0' : '#e8a020') }); continue; }
+    const st = S.disp[m.id];
+    if (!st) { if (sim.canInstall(S, m.show, d)) list.push({ y: m.y + 0.5, d: () => GA.drawStake(ctx, m.x, m.y, u, m.show === 'hl' ? '#4ac8f0' : '#e8a020') }); continue; }
     const lit = m.show === 'hl' && night && st.st === 'ok';
     const sp = GA.pieceSprite(m.item, u, lit, st.st === 'dark', R.reduced ? 0 : now);
     list.push({ y: m.y + 0.92, d: () => { ctx.drawImage(sp.c, (m.x + 0.5) * u + sp.ox, (m.y + 0.95) * u + sp.oy); if (st.st === 'set') bubble(ctx, (m.x + 0.8) * u, (m.y - 0.6) * u, '?', u * 0.8, '#f4c542'); if (st.st === 'dark') bubble(ctx, (m.x + 0.8) * u, (m.y - 0.6) * u, '!', u * 0.8, '#ff7a6a'); } });
