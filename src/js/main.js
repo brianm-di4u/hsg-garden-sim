@@ -50,7 +50,7 @@ function loadSettings() {
       keys[a] = next;
     }
   }
-  return { text: s.text || 1, motion: s.motion || 'auto', touch: s.touch || 'auto', mute: !!s.mute, volume: s.volume ?? 0.5, contrast: !!s.contrast, gfx: s.gfx === 'simple' ? 'simple' : 'painted', keys };
+  return { text: s.text || 1, motion: s.motion || 'auto', touch: s.touch || 'auto', mute: !!s.mute, volume: s.volume ?? 0.5, contrast: !!s.contrast, gfx: s.gfx === 'simple' ? 'simple' : 'painted', smartAuto: s.smartAuto !== false, keys };
 }
 function saveSettings() { store(save.SETTINGS_KEY, JSON.stringify(app.settings)); }
 function saveGame() {
@@ -87,6 +87,7 @@ function applySettings() {
   document.documentElement.classList.toggle('text-l', s.text >= 1.25);
   document.body.classList.toggle('hc', !!s.contrast);
   scene.R.reduced = reducedMotion();
+  if (app.gm) app.gm.smartAuto = s.smartAuto !== false;
   setVolume(s.volume, s.mute);
   layoutVisibility();
 }
@@ -101,6 +102,7 @@ function layoutVisibility() {
 // ---------- game lifecycle ----------
 function startGame(gm, intro) {
   app.gm = gm;
+  gm.smartAuto = app.settings.smartAuto !== false;
   app.autoPaused = false;
   app.ui.scene = 'game';
   wantAll();
@@ -184,6 +186,7 @@ function openModal(name, data) {
   app.ui.modal = name; app.ui.data = data ?? null;
   if (name === 'help' && prev !== 'help') app.ui.hTab = 'controls';
   app.held.clear(); resetTouchPad();
+  if (app.gm) { app.gm.S.autoPath = null; app.gm.S.autoAct = null; }
   document.getElementById('prompt').hidden = true;
   renderModal(name, data, false);
 }
@@ -251,6 +254,7 @@ function drainEvents() {
         break;
       }
       case 'heart': { const n = gm.S.npcs[e.npc]; if (n) scene.addHearts(n.x, n.y); break; }
+      case 'autoAct': if (!app.ui.modal && app.ui.scene === 'game' && e.at) { doUse(e.at); drainEvents(); } break;
       default: break;
     }
   }
@@ -375,17 +379,23 @@ function canvasPointer(e) {
   const gm = app.gm, p = gm.S.player;
   const px = Math.floor(p.x), py = Math.floor(p.y - 0.1);
   const d = Math.max(Math.abs(t.x - px), Math.abs(t.y - py));
-  if (d <= 1 && !(t.x === px && t.y === py)) { app.queue.push({ k: 'use', at: t }); return; }
+  if (d <= 1 && !(t.x === px && t.y === py)) { gm.S.autoPath = null; gm.S.autoAct = null; app.queue.push({ k: 'use', at: t }); return; }
   if (d === 0) return;
-  let goal = t, face = null;
-  if (sim.blocked(gm, t.x, t.y) || sim.npcAt(gm, t.x, t.y)) {
-    const opts = [[0, 1, 'up'], [-1, 0, 'right'], [1, 0, 'left'], [0, -1, 'down']].map(([dx, dy, f]) => ({ x: t.x + dx, y: t.y + dy, f })).filter((o) => !sim.blocked(gm, o.x, o.y));
+  const actionable = sim.isActionableAt(gm, t.x, t.y);
+  let goal = t, face = null, actAt = actionable ? { x: t.x, y: t.y } : null;
+  if (sim.blocked(gm, t.x, t.y) || actionable) {
+    let opts = [[0, 1, 'up'], [-1, 0, 'right'], [1, 0, 'left'], [0, -1, 'down']].map(([dx, dy, f]) => ({ x: t.x + dx, y: t.y + dy, f })).filter((o) => !sim.blocked(gm, o.x, o.y));
+    if (!opts.length && t.x >= 0 && t.y >= 0 && t.x < W && t.y < H && gm.bmap[t.y * W + t.x] >= 0) {
+      const b = gm.world.buildings[gm.bmap[t.y * W + t.x]];
+      const fx = b.door ? b.door.x : b.x + Math.floor(b.w / 2), fy = b.y + b.h;
+      if (!sim.blocked(gm, fx, fy)) { opts = [{ x: fx, y: fy, f: 'up' }]; actAt = { x: fx, y: b.y + b.h - 1 }; }
+    }
     if (!opts.length) return;
     opts.sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py));
     goal = opts[0]; face = goal.f;
   }
   const path = pathTo(gm, px, py, goal.x, goal.y);
-  if (path) { gm.S.autoPath = path; gm.S.autoFace = face; }
+  if (path) { gm.S.autoPath = path; gm.S.autoFace = face; gm.S.autoAct = actAt; }
 }
 function pathTo(gm, sx, sy, gx, gy) {
   const prev = new Int32Array(W * H).fill(-1);
@@ -493,6 +503,7 @@ function onClick(e) {
     case 'mute': app.settings.mute = arg === 'on'; saveSettings(); applySettings(); refreshModal(); break;
     case 'vol': app.settings.volume = +arg; app.settings.mute = false; saveSettings(); applySettings(); play('coin'); refreshModal(); break;
     case 'contrast': app.settings.contrast = arg === 'on'; saveSettings(); applySettings(); refreshModal(); break;
+    case 'smartAuto': app.settings.smartAuto = arg === 'on'; saveSettings(); applySettings(); refreshModal(); break;
     case 'gfx': if (app.settings.gfx !== arg) { app.settings.gfx = arg; saveSettings(); ui.toast(arg === 'simple' ? 'Simple graphics from the next start (reload the page).' : 'Painted graphics from the next start (reload the page).', 'good'); } refreshModal(); break;
     case 'rebind': app.ui.rebinding = arg; refreshModal(); break;
     case 'resetkeys': app.settings.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); saveSettings(); refreshModal(); break;
@@ -572,7 +583,7 @@ function compact() {
     almanac: S.almanac.length, almanacIds: S.almanac, summary: S.summary, ys: S.ys,
     places: gm.world.places, buildings: gm.world.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, front: b.front, label: b.label })),
     chunkBakes: scene.R.chunkBakes, bakeMs: +(scene.R.bakeMs || 0).toFixed(1), bakeLog: (scene.R.bakeLog || []).slice(), artLoaded: ART.loaded, artPending: ART.pending, artFailed: ART.failed.slice(), artTotal: allNames().length, vectorFallback: [...scene.R.fallback],
-    painted: { terrain: terrainReady(), people: PA.peopleReady(), buildings: [...PA.buildingNames()].filter((n) => !!artImg(n)).length }, frames: scene.R.frames, particles: scene.R.particles.length, frameMs: +(app.frameMs || 0).toFixed(2), srText: document.getElementById('sr').textContent, cam: { ...scene.R.cam }, autoPath: S.autoPath ? S.autoPath.length : 0,
+    painted: { terrain: terrainReady(), people: PA.peopleReady(), buildings: [...PA.buildingNames()].filter((n) => !!artImg(n)).length }, frames: scene.R.frames, particles: scene.R.particles.length, frameMs: +(app.frameMs || 0).toFixed(2), srText: document.getElementById('sr').textContent, cam: { ...scene.R.cam }, autoPath: S.autoPath ? S.autoPath.length : 0, autoAct: S.autoAct ? { ...S.autoAct } : null,
   };
 }
 function deepMerge(t, p) {

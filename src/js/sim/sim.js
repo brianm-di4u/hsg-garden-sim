@@ -46,7 +46,7 @@ export function newGame(opts = {}) {
     disp: {}, orders: [], daystats: {}, rate: { sum: 0, n: 0 }, rateBonus: 0, ratingHist: [], rating: 3,
     visitors: [], vseq: 0, peafowl: [], peafowlInBeds: {}, attend: 0, wedding: null, feedersDay: -99, feederFilled: {}, fairy: null,
     npcs: {}, almanac: [], flags: {}, stats: { litter: 0, limbs: 0, bulbs: 0, orders: 0, visitors: 0 }, ys: null, yearsDone: [],
-    summary: null, passOut: false, autoPath: null,
+    summary: null, passOut: false, autoPath: null, autoAct: null,
   };
   const gm = { S, world: null, nav: makeNav(), navVersion: 0, events: [] };
   rebuildWorld(gm);
@@ -164,11 +164,18 @@ function minute(gm) {
 function movePlayer(gm, input) {
   const S = gm.S, p = S.player;
   let mx = input.mx || 0, my = input.my || 0;
-  if ((mx || my) && S.autoPath) S.autoPath = null;
+  if ((mx || my) && S.autoPath) { S.autoPath = null; S.autoAct = null; }
   if (!mx && !my && S.autoPath && S.autoPath.length) {
     const n = S.autoPath[0];
     const dx = n.x + 0.5 - p.x, dy = n.y + 0.9 - p.y;
-    if (Math.abs(dx) < 0.08 && Math.abs(dy) < 0.08) { S.autoPath.shift(); if (!S.autoPath.length) { S.autoPath = null; if (S.autoFace) { p.face = S.autoFace; S.autoFace = null; } } }
+    if (Math.abs(dx) < 0.08 && Math.abs(dy) < 0.08) {
+      S.autoPath.shift();
+      if (!S.autoPath.length) {
+        S.autoPath = null;
+        if (S.autoFace) { p.face = S.autoFace; S.autoFace = null; }
+        if (S.autoAct) { const at = S.autoAct; S.autoAct = null; emit(gm, 'autoAct', { at }); }
+      }
+    }
     else { mx = Math.abs(dx) > 0.04 ? Math.sign(dx) : 0; my = Math.abs(dy) > 0.04 ? Math.sign(dy) : 0; if (Math.abs(dx) > 0.04 && Math.abs(dy) > 0.04) my = 0; }
   }
   if (!mx && !my) { p.moving = false; return; }
@@ -299,6 +306,7 @@ function reelHasJob(gm, m) {
 // WF-1 R5 Smart Contextual Auto-Use: deterministic non-destructive priority dispatch across owned tools in Pack 0..23.
 // Guard 1: NEVER auto-invokes Winter tulip bulb dig-up (requires explicit Trowel selection).
 function smartAutoTool(gm, x, y, record) {
+  if (gm.smartAuto === false) return null;
   const S = gm.S, k = key(x, y), d = cal.doy(S), g = ground(gm, x, y), o = S.objs[k], m = gm.markerMap[k];
   if (S.litter[k] && count(S, 'grabber')) return garden.careAt(gm, x, y, 'grabber', record);
   if (m && (m.show === 'hl' || m.show === 'fall') && reelHasJob(gm, m) && count(S, 'reel')) return disp.reelOn(gm, m, record);
@@ -378,6 +386,25 @@ function coachTile(gm, x, y) {
   if (g === G.LAWN && S.grass[k]) { toast(gm, `Use the ${D.toolName('mower', S.tier).toLowerCase()} to cut tall grass.`); return true; }
   return false;
 }
+export function isActionableAt(gm, x, y) {
+  if (x < 0 || y < 0 || x >= W || y >= H) return false;
+  const S = gm.S, k = key(x, y), d = cal.doy(S), g = ground(gm, x, y), o = S.objs[k], m = gm.markerMap[k];
+  if (npcAt(gm, x, y) || crowd.peafowlAt(gm, x, y) || gm.bmap[y * W + x] >= 0 || gm.fixed[k]) return true;
+  if (m && (reelHasJob(gm, m) || (!S.disp[m.id] && !m.wrap && disp.canInstall(S, m.show, d)))) return true;
+  if (S.litter[k] || S.weeds[k] || S.leaves[k] || (g === G.LAWN && S.grass[k])) return true;
+  if (o && (o.t === 'limb' || (o.t === 'plant' && (o.k === 'privet' || (D.PLANTS[o.k]?.thirsty && !S.watered[k]) || garden.needsPrune(o, d, cal.yearNo(S)))) || (o.t === 'tree' && o.k === 'jmaple' && garden.needsPrune(o, d, cal.yearNo(S))))) return true;
+  const b = S.beds[k], L = garden.bedLook(S, b, d), sel = selected(S);
+  if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d)))) return true;
+  if (b && b.p === 'annual' && !S.watered[k]) return true;
+  if (isWater(g) && S.can < D.CAN_CAP[S.tier || 1] && (gm.smartAuto !== false || (sel && sel.id === 'can'))) return true;
+  if (sel && D.ITEMS[sel.id]?.kind === 'material') {
+    if (sel.id === 'straw' && g === G.BED) return true;
+    if ((sel.id.startsWith('bulb:') || sel.id === 'annuals') && gm.bedMap[k]) return true;
+    if (sel.id === 'cloth' && b && b.p === 'tulip' && !S.covered[k]) return true;
+  }
+  if (sel && sel.id === 'trowel' && b && b.p === 'tulip' && D.inEvent('tulipPlanting', d)) return true;
+  return false;
+}
 export function useItemAt(gm, x, y) {
   const S = gm.S, k = key(x, y), g = ground(gm, x, y);
   const sel = selected(S);
@@ -417,9 +444,10 @@ export function useItemAt(gm, x, y) {
   }
   if (def.kind === 'material') {
     if (['straw', 'annuals', 'cloth'].includes(sel.id) || sel.id.startsWith('bulb:')) {
-      // Guard 2 pre-prep exception: holding tulip bulbs on a weedy empty display bed clears weeds first.
-      if (sel.id.startsWith('bulb:') && gm.bedMap[k] && !S.beds[k] && S.weeds[k] && count(S, 'trowel')) {
-        return garden.careAt(gm, x, y, 'trowel', record);
+      // Guard 2 pre-prep exception: holding bulbs/annuals on a weedy or leafy empty display bed clears blocking weeds/leaves first.
+      if (gm.smartAuto !== false && (sel.id.startsWith('bulb:') || sel.id === 'annuals') && gm.bedMap[k] && !S.beds[k]) {
+        if (S.weeds[k] && count(S, 'trowel')) return garden.careAt(gm, x, y, 'trowel', record);
+        if (S.leaves[k] && count(S, 'rake')) return garden.careAt(gm, x, y, 'rake', record);
       }
       const onValidTarget = (sel.id === 'straw' && g === G.BED)
         || ((sel.id.startsWith('bulb:') || sel.id === 'annuals') && !!gm.bedMap[k])
@@ -923,7 +951,7 @@ export const tomorrowWedding = (S) => weddingForDay(S.seed, S.day + 1);
 
 export function startDay(gm, first) {
   const S = gm.S;
-  S.time = D.DAY_START; S.tick = 0; S.autoPath = null;
+  S.time = D.DAY_START; S.tick = 0; S.autoPath = null; S.autoAct = null;
   S.energy = S.maxEnergy;
   garden.rollWeather(gm, first);
   S.daystats = {}; S.rate = { sum: 0, n: 0 }; S.rateBonus = 0;

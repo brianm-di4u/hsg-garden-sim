@@ -345,4 +345,92 @@ export const tests = [
       t.equal(s.summary.excellence, 0, '3.0★ shift pays $0 excellence bonus');
     },
   },
+  {
+    name: 'W1-S2-04: distant tap-to-walk S.autoAct, Guard 2 weed/leaf bed pre-prep, Guard 1 Winter bulb safety, and Settings Smart Auto-Use toggle',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Distant canvas tap on a weed tile 3 tiles east while holding pruners -> walks adjacent and auto-pulls weeds on arrival!
+      let s = await garden(t, { seed: 7, day: 3, tx: 85, ty: 50, time: 620 });
+      await t.game('setState', { weeds: { '88,50': 1 }, leaves: {}, litter: {} });
+      await t.game('act', 'selectItem', 'pruners');
+      const weedPx = await t.page.evaluate(() => {
+        const pt = window.__gwScene.tileToScreen(88.5, 50.5);
+        const r = document.getElementById('view').getBoundingClientRect();
+        return { x: r.left + pt.x, y: r.top + pt.y };
+      });
+      await t.page.mouse.click(weedPx.x, weedPx.y);
+      s = await t.state();
+      t.expect(s.autoPath > 0, `distant tap on weed sets autoPath (${s.autoPath} steps)`);
+      t.equal(s.autoAct, { x: 88, y: 50 }, 'distant tap on actionable weed sets S.autoAct');
+      s = await t.game('step', 80);
+      t.equal(s.autoPath, 0, 'arrived adjacent to distant weed');
+      t.equal(s.autoAct, null, 'S.autoAct cleared after firing');
+      t.equal(s.counts.weeds, 0, 'distant tap automatically pulled weeds on arrival via Smart Contextual Auto-Use');
+
+      // 2) Distant canvas tap on plain open ground sets autoPath with autoAct = null.
+      const groundPx = await t.page.evaluate(() => {
+        const pt = window.__gwScene.tileToScreen(84.5, 50.5);
+        const r = document.getElementById('view').getBoundingClientRect();
+        return { x: r.left + pt.x, y: r.top + pt.y };
+      });
+      await t.page.mouse.click(groundPx.x, groundPx.y);
+      s = await t.state();
+      t.expect(s.autoPath > 0, 'distant tap on open ground sets autoPath');
+      t.equal(s.autoAct, null, 'distant tap on plain open ground leaves S.autoAct null');
+      await t.game('step', 80);
+
+      // 3) Distant canvas tap on Maintenance Barn walks to barn and automatically opens work-order board on arrival!
+      await garden(t, { seed: 7, day: 3, tx: 109, ty: 71, time: 620 });
+      const barnPx = await t.page.evaluate(() => {
+        const b = window.__gwApp.gm.world.buildings.find((x) => x.id === 'barn');
+        const pt = window.__gwScene.tileToScreen(b.door.x + 0.5, b.door.y - 0.5);
+        const r = document.getElementById('view').getBoundingClientRect();
+        return { x: r.left + pt.x, y: r.top + pt.y };
+      });
+      await t.page.mouse.click(barnPx.x, barnPx.y);
+      s = await t.state();
+      t.expect(s.autoPath > 0 && s.autoAct != null, 'distant tap on barn sets autoPath + autoAct');
+      s = await t.game('step', 140);
+      t.equal(s.modal, 'board', 'distant tap on barn automatically opens Work-order board on arrival');
+      await t.game('act', 'closeAll');
+
+      // 4) Guard 2: holding annuals on an empty display bed with blocking leaves pre-preps the leaves with owned rake; holding straw on recently mulched bed preserves guidance toast.
+      await garden(t, { seed: 7, day: yd('sp', 20), at: 'gate', time: 620 });
+      const [ex, ey] = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const k = gm.tulipTiles.find((kk) => !window.__game.act('blocked', +kk.split(',')[0], +kk.split(',')[1] + 1));
+        delete gm.S.beds[k];
+        delete gm.S.weeds[k];
+        gm.S.leaves[k] = 1;
+        return k.split(',').map(Number);
+      });
+      await t.game('act', 'fill', [['annuals', 2]]);
+      await useOn(t, 'annuals', ex, ey);
+      t.equal(await t.page.evaluate(([x, y]) => !!window.__gwApp.gm.S.leaves[x + ',' + y], [ex, ey]), false, 'Guard 2 pre-prep: holding annuals on leafy empty bed clears blocking leaves with owned rake');
+      t.equal(await t.page.evaluate(([x, y]) => !!window.__gwApp.gm.S.beds[x + ',' + y], [ex, ey]), false, 'annuals preserved until bed is clear');
+
+      await t.page.evaluate(([x, y]) => { window.__gwApp.gm.S.mulch[x + ',' + y] = window.__gwApp.gm.S.day; }, [ex, ey]);
+      await useOn(t, 'straw', ex, ey);
+      s = await t.state();
+      t.expect(s.toasts.some((x) => /mulched recently/i.test(x)), 'Guard 2: holding pine straw on recently mulched bed preserves guidance toast');
+
+      // 5) Settings toggle: Smart tool auto-use defaults On, can be toggled Off (disabling auto-dispatch) and back On.
+      t.equal(s.settings.smartAuto, true, 'Smart tool auto-use defaults to On (Owner Decision 113)');
+      await t.game('scene', 'settings');
+      await click(t, 'smartAuto', 'off');
+      t.equal((await t.state()).settings.smartAuto, false, 'Settings toggles Smart tool auto-use Off');
+      await t.game('act', 'closeAll');
+
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      await t.game('setState', { weeds: { '88,53': 1 } });
+      await useOn(t, 'pruners', 88, 53);
+      t.equal((await t.state()).counts.weeds, 1, 'with Smart tool auto-use Off, mismatched pruners do not auto-pull weeds');
+
+      await t.game('scene', 'settings');
+      await click(t, 'smartAuto', 'on');
+      await t.game('act', 'closeAll');
+      await useOn(t, 'pruners', 88, 53);
+      t.equal((await t.state()).counts.weeds, 0, 'toggling Smart tool auto-use back On restores auto-dispatch');
+    },
+  },
 ];

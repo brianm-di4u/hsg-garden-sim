@@ -828,6 +828,10 @@ export function settingsScreen(waiting) {
       { act: 'contrast', val: 'on', on: !!s.contrast, label: 'High contrast' },
       { act: 'contrast', val: 'off', on: !s.contrast, label: 'Standard' },
     ])}
+    ${radioGroup('set-smart', 'Smart tool auto-use', [
+      { act: 'smartAuto', val: 'on', on: s.smartAuto !== false, label: 'On' },
+      { act: 'smartAuto', val: 'off', on: s.smartAuto === false, label: 'Off' },
+    ])}
     <h3>Keys</h3>
     <table class="keys">${Object.entries(ACTIONS).map(([a, label]) => `<tr><td>${label}</td><td>${s.keys[a].map((k) => `<span class="kbd">${esc(keyName(k))}</span>`).join(' ')}</td><td><button class="btn sm" data-act="rebind" data-arg="${a}">${waiting === a ? 'Press a key…' : 'Change'}</button></td></tr>`).join('')}</table>
     <div class="row" style="margin-top:8px"><button class="btn sm" data-act="resetkeys">Reset keys</button></div>
