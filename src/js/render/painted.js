@@ -5,7 +5,11 @@ import { composeCell, CELL_W, CELL_H } from './sprites.js';
 import { SKINS } from '../sim/data.js';
 import { SURFACE_SHADER_CONFIG } from './palette.js';
 
-export function buildingArt(b) { const name = 'bld-' + b.id; return hasArt(name) ? { name, flip: false } : null; }
+export function buildingArt(b) {
+  if (b.id === 'grooms') return hasArt('bld-brides') ? { name: 'bld-brides', flip: true, tint: ['#5a6d7e', 0.24] } : null;
+  const name = 'bld-' + b.id;
+  return hasArt(name) ? { name, flip: false } : null;
+}
 export function buildingNames() { return new Set(Object.keys(manifest()).filter((n) => n.startsWith('bld-'))); }
 // Per-building signboard anchors: welcome/cafe/storage letter directly onto their painted blank signboards;
 // greenhouse and the grounds shed carry high-eave carved dark-pine plaques clear of doors and windows.

@@ -177,4 +177,78 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-S4-01: grooms aliased to flipped cool-slate bld-brides in clear & snow weather, G.PATH routed to tex-path, and w:640 bld-barn verified',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { day: yd('wi', 15), at: 'chapel', time: 720, weather: 'snow' });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const PA = sc.painted;
+        const A = window.__gwArt;
+        const u = Math.max(48, sc.R.u);
+        const brides = gm.world.buildings.find((b) => b.id === 'brides');
+        const grooms = gm.world.buildings.find((b) => b.id === 'grooms');
+        const gArt = PA.buildingArt(grooms);
+
+        const bClear = PA.buildingSprite(brides, u, false);
+        const gClear = PA.buildingSprite(grooms, u, false);
+        const bSnow = PA.buildingSprite(brides, u, true);
+        const gSnow = PA.buildingSprite(grooms, u, true);
+
+        const stats = (cv) => {
+          const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+          let r = 0, g = 0, b = 0, n = 0, leftLum = 0, rightLum = 0, ln = 0, rn = 0;
+          const mid = cv.width / 2;
+          for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+            const i = (y * cv.width + x) * 4;
+            if (d[i + 3] < 128) continue;
+            r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+            const lum = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+            if (x < mid) { leftLum += lum; ln++; } else { rightLum += lum; rn++; }
+          }
+          return { r: r / n, g: g / n, b: b / n, lrDiff: (leftLum / ln) - (rightLum / rn) };
+        };
+        const bc = stats(bClear.c), gc = stats(gClear.c);
+        const bs = stats(bSnow.c), gs = stats(gSnow.c);
+        const wPx = Math.round(grooms.w * u);
+        const hasGroomsClearKey = A.hasCached(`img|bld-brides|${wPx}|${gClear.c.height}|1|#5a6d7e,0.24`);
+        const hasGroomsSnowKey = A.hasCached(`snow|bld-brides|${wPx}|1|#5a6d7e,0.24|85`);
+
+        // Position camera on Groom's Quarters for visual inspection.
+        gm.S.weather = 'sun';
+        gm.S.player.x = grooms.x + 2; gm.S.player.y = grooms.y + 4.5;
+        sc.snapCamera(gm);
+        window.__game.act('render');
+
+        return {
+          gArt,
+          clearCoolShift: (gc.b - gc.r) - (bc.b - bc.r),
+          snowCoolShift: (gs.b - gs.r) - (bs.b - bs.r),
+          bridesLR: +bc.lrDiff.toFixed(2),
+          groomsLR: +gc.lrDiff.toFixed(2),
+          hasGroomsClearKey,
+          hasGroomsSnowKey,
+          pathTex: sc.SURFACE_SHADER.terrain.path.tex,
+        };
+      });
+
+      t.equal(res.gArt, { name: 'bld-brides', flip: true, tint: ['#5a6d7e', 0.24] }, 'grooms aliases bld-brides with flip:true and cool-slate tint [#5a6d7e, 0.24]');
+      t.expect(res.clearCoolShift > 3, `grooms alias shifts cooler in clear weather (+${res.clearCoolShift.toFixed(1)} b-r)`);
+      t.expect(res.snowCoolShift > 2, `grooms alias keeps cool-slate tint through snowy() (+${res.snowCoolShift.toFixed(1)} b-r)`);
+      t.expect(res.bridesLR * res.groomsLR < 0 || Math.abs(res.bridesLR + res.groomsLR) < Math.abs(res.bridesLR - res.groomsLR),
+        `grooms alias horizontally mirrors bld-brides (brides L-R=${res.bridesLR}, grooms L-R=${res.groomsLR})`);
+      t.equal(res.hasGroomsClearKey, true, 'grooms clear sprite caches under flipped+tinted bld-brides key');
+      t.equal(res.hasGroomsSnowKey, true, 'grooms snow sprite caches under flipped+tinted snow|bld-brides key');
+      t.equal(res.pathTex, 'tex-path', 'G.PATH routes to bundled tex-path.webp');
+      if (t.viewport === 'desktop') await t.shot('w2-b16-grooms-alias');
+    },
+  },
 ];

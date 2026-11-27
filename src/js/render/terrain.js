@@ -101,7 +101,7 @@ if(fillTex(gorge.fill,'tex-rock','#4a463e',0.55,'multiply')){ctx.save();ctx.clip
 ctx.save();ctx.translate(0,u*0.12);stroke(gorge.edge,'rgba(20,16,12,0.55)',u*0.3);ctx.restore();stroke(gorge.edge,'#9a9080',u*0.08,0.8);
 const bed=R(is(G.BED),0,17);stroke(bed.edge,'#4a3622',u*0.16,0.55);
 if(fillTex(bed.fill,'tex-pinestraw',null,0)){ctx.save();ctx.globalCompositeOperation='color';ctx.globalAlpha=winter?0.3:0.1;ctx.fillStyle='#8a5a32';ctx.fill(bed.fill);ctx.restore();}
-else {fillTex(bed.fill,'tex-soil','#a8642a',0.45);straw(ctx,world,tx0,ty0,size,u);}
+else {ctx.fillStyle='#a8642a';ctx.fill(bed.fill);straw(ctx,world,tx0,ty0,size,u);}
 const tm=tulipMask(world),tbed=R((x,y)=>tm[y*W+x],0,18);
 stroke(tbed.edge,'#3a2c1e',u*0.19,0.48);stroke(tbed.edge,'#b9aa90',u*0.11,0.92);stroke(tbed.edge,'#e6decb',u*0.04,0.62);
 const T=SURFACE_SHADER_CONFIG.terrain;
