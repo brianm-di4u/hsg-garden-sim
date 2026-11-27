@@ -294,4 +294,68 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-S2-04: immediate prioritized want() batches (terrain+buildings+chars before trees+props) and blooming tree-magnolia stays painted',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Immediately after vista-garvan decodes on Title, prioritized batches stream with zero 1200ms delay.
+      await t.waitForStable();
+      const streamInfo = await t.page.evaluate(() => {
+        const app = window.__gwApp;
+        const s = window.__game.getState();
+        const b1 = app.wantBatches?.[0] || [];
+        const b2 = app.wantBatches?.[1] || [];
+        return {
+          wantedAll: !!app.wantedAll,
+          streaming: !!app.wantAllStreaming,
+          artLoaded: s.artLoaded,
+          artTotal: s.artTotal,
+          artPending: s.artPending,
+          b1Count: b1.length,
+          b2Count: b2.length,
+          b1HasTex: b1.some((n) => n.startsWith('tex-')),
+          b1HasAllBlds: b1.includes('bld-chapel') && b1.includes('bld-welcome') && b1.includes('bld-pavilion') && b1.includes('bld-barn'),
+          b1HasChars: b1.includes('chars-trousers') && b1.includes('chars-dress') && b1.includes('chars-overlay'),
+          b1HasTrees: b1.some((n) => n.startsWith('tree-')),
+          b2HasTrees: b2.some((n) => n.startsWith('tree-')),
+          b2HasBlds: b2.some((n) => n.startsWith('bld-')),
+        };
+      });
+      t.equal(streamInfo.wantedAll, true, 'wantAll() triggered immediately after vista-garvan');
+      t.equal(streamInfo.streaming, false, 'both batches queued before isIdle() settled');
+      t.equal(streamInfo.artPending, 0, 'all prioritized batches finished decoding');
+      t.equal(streamInfo.artLoaded, streamInfo.artTotal, `all ${streamInfo.artTotal} assets decoded`);
+      t.equal(streamInfo.b1HasTex && streamInfo.b1HasAllBlds && streamInfo.b1HasChars, true,
+        'batch 1 prioritizes terrain + all buildings (including chapel/pavilion) + characters');
+      t.equal(streamInfo.b1HasTrees, false, 'trees deferred to batch 2');
+      t.equal(streamInfo.b2HasTrees && !streamInfo.b2HasBlds, true, 'batch 2 streams trees/props with zero buildings left behind');
+
+      // 2) Southern Magnolia in bloom (Sp 24..Su 10) renders painted tree-magnolia.webp rather than vector circle fallback.
+      await garden(t, { day: yd('su', 4), at: 'gate', time: 700 });
+      await t.waitForStable();
+      const magRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const A = window.__gwArt;
+        // Find or place a magnolia in view during bloom (Su 4 is inside Sp 24..Su 10).
+        const mx = 86, my = 50;
+        gm.S.objs[`${mx},${my}`] = { t: 'tree', k: 'magnolia', hp: 100 };
+        gm.S.player.x = mx + 0.5; gm.S.player.y = my + 2.2;
+        sc.snapCamera(gm);
+        // Compute expected painted sprite dimensions first, then wipe cache and test what render() actually draws.
+        const probe = sc.painted.treeSprite('magnolia', 'su', sc.R.u, mx, my);
+        const w = probe ? probe.c.width : 0;
+        const h = probe ? probe.c.height : 0;
+        sc.R.fallback.clear();
+        A.clearArt();
+        window.__game.act('render');
+        const paintedCached = A.hasCached(`img|tree-magnolia|${w}|${h}|0|`) || A.hasCached(`img|tree-magnolia|${w}|${h}|1|`);
+        const vectorFallback = sc.R.fallback.has('tree-magnolia');
+        return { paintedCached, vectorFallback, w, h };
+      });
+      t.equal(magRes.vectorFallback, false, 'blooming Southern Magnolia does not fall back to vector cartoon circle');
+      t.equal(magRes.paintedCached, true, `painted tree-magnolia.webp cached and drawn during bloom (${magRes.w}x${magRes.h})`);
+      if (t.viewport === 'desktop') await t.shot('w2-b06-magnolia-bloom');
+    },
+  },
 ];

@@ -582,7 +582,7 @@ const hooks = {
   },
   isIdle() {
     if (app.fontsReady === false) return false;
-    if (ART.on && !app.wantedAll) return false;
+    if (ART.on && (!app.wantedAll || app.wantAllStreaming)) return false;
     return ART.pending === 0;
   },
   step(n = 1) { app.paused = true; for (let i = 0; i < n; i++) tickOnce(); if (app.ui.scene === 'game' && app.gm) render(); return compact(); },
@@ -666,14 +666,20 @@ const hooks = {
 window.__game = hooks;
 
 // ---------- painted art ----------
-const YARD_BUILDINGS = new Set(['bld-barn', 'bld-greenhouse', 'bld-storage', 'bld-welcome']);
+// Stream prioritized batches immediately after vista-garvan decodes: terrain + buildings + chars first, then trees + props.
 function wantAll() {
   if (app.wantedAll) return;
   app.wantedAll = true;
   const names = allNames();
-  const priority = names.filter((n) => n.startsWith('tex-') || n.startsWith('chars-') || YARD_BUILDINGS.has(n));
-  const rest = names.filter((n) => !priority.includes(n));
-  want([...priority, ...rest]);
+  const batch1 = names.filter((n) => n.startsWith('tex-') || n.startsWith('bld-') || n.startsWith('chars-'));
+  const batch2 = names.filter((n) => !batch1.includes(n));
+  app.wantBatches = [batch1, batch2];
+  app.wantAllStreaming = batch2.length > 0;
+  want(batch1).then(() => {
+    const p = want(batch2);
+    app.wantAllStreaming = false;
+    return p;
+  });
 }
 
 function handlePageHide() {
