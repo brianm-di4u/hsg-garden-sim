@@ -15,8 +15,9 @@ import { terrainReady } from './render/terrain.js';
 
 const T0 = performance.now();
 const DEFAULT_KEYS = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'Tab'], journal: ['KeyL'], pause: ['Escape'] };
+const SAVE_LOCKED_MSG = 'A save from a newer version was found; this visit will not overwrite it.';
 const app = {
-  gm: null, settings: null, storageOK: true, paused: false, seed: null, toastLog: [], held: new Set(), queue: [], modalQueue: [],
+  gm: null, settings: null, storageOK: true, saveLocked: false, paused: false, seed: null, toastLog: [], held: new Set(), queue: [], modalQueue: [],
   ui: { scene: 'title', modal: null, data: null, invPick: null, jTab: 'orders', rebinding: null },
   fx: { animAt: null }, pad: { x: 0, y: 0 }, loadMs: 0, lastRenderTitle: false, dirty: true,
 };
@@ -34,11 +35,14 @@ function loadSettings() {
   return { text: s.text || 1, motion: s.motion || 'auto', touch: s.touch || 'auto', mute: !!s.mute, volume: s.volume ?? 0.5, contrast: !!s.contrast, gfx: s.gfx === 'simple' ? 'simple' : 'painted', keys };
 }
 function saveSettings() { store(save.SETTINGS_KEY, JSON.stringify(app.settings)); }
-function saveGame() { if (!app.gm) return false; return store(save.SAVE_KEY, save.serialize(app.gm.S)); }
+function saveGame() { if (!app.gm || app.saveLocked) return false; return store(save.SAVE_KEY, save.serialize(app.gm.S)); }
 function readSave() {
   const t = load(save.SAVE_KEY);
   if (!t) return null;
-  try { return save.parse(t); } catch (e) { return { error: String(e.message || e) }; }
+  try { return save.parse(t); } catch (e) {
+    if (e && e.code === 'FUTURE_VERSION') app.saveLocked = true;
+    return { error: String(e.message || e), code: e?.code || null };
+  }
 }
 
 // ---------- settings ----------
@@ -90,11 +94,12 @@ function newGame(opts = {}) {
   startGame(gm, !skip);
   if (opts.paused) app.paused = true;
   if (!opts.noSave) saveGame();
+  if (app.saveLocked) ui.toast(SAVE_LOCKED_MSG, 'warn');
   return gm;
 }
 function continueGame() {
   const s = readSave();
-  if (!s || s.error) { ui.toast(s && s.error ? 'That save could not be loaded: ' + s.error : 'No save found.', 'warn'); return false; }
+  if (!s || s.error) { ui.toast(s && s.code === 'FUTURE_VERSION' ? SAVE_LOCKED_MSG : s && s.error ? 'That save could not be loaded: ' + s.error : 'No save found.', 'warn'); return false; }
   startGame(sim.attach(s), false);
   ui.toast(`Welcome back. ${sim.dateLabel(s)}.`);
   return true;
@@ -107,8 +112,9 @@ function toTitle() {
   { const nf = document.getElementById('nightfx'); nf.getContext('2d').clearRect(0, 0, nf.width, nf.height); scene.R.nightOn = false; }
   layoutVisibility();
   const s = readSave();
-  const info = s && !s.error ? `Saved: ${sim.dateLabel(s)} · $${Math.round(s.money).toLocaleString('en-US')}` : s && s.error ? 'The saved game could not be read.' : (!app.storageOK ? 'Saving is unavailable in this browser.' : '');
-  ui.titleScreen(!!(s && !s.error), info);
+  const locked = app.saveLocked || (s && s.code === 'FUTURE_VERSION');
+  const info = locked ? SAVE_LOCKED_MSG : s && !s.error ? `Saved: ${sim.dateLabel(s)} · $${Math.round(s.money).toLocaleString('en-US')}` : s && s.error ? 'The saved game could not be read.' : (!app.storageOK ? 'Saving is unavailable in this browser.' : '');
+  ui.titleScreen(!!(s && !s.error && !locked), info);
   app.ui.modal = 'title';
   app.lastRenderTitle = false;
 }
@@ -129,7 +135,7 @@ function openModal(name, data) {
     case 'settings': ui.settingsScreen(app.ui.rebinding); break;
     case 'help': ui.helpScreen(); break;
     case 'about': ui.aboutScreen(); break;
-    case 'pause': ui.pauseScreen(app.storageOK); break;
+    case 'pause': ui.pauseScreen(app.storageOK && !app.saveLocked, app.saveLocked); break;
     case 'bed': ui.bedScreen(gm); break;
     case 'sign': ui.signScreen(data); if (D.SIGNS[data]) sim.readFacts(gm.S, D.SIGNS[data].facts); break;
     case 'dialog': ui.dialogScreen(data, gm); if (data.facts) sim.readFacts(gm.S, data.facts); break;
@@ -356,7 +362,7 @@ function onClick(e) {
     case 'continue': continueGame(); break;
     case 'newgame': newGame({}); break;
     case 'title': toTitle(); break;
-    case 'save': ui.toast(saveGame() ? 'Game saved.' : 'Saving is unavailable here.', 'good'); break;
+    case 'save': ui.toast(saveGame() ? 'Game saved.' : app.saveLocked ? SAVE_LOCKED_MSG : 'Saving is unavailable here.', app.saveLocked || !app.storageOK ? 'warn' : 'good'); break;
     case 'hot': gm.S.sel = +arg; break;
     case 'slot': {
       const i = +arg;
@@ -430,7 +436,7 @@ function renderTitle() {
 // ---------- test hooks ----------
 function compact() {
   const gm = app.gm;
-  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, artCache: artCacheSize() };
+  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, saveLocked: app.saveLocked, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, artCache: artCacheSize() };
   if (!gm) return base;
   const S = gm.S;
   const t = sim.target(gm);

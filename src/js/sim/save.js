@@ -12,9 +12,16 @@ export function serialize(S) {
   return JSON.stringify({ v: VERSION, savedAt: Date.now(), state: S });
 }
 
+function futureVersionError() {
+  const err = new Error('this save is from a newer version of the game');
+  err.code = 'FUTURE_VERSION';
+  return err;
+}
+
 export function migrate(state) {
   let s = state;
   let v = s.v ?? 0;
+  if (v > VERSION) throw futureVersionError();
   if (v < 2) throw new Error('this save is from an older game');
   while (v < VERSION) {
     if (!migrations[v]) throw new Error('no migration from v' + v);
@@ -25,6 +32,9 @@ export function migrate(state) {
 
 export function parse(text) {
   const o = JSON.parse(text);
+  if (!o || typeof o !== 'object') throw new Error('bad save');
+  const topV = o.v ?? o.state?.v ?? 0;
+  if (topV > VERSION) throw futureVersionError();
   const s = migrate(o.state || o);
   validate(s);
   return s;

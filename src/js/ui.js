@@ -262,7 +262,10 @@ export function aboutScreen() {
   </div>`);
 }
 
-export function pauseScreen(canSave) {
+export function pauseScreen(canSave, saveLocked = false) {
+  const note = saveLocked
+    ? '<p class="small muted">A save from a newer version was found; this visit will not overwrite it.</p>'
+    : canSave ? '' : '<p class="small muted">Saving is unavailable in this browser (storage blocked). Progress lasts until you close the page.</p>';
   show(`<div class="panel" style="max-width:24rem">${head('Paused')}
     <div style="display:grid;gap:8px">
       <button class="btn primary" data-act="close" data-focus>Resume</button>
@@ -270,8 +273,8 @@ export function pauseScreen(canSave) {
       <button class="btn" data-act="open" data-arg="journal">Journal</button>
       <button class="btn" data-act="open" data-arg="settings">Settings</button>
       <button class="btn" data-act="open" data-arg="help">Help</button>
-      <button class="btn" data-act="title">Save and quit to title</button>
-    </div>${canSave ? '' : '<p class="small muted">Saving is unavailable in this browser (storage blocked). Progress lasts until you close the page.</p>'}</div>`);
+      <button class="btn" data-act="title">${canSave ? 'Save and quit to title' : 'Quit to title (unsaved)'}</button>
+    </div>${note}</div>`);
 }
 
 // ---------- pack ----------
