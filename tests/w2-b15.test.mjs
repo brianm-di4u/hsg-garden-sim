@@ -229,8 +229,8 @@ export const tests = [
           for (let i = 0; i < d.length; i += 4) s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
           return +(s / n).toFixed(1);
         };
-        // Welcome gate TULIP_BED north edge (x=90.5, y=52.0) vs adjacent SHRUB_BED west edge (x=96.0, y=46.5)
-        const tulipCurbLum = sampleEdge(90.5, 52.0);
+        // Welcome gate TULIP_BED south edge (x=90.5, y=55.0, BED->GRASS) vs adjacent SHRUB_BED west edge (x=96.0, y=46.5, BED->GRASS)
+        const tulipCurbLum = sampleEdge(90.5, 55.0);
         const shrubEdgeLum = sampleEdge(96.0, 46.5);
         // G.RAIL clearance: zero blocking objects on rail loop (77..83, 32..36) and interior (78..82, 33..35)
         let railBlocked = 0, railInteriorObjs = 0;
