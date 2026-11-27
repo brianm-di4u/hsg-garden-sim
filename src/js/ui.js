@@ -91,6 +91,8 @@ export function hud(gm) {
     qEl.setAttribute('aria-expanded', questExpanded ? 'true' : 'false');
     syncHudHeight();
   }
+  const fs = document.documentElement.style.fontSize;
+  if (last.fs !== fs) { last.fs = fs; syncHudHeight(); }
   hotbar(gm);
 }
 const tulipShapeSvg = (shape, color) => {

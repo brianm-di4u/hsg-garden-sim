@@ -292,6 +292,9 @@ body.hc .toast .toast-ic { background: #000; color: #fff; border: 1.5px solid #f
   .tbtn small { font-size: 10px; }
   .tb-a { width: 60px; height: 60px; margin-bottom: 10px; }
   .prompt { bottom: calc(170px + var(--sab)); font-size: 12px; }
+  .toasts { top: calc(var(--hud-h, calc(120px + var(--sat))) + 4px); gap: 4px; }
+  .toast { padding: 4px 10px; font-size: 12px; gap: 6px; }
+  .toasts .toast:nth-child(n+3) { display: none; }
   .grid { grid-template-columns: repeat(4, 44px); }
 }
 
@@ -329,7 +332,7 @@ body.hc .toast .toast-ic { background: #000; color: #fff; border: 1.5px solid #f
 
   .pad { left: calc(10px + var(--sal)); bottom: calc(6px + var(--sab)); width: 100px; height: 100px; }
   .pad .knob { width: 40px; height: 40px; margin: -20px; }
-  .hotbar { bottom: calc(6px + var(--sab)); gap: 2px; padding: 3px; max-width: calc(100vw - 260px - var(--sal) - var(--sar)); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .hotbar { bottom: calc(6px + var(--sab)); gap: 2px; padding: 3px; max-width: calc(100vw - 284px - var(--sal) - var(--sar)); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .hotbar::-webkit-scrollbar { display: none; }
   .slot { flex: 0 0 44px; width: 44px; height: 44px; scroll-snap-align: start; }
   .slot img, .slot .ic-seed { width: 34px; height: 34px; }
@@ -338,7 +341,9 @@ body.hc .toast .toast-ic { background: #000; color: #fff; border: 1.5px solid #f
   .tbtn small { font-size: 10px; }
   .tb-a { width: 60px; height: 60px; margin-bottom: 10px; }
   .prompt { bottom: calc(64px + var(--sab)); font-size: 12px; padding: 4px 10px; }
-  .toasts { top: calc(var(--hud-h, calc(48px + var(--sat))) + 4px); bottom: auto; flex-direction: column; width: min(calc(76vw - var(--sal) - var(--sar)), 26rem); }
+  .toasts { top: calc(var(--hud-h, calc(48px + var(--sat))) + 4px); bottom: auto; flex-direction: column; gap: 4px; width: min(calc(76vw - var(--sal) - var(--sar)), 26rem); }
+  .toast { padding: 4px 10px; font-size: 12px; gap: 6px; }
+  .toasts .toast:nth-child(n+3) { display: none; }
   .dialog { bottom: calc(6px + var(--sab)); }
   .dialog .portrait { width: 56px; height: 74px; }
   .panel { max-height: calc(100dvh - 12px - var(--sat) - var(--sab)); padding: 10px 14px; }
