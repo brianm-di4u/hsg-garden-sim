@@ -215,6 +215,7 @@ export const tests = [
         // 1) Verify keeper rendered sprite contains sunlit khaki-ochre shirt, dark slate-pine trousers, tan cap, and warm-umber #3a2a20 outline (zero #2a1c14).
         const pl = gm.S.player;
         pl.x = 89.5; pl.y = 53.9; pl.face = 'up';
+        sc.R.hover = { x: 89, y: 52 };
         sc.snapCamera(gm);
         // Spy on strokeRect (must NOT be used for target reticle) and globalAlpha values.
         const origStrokeRect = CanvasRenderingContext2D.prototype.strokeRect;
@@ -255,6 +256,7 @@ export const tests = [
         };
         const cornerLum = lumAt(tgt.x + 0.16, tgt.y + 0.18);
         const topCenterLum = lumAt(tgt.x + 0.5, tgt.y + 0.06);
+        sc.R.hover = null;
 
         // 3) Widened behind() canopy fade (full sprite width + 0.15u at 0.38 alpha):
         //    Place a tree at (84, 52) and stand player just outside the old +0.2u inset (at bx + sp.ox - 0.05u, north of tree base).

@@ -1,7 +1,7 @@
-import{G}from '../sim/world.js';
-import{noise}from '../sim/rng.js';
-import{mix,shade,rgba,SURFACE_SHADER_CONFIG}from './palette.js';
-import{SKINS,ITEMS,TULIP_BADGES}from '../sim/data.js';
+import { G } from '../sim/world.js';
+import { noise } from '../sim/rng.js';
+import { mix, shade, rgba, SURFACE_SHADER_CONFIG } from './palette.js';
+import { SKINS, ITEMS, TULIP_BADGES } from '../sim/data.js';
 const pinned=new Map(),dynamic=new Map(),urlCache=new Map();
 export const DYNAMIC_CACHE_CAP=768;
 const isPinnedKey=(k)=>k.startsWith('tex|')||k.startsWith('img|bld-')||k.startsWith('snow|')||k.startsWith('i|')||k.startsWith('lbl|');

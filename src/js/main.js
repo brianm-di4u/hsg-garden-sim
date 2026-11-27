@@ -174,7 +174,7 @@ const prev = app.ui.modal;
 if (prev == null || prev === 'title') ui.captureOpener(prev);
 app.ui.modal = name; app.ui.data = data ?? null;
 if (name === 'help' && prev !== 'help') app.ui.hTab = 'controls';
-app.held.clear(); resetTouchPad();
+app.held.clear(); resetTouchPad(); scene.R.hover = null;
 if (app.gm) { app.gm.S.autoPath = null; app.gm.S.autoAct = null; }
 document.getElementById('prompt').hidden = true;
 renderModal(name, data, false);
@@ -722,7 +722,7 @@ document.addEventListener('pointerdown', unlock, { capture: true, passive: true 
 document.addEventListener('keydown', unlock, { capture: true, passive: true });
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
-window.addEventListener('blur', () => { app.held.clear(); resetTouchPad(); });
+window.addEventListener('blur', () => { app.held.clear(); resetTouchPad(); scene.R.hover = null; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) handlePageHide(); else handlePageShow(); });
 window.addEventListener('pagehide', handlePageHide);
 window.addEventListener('pageshow', handlePageShow);
@@ -733,6 +733,12 @@ try { const o = JSON.parse(e.newValue); if (o && typeof o.savedAt === 'number' &
 if (newer) ui.toast('Another tab saved a newer game. Reload to use it, or saving here will replace it.', 'warn');
 });
 document.getElementById('view').addEventListener('pointerdown', canvasPointer);
+document.getElementById('view').addEventListener('pointermove', (e) => {
+if (app.ui.scene !== 'game' || app.ui.modal || !app.gm || e.pointerType === 'touch') { scene.R.hover = null; return; }
+const r = e.target.getBoundingClientRect();
+scene.R.hover = scene.screenToTile(e.clientX - r.left, e.clientY - r.top);
+});
+document.getElementById('view').addEventListener('pointerleave', () => { scene.R.hover = null; });
 document.getElementById('view').addEventListener('wheel', (e) => { if (app.gm && !app.ui.modal && app.ui.scene === 'game') { app.gm.S.sel = (app.gm.S.sel + (e.deltaY > 0 ? 1 : sim.HOTBAR - 1)) % sim.HOTBAR; e.preventDefault(); } }, { passive: false });
 document.getElementById('app').addEventListener('click', onClick);
 window.addEventListener('resize', () => { scene.resize(); app.lastRenderTitle = false; app.dirty = true; layoutVisibility(); });
