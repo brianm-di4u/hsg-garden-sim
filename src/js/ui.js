@@ -763,12 +763,25 @@ const bonus = sim.almanacBonus(S);
 body = `<p class="small muted">${ids.length} of ${FACT.size} garden notes collected (read plaques, talk to staff). Tour insight bonus: <b>+${bonus}</b> visitor satisfaction (15→+2, 30→+4, 42→+6).</p>` + (ids.length ? ids.map((id) => factHtml(id)).join('') : '');
 }
 show(`<div class="panel">${head('Journal')}<div class="tabs" role="tablist" aria-label="Journal sections">${tabs}</div><div id="jpanel-${esc(tab)}" role="tabpanel" aria-labelledby="jtab-${esc(tab)}">${body}</div></div>`);
-document.querySelectorAll('canvas.pp').forEach((c) => { const id = c.dataset.pid; const ctx = c.getContext('2d'); portrait(ctx, id, 36, 48, 64) || ctx.drawImage(personSprite(id, D.PEOPLE[id].look, 'down', 0, 64), 0, 0, 36, 48); });
+document.querySelectorAll('canvas.pp').forEach((c) => { const id = c.dataset.pid; drawPortrait(c.getContext('2d'), id, 36, 48, 64, (ctx) => ctx.drawImage(personSprite(id, D.PEOPLE[id].look, 'down', 0, 64), 0, 0, 36, 48)); });
 }
 export function repaintPortraits() {
-document.querySelectorAll('canvas.pp').forEach((c) => { const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height); portrait(ctx, c.dataset.pid, 36, 48, 64); });
+document.querySelectorAll('canvas.pp').forEach((c) => drawPortrait(c.getContext('2d'), c.dataset.pid, 36, 48, 64));
 const c = document.querySelector('.dialog .portrait'), id = c && c.dataset.pid;
-if (c && id) { const ctx = c.getContext('2d'); ctx.clearRect(0, 0, 84, 112); ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(0, 0, 84, 112); portrait(ctx, id, 84, 112, 160); }
+if (c && id) drawPortrait(c.getContext('2d'), id, 84, 112, 96);
+}
+function drawPortraitMat(ctx, w, h) {
+const g = ctx.createRadialGradient(w * 0.5, h * 0.36, w * 0.1, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.58);
+g.addColorStop(0, '#d8d2be'); g.addColorStop(1, '#9aa88c');
+ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+}
+function drawPortrait(ctx, id, w, h, u, fallback) {
+ctx.clearRect(0, 0, w, h);
+drawPortraitMat(ctx, w, h);
+const ok = portrait(ctx, id, w, h, u);
+if (!ok && fallback) fallback(ctx);
+ctx.strokeStyle = '#1f3326'; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+return ok;
 }
 function portrait(ctx, id, w, h, u) {
 const sp = PA.personSprite(id, D.PEOPLE[id].look, 'down', 'idle', u);
@@ -847,7 +860,7 @@ ${d.giftText ? `<p class="text"><i>${esc(d.giftText)}</i></p>` : ''}
 ${facts ? `<details><summary class="small">Source</summary>${facts}</details>` : ''}
 <div class="row">${canGive && !d.giftText ? `<button class="btn" data-act="give" data-arg="${d.npc}">Give ${esc(D.itemName(sel.id).toLowerCase())}</button>` : ''}<button class="btn primary" data-act="close" data-focus>Bye</button></div></div></div>`, 'dlg');
 const c = document.querySelector('.dialog .portrait');
-if (c) { const ctx = c.getContext('2d'); ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(0, 0, 84, 112); portrait(ctx, d.npc, 84, 112, 160) || ctx.drawImage(personSprite(d.npc, D.PEOPLE[d.npc].look, 'down', 0, 80), 2, -6, 80, 120); }
+if (c) drawPortrait(c.getContext('2d'), d.npc, 84, 112, 96, (ctx) => ctx.drawImage(personSprite(d.npc, D.PEOPLE[d.npc].look, 'down', 0, 80), 2, -6, 80, 120));
 }
 export function bedScreen(gm) {
 const S = gm.S, open = S.orders.filter((o) => !o.done).length;
