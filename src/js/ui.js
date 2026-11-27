@@ -645,7 +645,10 @@ export function inventoryScreen(gm, tab = 'items', pick = null) {
   const ward = (S.wardrobe || []).length
     ? `<div class="row" style="margin-top:8px"><span class="small muted">Wardrobe:</span>${S.wardrobe.map((wid) => { const d = D.ITEMS[wid]; const on = d && S.player.hat === d.hat && S.player.hatColor === d.hatColor; return `<button class="btn sm${on ? ' primary' : ''}" data-act="wear" data-arg="${esc(wid)}" ${on ? 'disabled' : ''}>${esc(D.itemName(wid))}${on ? ' ✓' : ''}</button>`; }).join('')}</div>`
     : '';
-  show(`<div class="panel">${head('Pack', `<span class="muted">${S.inv.filter(Boolean).length}/${S.inv.length} · ${money(S.money)}</span>`)}<div class="grid" role="group" aria-label="Pack slots">${slots}</div><div class="detail">${det}</div>${ward}<p class="pack-hint small muted">Tap two slots to swap · Top row = hotbar</p></div>`);
+  const gearBar = (S.gear || []).length
+    ? `<div class="row" style="margin-top:6px"><span class="small muted">Gear:</span>${S.gear.map((gid) => `<span class="tag">${esc(D.GEAR[gid]?.name || gid)}</span>`).join('')}</div>`
+    : '';
+  show(`<div class="panel">${head('Pack', `<span class="muted">${S.inv.filter(Boolean).length}/${S.inv.length} · ${money(S.money)}</span>`)}<div class="grid" role="group" aria-label="Pack slots">${slots}</div><div class="detail">${det}</div>${ward}${gearBar}<p class="pack-hint small muted">Tap two slots to swap · Top row = hotbar</p></div>`);
 }
 function itemDetail(gm, it, slotIdx = 0) {
   const S = gm.S, def = D.ITEMS[it.id];
@@ -696,7 +699,7 @@ export function storageScreen(gm) {
     <div class="row" style="gap:8px"><button class="btn primary" data-act="storage" data-arg="take">Load pieces to place</button><button class="btn" data-act="storage" data-arg="return">Put pieces away</button></div></div>`);
 }
 export function shopScreen(gm, shop) {
-  const S = gm.S, def = D.SHOPS[shop], ward = S.wardrobe || [];
+  const S = gm.S, def = D.SHOPS[shop], ward = S.wardrobe || [], gear = S.gear || [], sponsors = S.sponsors || [];
   const row = (e) => {
     const it = D.ITEMS[e.id];
     const owned = it && it.kind === 'wear' && ward.includes(e.id);
@@ -707,8 +710,23 @@ export function shopScreen(gm, shop) {
     return `<li class="li">${icon(e.id)}<div class="grow"><b>${esc(D.itemName(e.id))}</b>${it.energy ? `<div class="small muted">+${it.energy} energy</div>` : it.kind === 'wear' ? '<div class="small muted">Wardrobe (no Pack slot)</div>' : ''}</div>
       <span class="price">${owned ? 'Owned' : money(e.price)}</span>${btn}</li>`;
   };
+  let extra = '';
+  if (shop === 'gift') {
+    extra = `<h3>Personal grounds gear (${gear.length}/3)</h3><ul class="list">${Object.values(D.GEAR).map((g) => {
+      const own = gear.includes(g.id);
+      return `<li class="li"><div class="grow"><b>${esc(g.name)}</b><div class="small muted">${esc(g.desc)}</div></div>
+        <span class="price">${own ? 'Owned' : money(g.price)}</span><button class="btn sm" data-act="buyGear" data-arg="${g.id}" ${own || S.money < g.price ? 'disabled' : ''}>${own ? 'Owned' : 'Buy'}</button></li>`;
+    }).join('')}</ul>
+    <h3>Crew commemorative plaques (game fiction)</h3>
+    <p class="small muted">Fictional in-game grounds-crew milestones only — not affiliated with Garvan's real donor program.</p>
+    <ul class="list">${Object.values(D.SPONSORSHIPS).map((sp) => {
+      const own = sponsors.includes(sp.id);
+      return `<li class="li"><div class="grow"><b>${esc(sp.name)}</b><div class="small muted">${esc(sp.desc)}</div></div>
+        <span class="price">${own ? 'Dedicated' : money(sp.price)}</span><button class="btn sm" data-act="buySponsor" data-arg="${sp.id}" ${own || S.money < sp.price ? 'disabled' : ''}>${own ? 'Dedicated ✓' : 'Dedicate'}</button></li>`;
+    }).join('')}</ul>`;
+  }
   show(`<div class="panel">${head(def.name, `<span class="muted">${money(S.money)}</span>`)}
-    <ul class="list">${sim.shopList(S, shop).map(row).join('')}</ul>
+    <ul class="list">${sim.shopList(S, shop).map(row).join('')}</ul>${extra}
     <p class="small muted">Game prices.</p></div>`);
 }
 
@@ -726,6 +744,7 @@ export function journalScreen(gm, tab = 'orders') {
     body = `<p><b>Year ${yr} · ${esc(rank.title)} (Tier ${S.tier || 1})</b> · Garden Rating ${S.rating.toFixed(1)} (last two weeks)</p>
       <ul class="list">${sim.goals(gm, yr).map((g) => `<li class="li ${g.done ? 'done' : ''}"><div class="grow"><b>${g.done ? '✓' : '◇'} ${esc(g.title)}</b><div class="small muted">${esc(g.text)}</div></div></li>`).join('')}</ul>
       <p class="small muted">Year-end review runs after Winter 28: meet 2/4 goals for Tier 2 Groundskeeper and 3/4 for Tier 3 Senior gardener.</p>
+      ${(S.sponsors || []).length ? `<p class="small"><b>Crew plaques (game fiction):</b> ${S.sponsors.map((id) => esc(D.SPONSORSHIPS[id]?.name || id)).join(' · ')}</p>` : ''}
       ${S.yearsDone.map((r) => `<p class="small">Year ${r.year}: ${r.passed}/4 goals, rating ${r.rating}, orders ${r.orders}${r.probation ? ' (Probationary renewal)' : r.promoted ? ` (Promoted to ${esc(r.title)})` : ''}.</p>`).join('')}`;
   } else if (tab === 'calendar') {
     const nw = sim.tomorrowWedding(S);
@@ -889,7 +908,7 @@ export function summaryScreen(gm, sum) {
   show(`<div class="panel" style="max-width:32rem" role="dialog" aria-label="Day report">
     <div class="card-era">Day report · ${esc(sum.date)} (${esc(sum.real)})</div><h2>${esc(sim.dateLabel(S))}</h2>
     ${sum.passOut ? `<p><b>You worked past 2:00 AM.</b> A security guard drove you home. You woke tired.</p>` : ''}
-    <p>Garden Rating yesterday: <b>${sum.rating != null ? sum.rating.toFixed(1) + ' ★' : 'no visitors'}</b> (${sum.visitors} visitor${sum.visitors === 1 ? '' : 's'} surveyed) · Pay: <b>${money(sum.wage + sum.orders.reduce((a, o) => a + o.pay, 0))}</b></p>
+    <p>Garden Rating yesterday: <b>${sum.rating != null ? sum.rating.toFixed(1) + ' ★' : 'no visitors'}</b> (${sum.visitors} visitor${sum.visitors === 1 ? '' : 's'} surveyed) · Pay: <b>${money(sum.wage + (sum.excellence || 0) + sum.orders.reduce((a, o) => a + o.pay, 0))}</b>${sum.excellence ? ` <span class="small muted">(incl. +$${sum.excellence} 4★+ bonus)</span>` : ''}</p>
     ${breakdownHtml}
     <ul class="list">${sum.orders.map((o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow">${o.done ? '✓' : '✗'} ${esc(o.title)}</div>${o.pay ? `<span class="price">+$${o.pay}</span>` : ''}</li>`).join('') || '<li class="muted">No orders.</li>'}</ul>
     ${notes.map((n) => `<p class="small">${esc(n)}</p>`).join('')}

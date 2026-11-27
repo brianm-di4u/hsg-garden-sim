@@ -502,6 +502,15 @@ function work(gm, keen, waterSpots, totals) {
     runNearest('trowel', tiles(S.weeds).filter(([x, y]) => inVisitorZone(gm, x, y)), 25);
     runNearest('mower', tiles(S.grass).filter(([x, y]) => S.grass[x + ',' + y] >= 2 && inVisitorZone(gm, x, y)), 25);
   }
+  // Buy Personal Grounds Gear upgrades at GardenShop when affordable (non-inventory S.gear).
+  if (sim.buyGear && D.GEAR && sim.shopOpen(S, 'gift') && S.time < shiftLimit) {
+    const nextGear = Object.values(D.GEAR).find((g) => !(S.gear || []).includes(g.id) && S.money >= g.price + 100);
+    if (nextGear && walkToPlace(gm, bot, 'welcomeFront')) {
+      sim.buyGear(gm, nextGear.id);
+      advanceTicks(S, bot, ACTION_TICKS);
+      gm.events.length = 0;
+    }
+  }
 
   // End of shift: clock out by Field Radio if past closing, otherwise walk back to the Maintenance Barn.
   if (canRadioClockOut(S)) {
@@ -553,7 +562,7 @@ function run(kind) {
   const avgTiles = totals.days ? Math.round(totals.tiles / totals.days) : 0;
   const avgWalkMin = totals.days ? Math.round(totals.walkMins / totals.days) : 0;
   return {
-    kind, avg: +avg.toFixed(2), min: Math.min(...ratings), max: Math.max(...ratings), money: S.money,
+    kind, avg: +avg.toFixed(2), min: Math.min(...ratings), max: Math.max(...ratings), money: S.money, tier: S.tier, gear: (S.gear || []).length,
     avgTiles, avgWalkMin, refills: totals.refills, supplyTrips: totals.supplyTrips,
     radioClockOuts: totals.radioClockOuts, barnClockOuts: totals.barnClockOuts, passOuts: totals.passOuts,
     yearSummaries,
@@ -566,9 +575,9 @@ for (const r of out) {
   const walkInfo = r.kind === 'idle'
     ? ''
     : ` · walk ${r.avgTiles} tiles/d (${r.avgWalkMin} min/d), refills ${r.refills}, supplies ${r.supplyTrips}, radio ${r.radioClockOuts}/${r.radioClockOuts + r.barnClockOuts}, passOut ${r.passOuts}`;
-  console.log(`${r.kind.padEnd(7)} rating avg ${r.avg} (min ${r.min}, max ${r.max}) · money $${r.money}${walkInfo}`);
+  console.log(`${r.kind.padEnd(7)} rating avg ${r.avg} (min ${r.min}, max ${r.max}) · T${r.tier} · gear ${r.gear}/3 · money $${r.money}${walkInfo}`);
 }
 const [idle, steady, keen] = out;
-const ok = idle.avg < 2.8 && steady.avg >= 3.0 && keen.avg >= 3.6 && keen.avg > steady.avg - 0.05;
-console.log(ok ? 'OK: idle play rates low, steady work rates well, keen work rates best.' : 'CHECK: ratings out of the target bands (idle < 2.8, steady ≥ 3.0, keen ≥ 3.6).');
+const ok = idle.avg < 2.8 && idle.tier === 1 && steady.avg >= 3.0 && keen.avg >= 3.6 && keen.avg > steady.avg - 0.05 && keen.money > steady.money;
+console.log(ok ? 'OK: idle stays low/T1, steady rates well, keen rates best and out-earns steady.' : 'CHECK: balance invariants failed (idle < 2.8 & T1, steady >= 3.0, keen >= 3.6 & keen.money > steady.money).');
 process.exit(ok ? 0 : 1);

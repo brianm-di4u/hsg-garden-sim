@@ -164,6 +164,18 @@ export const SHOPS = {
   gift: { name: 'GardenShop', open: [540, 1080], stock: [['hat:cap', 18], ['hat:brim', 24], ['hat:toque', 16]] },
 };
 export const WAGE = 96;   // per day worked (game pay)
+export const EXCELLENCE_BONUS = 15; // daily bonus when dayRating >= 4.0 on an active shift
+export const GEAR = {
+  boots: { id: 'boots', name: 'Trail Boots', price: 180, desc: '+10% walking speed off paved paths (no Pack slot).' },
+  thermos: { id: 'thermos', name: 'Insulated Thermos', price: 280, desc: '+15 max daily energy, 115 total (no Pack slot).' },
+  slicker: { id: 'slicker', name: 'Rain Slicker', price: 400, desc: 'No storm or ice-storm extra energy drag (no Pack slot).' },
+};
+export const SPONSORSHIPS = {
+  bluebird: { id: 'bluebird', name: 'Birdsong Trail Bluebird Fund Plaque', price: 250, desc: 'Fictional in-game grounds-crew milestone plaque in your Journal (game fiction).' },
+  bench: { id: 'bench', name: 'Perry Overlook Bench Dedication', price: 500, desc: 'Fictional in-game bench plaque honoring your shift (game fiction).' },
+  lantern: { id: 'lantern', name: 'Pine Wind Spring Lantern Plaque', price: 850, desc: 'Fictional in-game garden dedication recorded in your Year ledger (game fiction).' },
+  honor: { id: 'honor', name: 'Peninsula Stewardship Honor Roll', price: 1200, desc: 'Fictional in-game crew career plaque — not a real donor program (game fiction).' },
+};
 
 // ---------- work orders ----------
 // Templates the morning board draws from. zone: '*' = any visitor zone. weight = how often it appears.

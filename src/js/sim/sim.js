@@ -29,6 +29,7 @@ export const hearts = (pts) => Math.min(5, Math.floor(pts / 20));
 export function walkSpeed(S, g) {
   let sp = SPEED * (S.energy <= 15 ? 0.7 : 1);
   if (isPaved(g)) sp *= S.tier >= 3 ? 1.65 : S.tier >= 2 ? 1.45 : 1.15;
+  else if (S.gear && S.gear.includes('boots')) sp *= 1.1;
   return sp;
 }
 export function canRadioClockOut(S) { const h = cal.hours(S); return S.time >= (h.mode === 'closed' ? 1080 : h.close); }
@@ -40,7 +41,7 @@ export function newGame(opts = {}) {
   const S = {
     v: VERSION, seed, day: opts.day ?? 0, time: D.DAY_START, tick: 0, weather: 'clear', freezeTonight: false,
     money: opts.money ?? 40, earned: 0, energy: D.MAX_ENERGY, maxEnergy: D.MAX_ENERGY, rs: hash(seed, 'run') | 0, crs: { rs: hash(seed, 'crowd') | 0 },
-    player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#3a6a3a' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), wardrobe: [], gear: [], can: D.CAN_CAP[1], tier: 1,
+    player: { x: 0, y: 0, face: 'down', moving: false, walk: 0, hat: 'cap', hatColor: '#3a6a3a' }, sel: 0, inv: new Array(C.INV_SIZE).fill(null), wardrobe: [], gear: [], sponsors: [], can: D.CAN_CAP[1], tier: 1,
     objs: {}, weeds: {}, leaves: {}, litter: {}, grass: {}, mulch: {}, beds: {}, covered: {}, watered: {}, bulbCredited: {}, bulbCreditedDay: {},
     disp: {}, orders: [], daystats: {}, rate: { sum: 0, n: 0 }, rateBonus: 0, ratingHist: [], rating: 3,
     visitors: [], vseq: 0, peafowl: [], peafowlInBeds: {}, attend: 0, wedding: null, feedersDay: -99, feederFilled: {}, fairy: null,
@@ -82,6 +83,8 @@ const tulipDesignFor = (gm, bed, x, y, year) => WORLD.tulipDesign(bed, x, y, yea
 export function attach(S) {
   S.wardrobe = Array.isArray(S.wardrobe) ? S.wardrobe : [];
   S.gear = Array.isArray(S.gear) ? S.gear : [];
+  S.sponsors = Array.isArray(S.sponsors) ? S.sponsors : [];
+  if (S.gear.includes('thermos')) S.maxEnergy = Math.max(S.maxEnergy || D.MAX_ENERGY, D.MAX_ENERGY + 15);
   const gm = { S, world: null, nav: makeNav(), navVersion: 0, events: [] };
   rebuildWorld(gm);
   return gm;
@@ -596,7 +599,35 @@ export function wearHat(gm, id) {
   toast(gm, `You put on the ${def.name.toLowerCase()}.`);
   return true;
 }
-export function shopList(S, id) { return D.SHOPS[id].stock.map(([item, price]) => ({ id: item, price })); }
+export function shopList(S, id) {
+  const list = D.SHOPS[id].stock.map(([item, price]) => ({ id: item, price }));
+  if (id === 'cafe' && (D.inEvent('lights', cal.doy(S)) || cal.season(S) === 'wi')) list.push({ id: 'cocoa', price: 4 });
+  return list;
+}
+export function buyGear(gm, id) {
+  const S = gm.S, g = D.GEAR[id];
+  if (!g) return false;
+  if (!cal.shopOpen(S, 'gift')) { toast(gm, 'Closed right now.'); return false; }
+  S.gear = Array.isArray(S.gear) ? S.gear : [];
+  if (S.gear.includes(id)) { toast(gm, `You already own ${g.name}.`); return false; }
+  if (S.gear.length >= 3) { toast(gm, 'Personal grounds gear is already complete.'); return false; }
+  if (S.money < g.price) { toast(gm, 'Not enough money.', 'warn'); sound(gm, 'nope'); return false; }
+  S.money -= g.price; S.gear.push(id);
+  if (id === 'thermos') { S.maxEnergy = D.MAX_ENERGY + 15; S.energy = Math.min(S.maxEnergy, S.energy + 15); }
+  sound(gm, 'coin'); toast(gm, `Equipped ${g.name} (Personal Gear).`, 'good');
+  return true;
+}
+export function buySponsor(gm, id) {
+  const S = gm.S, sp = D.SPONSORSHIPS[id];
+  if (!sp) return false;
+  if (!cal.shopOpen(S, 'gift')) { toast(gm, 'Closed right now.'); return false; }
+  S.sponsors = Array.isArray(S.sponsors) ? S.sponsors : [];
+  if (S.sponsors.includes(id)) { toast(gm, 'Already dedicated.'); return false; }
+  if (S.money < sp.price) { toast(gm, 'Not enough money.', 'warn'); sound(gm, 'nope'); return false; }
+  S.money -= sp.price; S.sponsors.push(id);
+  sound(gm, 'coin'); toast(gm, `Recorded ${sp.name} in your Year ledger (game fiction).`, 'good');
+  return true;
+}
 export function buy(gm, shop, id, n = 1) {
   const S = gm.S;
   const e = shopList(S, shop).find((x) => x.id === id);
@@ -729,7 +760,8 @@ export function sleep(gm, opts = {}) {
   const ordersDone = S.orders.filter((o) => o.done).length;
   const actions = Object.values(S.daystats || {}).reduce((a, b) => a + (b || 0), 0);
   sum.wage = (ordersDone >= 1 || actions >= 5) ? D.WAGE : (actions > 0 || S.time > 720) ? 32 : 0;
-  S.money += sum.wage; S.earned += sum.wage;
+  sum.excellence = (rating != null && rating >= 4 && sum.wage === D.WAGE) ? (rating >= 4.5 ? D.EXCELLENCE_BONUS + 10 : D.EXCELLENCE_BONUS) : 0;
+  S.money += sum.wage + sum.excellence; S.earned += sum.wage + sum.excellence;
   if (opts.passOut) { sum.lost = 20; S.money = Math.max(0, S.money - 20); }
   if (rating != null) { S.ratingHist.push(rating); if (S.ratingHist.length > 14) S.ratingHist.shift(); S.rating = Math.round(S.ratingHist.reduce((a, b) => a + b, 0) / S.ratingHist.length * 10) / 10; S.ys.ratingSum += rating; S.ys.ratingDays++; }
   S.ys.orders += S.orders.length; S.ys.ordersDone += S.orders.filter((o) => o.done).length; S.stats.orders += S.orders.filter((o) => o.done).length;

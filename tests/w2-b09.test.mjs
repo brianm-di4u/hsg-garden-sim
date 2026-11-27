@@ -242,4 +242,107 @@ export const tests = [
       t.expect(ratioT3 > 1.63 && ratioT3 < 1.67, `Tier-3 paved utility cart is 1.65x off-path (ratio ${ratioT3.toFixed(3)})`);
     },
   },
+  {
+    name: 'W1-S2-03: Holiday Lights/Winter cocoa stock, 3 non-inventory Personal Gear upgrades, game-fiction plaques, and +$15 excellence bonus',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Cocoa ($4) stocked at Chipmunk Cafe during Holiday Lights & Winter, absent in Spring.
+      await garden(t, { seed: 7, day: yd('sp', 5), at: 'cafeFront', time: 700, money: 50 });
+      t.equal(await t.game('act', 'buy', 'cafe', 'cocoa', 1), false, 'cocoa is not stocked in Spring');
+
+      await garden(t, { seed: 7, day: yd('fa', 26), at: 'cafeFront', time: 1100, money: 50 });
+      t.equal(await t.game('act', 'buy', 'cafe', 'cocoa', 1), true, 'cocoa ($4) is purchasable at Chipmunk Cafe on Holiday Lights evening');
+      let s = await t.state();
+      t.equal(s.money, 46, 'cocoa costs $4');
+      t.expect(s.inv.some((i) => i.id === 'cocoa'), 'cocoa added to Pack');
+
+      await garden(t, { seed: 7, day: yd('wi', 20), at: 'cafeFront', time: 700, money: 50 });
+      t.equal(await t.game('act', 'buy', 'cafe', 'cocoa', 1), true, 'cocoa ($4) is also stocked in Winter');
+
+      // 2) GardenShop shows 3 non-inventory Personal Grounds Gear upgrades + game-fiction Crew Commemorative Plaques.
+      await garden(t, { seed: 7, day: 5, at: 'welcomeFront', time: 660, money: 2500 });
+      await t.page.evaluate(() => { window.__gwApp.gm && window.__game.act('useAt', 91, 46); });
+      s = await t.state();
+      t.equal(s.modal, 'shop', 'interacting with Welcome Center opens GardenShop');
+      const shopTxt = await t.page.textContent('#screen');
+      t.expect(/Trail Boots/.test(shopTxt) && /Insulated Thermos/.test(shopTxt) && /Rain Slicker/.test(shopTxt), 'GardenShop lists all 3 Personal Grounds Gear upgrades');
+      t.expect(/game fiction/i.test(shopTxt) && /not affiliated with Garvan's real donor program/i.test(shopTxt), 'Commemorative plaques are clearly labeled as game fiction (Owner Decision 106)');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'GardenShop with Gear & Plaques passes WCAG contrast');
+      await t.checkLayout();
+      await t.shot('w2-b09-gardenshop-sinks');
+
+      const invCount0 = s.inv.length;
+      await click(t, 'buyGear', 'boots');
+      await click(t, 'buyGear', 'thermos');
+      await click(t, 'buyGear', 'slicker');
+      await click(t, 'buySponsor', 'bluebird');
+      s = await t.state();
+      t.equal(s.gear, ['boots', 'thermos', 'slicker'], 'all 3 Personal Gear items stored in non-inventory S.gear');
+      t.equal(s.sponsors, ['bluebird'], 'commemorative plaque stored in S.sponsors');
+      t.equal(s.inv.length, invCount0, 'gear and plaques consume 0 Pack slots');
+      t.equal(s.maxEnergy, 115, 'Insulated Thermos raises maxEnergy to 115');
+      t.equal(s.money, 2500 - 180 - 280 - 400 - 250, 'exact wage sink deduction ($1,110)');
+      await t.game('act', 'closeAll');
+
+      // 3a) Trail Boots: +10% off-path walking speed without stacking onto paved stride.
+      await garden(t, { seed: 7, day: 2, time: 600, tx: 66, ty: 42 });
+      const x0Base = (await t.state()).player.x;
+      await holdKey(t, 'ArrowLeft', 20);
+      const dxBase = x0Base - (await t.state()).player.x;
+
+      await garden(t, { seed: 7, day: 2, time: 600, tx: 66, ty: 42, money: 500 });
+      await t.game('act', 'buyGear', 'boots');
+      const x0Boots = (await t.state()).player.x;
+      await holdKey(t, 'ArrowLeft', 20);
+      const dxBoots = x0Boots - (await t.state()).player.x;
+      const ratioBoots = dxBoots / dxBase;
+      t.expect(ratioBoots > 1.08 && ratioBoots < 1.12, `Trail Boots give +10% off-path speed (ratio ${ratioBoots.toFixed(3)})`);
+
+      // 3b) Rain Slicker: eliminates +0.5 storm energy drag.
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 600, weather: 'storm', money: 500 });
+      await t.game('setState', { weeds: { '88,53': 1, '89,53': 1 } });
+      const eStorm0 = (await t.state()).energy;
+      await useOn(t, 'trowel', 88, 53);
+      const dragCost = +(eStorm0 - (await t.state()).energy).toFixed(2);
+      t.equal(dragCost, 1.5, 'without Rain Slicker, storm adds +0.5 energy drag on trowel (1.5 total)');
+      await t.game('act', 'buyGear', 'slicker');
+      const eSlick0 = (await t.state()).energy;
+      await useOn(t, 'trowel', 89, 53);
+      const slickCost = +(eSlick0 - (await t.state()).energy).toFixed(2);
+      t.equal(slickCost, 1.0, 'with Rain Slicker, storm extra energy drag is eliminated (1.0 total)');
+
+      // 4) Daily excellence bonus: +$15 at 4.0-4.4★, +$25 at 4.5★+ on an active shift; $0 when < 4.0.
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 1000, money: 100 });
+      await t.page.evaluate(() => {
+        const S = window.__gwApp.gm.S;
+        S.orders = [{ id: 'x', type: 'weed', zone: null, n: 1, prog: 1, done: true, pay: 8, title: 'Test', unit: 'tiles' }];
+        S.rate = { sum: 252, n: 3 }; // 4.2★ -> +$15
+      });
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.summary.excellence, 15, '4.2★ active shift pays +$15 daily excellence bonus');
+      t.equal(s.money, 100 + 96 + 15, 'money reflects $96 wage + $15 excellence bonus');
+
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 1000, money: 100 });
+      await t.page.evaluate(() => {
+        const S = window.__gwApp.gm.S;
+        S.orders = [{ id: 'x', type: 'weed', zone: null, n: 1, prog: 1, done: true, pay: 8, title: 'Test', unit: 'tiles' }];
+        S.rate = { sum: 276, n: 3 }; // 4.6★ -> +$25
+      });
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.summary.excellence, 25, '4.6★ spotless active shift pays +$25 daily excellence bonus');
+      t.equal(s.money, 100 + 96 + 25, 'money reflects $96 wage + $25 excellence bonus');
+
+      await garden(t, { seed: 7, day: 3, at: 'start', time: 1000, money: 100 });
+      await t.page.evaluate(() => {
+        const S = window.__gwApp.gm.S;
+        S.orders = [{ id: 'x', type: 'weed', zone: null, n: 1, prog: 1, done: true, pay: 8, title: 'Test', unit: 'tiles' }];
+        S.rate = { sum: 180, n: 3 }; // 3.0★ < 4.0
+      });
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.summary.excellence, 0, '3.0★ shift pays $0 excellence bonus');
+    },
+  },
 ];
