@@ -35,23 +35,21 @@ export function plantSprite(o, L, u, x, y) {
         ell(g, cx - u * 0.03, by - u * 1.06, u * 0.05, u * 0.08, hi); break;
       }
       case 'bonsai': {
-        // Low weathered-cedar slat display bench under each Weyerhaeuser Bonsai pot.
-        ell(g, cx, by - u * 0.02, u * 0.44, u * 0.08, rgba('#2a2018', 0.24));
-        for (const lx of [-0.34, 0.25]) { F(g, cx + lx * u, by - u * 0.19, u * 0.09, u * 0.17, '#64462c'); F(g, cx + lx * u, by - u * 0.19, u * 0.032, u * 0.16, '#8f6944'); }
-        F(g, cx - u * 0.43, by - u * 0.27, u * 0.86, u * 0.1, '#8d6640');
-        for (let i = 0; i < 3; i++) F(g, cx - u * 0.42, by - u * (0.27 - i * 0.032), u * 0.84, u * 0.024, i === 0 ? '#b88f60' : i === 1 ? '#9d744b' : '#7a5634');
-        g.strokeStyle = gl; g.lineWidth = lw * 0.85; g.strokeRect(cx - u * 0.43, by - u * 0.27, u * 0.86, u * 0.1);
-        const py = by - u * 0.23;
-        poly(g, [[cx - u * 0.28, py - u * 0.21], [cx + u * 0.28, py - u * 0.21], [cx + u * 0.21, py - u * 0.02], [cx - u * 0.21, py - u * 0.02]], '#5a4e68', gl, lw);
-        poly(g, [[cx + u * 0.02, py - u * 0.21], [cx + u * 0.28, py - u * 0.21], [cx + u * 0.21, py - u * 0.02], [cx + u * 0.02, py - u * 0.02]], rgba('#2c2436', 0.34));
-        F(g, cx - u * 0.29, py - u * 0.23, u * 0.58, u * 0.045, '#847696');
-        F(g, cx - u * 0.27, py - u * 0.23, u * 0.29, u * 0.02, rgba('#dcd4e8', 0.45));
-        ell(g, cx, py - u * 0.22, u * 0.23, u * 0.045, '#4b6834');
-        g.lineCap = 'round';
-        qc(g, cx, py - u * 0.21, cx - u * 0.19, py - u * 0.39, cx + u * 0.04, py - u * 0.54, '#4e331e', u * 0.072);
-        qc(g, cx - u * 0.02, py - u * 0.22, cx - u * 0.2, py - u * 0.4, cx + u * 0.02, py - u * 0.54, '#8b6644', u * 0.026);
-        for (const [ox, oy, rx, ry] of [[-0.17, 0.5, 0.17, 0.088], [0.14, 0.58, 0.16, 0.084], [0.01, 0.7, 0.18, 0.092]]) pad(g, cx + ox * u, py - oy * u, rx * u, ry * u, lf, lw * 0.85, gl);
-        break;
+        g.save(); g.translate(cx, by); g.scale(u, u);
+        ell(g, 0, -0.02, 0.44, 0.08, rgba('#2a2018', 0.24));
+        for (const lx of [-0.34, 0.25]) { F(g, lx, -0.19, 0.09, 0.17, '#64462c'); F(g, lx, -0.19, 0.032, 0.16, '#8f6944'); }
+        F(g, -0.43, -0.27, 0.86, 0.1, '#8d6640');
+        for (let i = 0; i < 3; i++) F(g, -0.42, -0.27 + i * 0.032, 0.84, 0.024, ['#b88f60', '#9d744b', '#7a5634'][i]);
+        g.strokeStyle = gl; g.lineWidth = lw * 0.85 / u; g.strokeRect(-0.43, -0.27, 0.86, 0.1);
+        const py = -0.23, lw2 = lw / u;
+        poly(g, [[-0.28, py - 0.21], [0.28, py - 0.21], [0.21, py - 0.02], [-0.21, py - 0.02]], '#5a4e68', gl, lw2);
+        poly(g, [[0.02, py - 0.21], [0.28, py - 0.21], [0.21, py - 0.02], [0.02, py - 0.02]], rgba('#2c2436', 0.34));
+        F(g, -0.29, py - 0.23, 0.58, 0.045, '#847696'); F(g, -0.27, py - 0.23, 0.29, 0.02, rgba('#dcd4e8', 0.45));
+        ell(g, 0, py - 0.22, 0.23, 0.045, '#4b6834'); g.lineCap = 'round';
+        qc(g, 0, py - 0.21, -0.19, py - 0.39, 0.04, py - 0.54, '#4e331e', 0.072);
+        qc(g, -0.02, py - 0.22, -0.2, py - 0.4, 0.02, py - 0.54, '#8b6644', 0.026);
+        for (const [ox, oy, rx, ry] of [[-0.17, 0.5, 0.17, 0.088], [0.14, 0.58, 0.16, 0.084], [0.01, 0.7, 0.18, 0.092]]) pad(g, ox, py - oy, rx, ry, lf, lw2 * 0.85, gl);
+        g.restore(); break;
       }
       case 'daylily': case 'fern': case 'daffodil': case 'wildflower': {
         g.lineCap = 'round';
@@ -289,23 +287,19 @@ export function drawWrap(g, x, y, u, lit, dark, t) {
   }
 }
 
-// Procedural 0.95u Ozark oxidized-copper path bollard matching vista-garvan.webp (Decision 110; lamp-led.webp pruned).
 export function bollardSprite(u, lit = false) {
   const w = Math.max(8, Math.round(u * 0.62)), h = Math.max(12, Math.round(u * 0.99));
   const c = cached(`bl|${lit ? 1 : 0}|${u}`, w, h, (g) => {
-    const cx = w / 2, by = h - u * 0.04, gl = glz(0.3), lw = Math.max(1, u * 0.02);
-    ell(g, cx, by - u * 0.03, u * 0.13, u * 0.055, '#594c40', gl, lw * 0.8);
-    F(g, cx - u * 0.045, by - u * 0.64, u * 0.09, u * 0.61, '#634733');
-    F(g, cx - u * 0.045, by - u * 0.64, u * 0.032, u * 0.6, '#967250');
-    F(g, cx + u * 0.02, by - u * 0.64, u * 0.025, u * 0.6, '#433022');
-    if (lit) ell(g, cx, by - u * 0.66, u * 0.2, u * 0.12, rgba('#ffe39c', 0.36));
-    F(g, cx - u * 0.07, by - u * 0.72, u * 0.14, u * 0.11, lit ? '#fff0b8' : '#b7c4ba');
-    F(g, cx - u * 0.07, by - u * 0.72, u * 0.05, u * 0.11, lit ? '#ffffff' : '#dce6df');
-    g.strokeStyle = gl; g.lineWidth = lw * 0.8; g.strokeRect(cx - u * 0.07, by - u * 0.72, u * 0.14, u * 0.11);
-    poly(g, [[cx - u * 0.24, by - u * 0.72], [cx, by - u * 0.94], [cx + u * 0.24, by - u * 0.72]], '#7d5638', gl, lw);
-    poly(g, [[cx - u * 0.24, by - u * 0.72], [cx, by - u * 0.94], [cx, by - u * 0.72]], '#b28255');
-    poly(g, [[cx + u * 0.04, by - u * 0.88], [cx + u * 0.2, by - u * 0.74], [cx + u * 0.09, by - u * 0.74]], rgba('#5f7d67', 0.55));
-    ell(g, cx, by - u * 0.94, u * 0.04, u * 0.03, '#b88a5a', gl, lw * 0.7);
+    const gl = glz(0.3), lw = Math.max(1 / u, 0.02);
+    g.save(); g.translate(w / 2, h - u * 0.04); g.scale(u, u);
+    ell(g, 0, -0.03, 0.13, 0.055, '#594c40', gl, lw * 0.8);
+    F(g, -0.045, -0.64, 0.09, 0.61, '#634733'); F(g, -0.045, -0.64, 0.032, 0.6, '#967250'); F(g, 0.02, -0.64, 0.025, 0.6, '#433022');
+    if (lit) ell(g, 0, -0.66, 0.2, 0.12, rgba('#ffe39c', 0.36));
+    F(g, -0.07, -0.72, 0.14, 0.11, lit ? '#fff0b8' : '#b7c4ba'); F(g, -0.07, -0.72, 0.05, 0.11, lit ? '#fff' : '#dce6df');
+    g.strokeStyle = gl; g.lineWidth = lw * 0.8; g.strokeRect(-0.07, -0.72, 0.14, 0.11);
+    poly(g, [[-0.24, -0.72], [0, -0.94], [0.24, -0.72]], '#7d5638', gl, lw); poly(g, [[-0.24, -0.72], [0, -0.94], [0, -0.72]], '#b28255');
+    poly(g, [[0.04, -0.88], [0.2, -0.74], [0.09, -0.74]], rgba('#5f7d67', 0.55)); ell(g, 0, -0.94, 0.04, 0.03, '#b88a5a', gl, lw * 0.7);
+    g.restore();
   });
   return { c, ox: -w / 2, oy: -h + u * 0.04, hUnits: 0.95 };
 }

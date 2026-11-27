@@ -1,42 +1,21 @@
-// Procedural art: ground tiles, buildings, people, plants, objects and item icons.
-// Everything is drawn with Canvas 2D paths into cached canvases. `u` = one tile in device pixels.
 import { G } from '../sim/world.js';
 import { noise } from '../sim/rng.js';
 import { mix, shade, rgba, SURFACE_SHADER_CONFIG } from './palette.js';
 import { SKINS, ITEMS, TULIP_BADGES } from '../sim/data.js';
-
-const pinned = new Map();
-const dynamic = new Map();
-const urlCache = new Map();
+const pinned = new Map(), dynamic = new Map(), urlCache = new Map();
 export const DYNAMIC_CACHE_CAP = 768;
 const isPinnedKey = (k) => k.startsWith('tex|') || k.startsWith('img|bld-') || k.startsWith('snow|') || k.startsWith('i|') || k.startsWith('lbl|');
-
 export function clearArt() { pinned.clear(); dynamic.clear(); urlCache.clear(); }
 export function hasCached(k) { return pinned.has(k) || dynamic.has(k); }
 export function cached(k, w, h, draw) {
   if (isPinnedKey(k)) {
-    let c = pinned.get(k);
-    if (c) return c;
-    c = document.createElement('canvas');
-    c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
-    draw(c.getContext('2d'));
-    pinned.set(k, c);
-    return c;
+    let c = pinned.get(k); if (c) return c;
+    c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); draw(c.getContext('2d')); pinned.set(k, c); return c;
   }
   let c = dynamic.get(k);
-  if (c) {
-    dynamic.delete(k);
-    dynamic.set(k, c);
-    return c;
-  }
-  c = document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
-  draw(c.getContext('2d'));
-  dynamic.set(k, c);
-  while (dynamic.size > DYNAMIC_CACHE_CAP) {
-    const oldest = dynamic.keys().next().value;
-    dynamic.delete(oldest);
-  }
+  if (c) { dynamic.delete(k); dynamic.set(k, c); return c; }
+  c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); draw(c.getContext('2d')); dynamic.set(k, c);
+  while (dynamic.size > DYNAMIC_CACHE_CAP) dynamic.delete(dynamic.keys().next().value);
   return c;
 }
 export const artCacheSize = () => pinned.size + dynamic.size;
@@ -284,16 +263,12 @@ export function objSprite(o, P, u) {
       case 'sign': R(ctx, cx - u * 0.05, by - u * 0.8, u * 0.1, u * 0.75, '#4a3a2a'); rr(ctx, cx - u * 0.42, by - u * 1.12, u * 0.84, u * 0.46, u * 0.05); ctx.fillStyle = '#2f4a34'; ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ede3c8'; for (let i = 0; i < 3; i++) ctx.fillRect(cx - u * 0.3, by - u * (1.0 - i * 0.11), u * (0.6 - i * 0.12), Math.max(1, u * 0.04)); break;
       case 'feeder': R(ctx, cx - u * 0.04, by - u * 1.0, u * 0.08, u * 0.95, '#464440'); poly(ctx, [[cx - u * 0.26, by - u * 1.0], [cx, by - u * 1.25], [cx + u * 0.26, by - u * 1.0]], '#7a5a3a', gl, lw); poly(ctx, [[cx - u * 0.26, by - u * 1.0], [cx, by - u * 1.25], [cx, by - u * 1.0]], '#98724e'); R(ctx, cx - u * 0.16, by - u * 1.0, u * 0.32, u * 0.28, rgba('#cfe0e0', 0.9)); R(ctx, cx - u * 0.13, by - u * 0.86, u * 0.26, u * 0.12, '#c8a050'); break;
       case 'venue': {
-        // Walkable inlaid Ouachita sandstone ceremony medallion (replaces floating white table).
         const vy = by - u * 0.28;
         ell(ctx, cx, vy + u * 0.03, u * 0.5, u * 0.26, rgba('#2a241c', 0.24));
-        ell(ctx, cx, vy, u * 0.48, u * 0.24, '#cfc6b2');
-        ctx.strokeStyle = gl; ctx.lineWidth = lw; ctx.stroke();
-        ell(ctx, cx, vy, u * 0.36, u * 0.18, '#dcd4c2');
-        ctx.strokeStyle = '#7e705c'; ctx.lineWidth = Math.max(1, u * 0.022); ctx.stroke();
+        ell(ctx, cx, vy, u * 0.48, u * 0.24, '#cfc6b2'); ctx.strokeStyle = gl; ctx.lineWidth = lw; ctx.stroke();
+        ell(ctx, cx, vy, u * 0.36, u * 0.18, '#dcd4c2'); ctx.strokeStyle = '#7e705c'; ctx.lineWidth = Math.max(1, u * 0.022); ctx.stroke();
         for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ell(ctx, cx + Math.cos(a) * u * 0.2, vy + Math.sin(a) * u * 0.1, u * 0.045, u * 0.024, i % 2 ? '#b8a88e' : '#e8e0cf'); }
-        ell(ctx, cx, vy, u * 0.09, u * 0.048, '#a68c5c');
-        break;
+        ell(ctx, cx, vy, u * 0.09, u * 0.048, '#a68c5c'); break;
       }
       case 'pergola': for (const s of [-1, 1]) R(ctx, cx + s * u * 0.6 - u * 0.06, by - u * 1.3, u * 0.12, u * 1.25, '#e8e0d0'); for (let i = 0; i < 5; i++) R(ctx, cx - u * 0.75, by - u * (1.38 - i * 0.04) - i * u * 0.02, u * 1.5, u * 0.07, '#d8d0c0'); for (let i = 0; i < 6; i++) { ell(ctx, cx + (i - 2.5) * u * 0.25, by - u * 1.45, u * 0.12, u * 0.08, '#4a7a3a'); ell(ctx, cx + (i - 2.5) * u * 0.25 - u * 0.03, by - u * 1.47, u * 0.06, u * 0.04, '#6fa04e'); } break;
       case 'fairy': for (const [ox, s, c] of [[-0.35, 0.3, '#e8c8a0'], [0, 0.4, '#d8a8c8'], [0.32, 0.28, '#c8d8a0']]) { R(ctx, cx + ox * u - s * u / 2, by - u * 0.1 - s * u, s * u, s * u, c); poly(ctx, [[cx + ox * u - s * u * 0.65, by - u * 0.1 - s * u], [cx + ox * u, by - u * 0.15 - s * u * 1.7], [cx + ox * u + s * u * 0.65, by - u * 0.1 - s * u]], '#8a4a3a', gl, lw); } break;

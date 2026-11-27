@@ -1,6 +1,3 @@
-// The rules. One serializable state object (gm.S) plus derived data (world, nav, indexes). No DOM here, so
-// tools/balance.mjs can run the same code in Node. Garden upkeep, displays, orders and the crowd live in their
-// own modules; this one runs the day, the player, the staff and the buildings.
 import { rnd, stream, ri, pick, chance, hash } from './rng.js';
 import * as D from './data.js';
 import { buildWorld, gardenPlantings, W, H, G, groundBlocks, isWater, isPaved, ZONES, ZONE_INDEX } from './world.js';
@@ -12,91 +9,26 @@ import * as disp from './displays.js';
 import * as orders from './orders.js';
 import * as crowd from './crowd.js';
 import * as WORLD from './world.js';
-
-export const key = C.key;
-export const count = C.count;
-export const matches = C.matches;
-export const addItem = C.addItem;
-export const removeItem = C.removeItem;
-export const selected = C.selected;
-export const swapSlots = C.swapSlots;
+export const { key, count, matches, addItem, removeItem, selected, swapSlots, ground, objAt, blocked, placeOf, target, HOTBAR, zoneAt, markerAt, canSpend } = C;
+export const { season, dayOfSeason, yearNo, clock, clockOf, dateLabel, realDate, hours, isOpen, shopOpen, darkness, doy, eventsAround } = cal;
+export const { zoneStats, plantLook, bedLook, tulipProgress, needsPrune, forecastDay } = garden;
+export const { phase, canInstall, counts, pieceState, lit, SHOWS } = disp;
+export const { goals, progressText } = orders;
+export const { visitorLook, peafowlAt, attendance, livePulse, lowestVisitorZone } = crowd;
+export const { tulipDesign } = WORLD;
 export function moveToHotbar(S, fromIdx) {
   if (fromIdx < C.HOTBAR || fromIdx >= S.inv.length || !S.inv[fromIdx]) return -1;
   let dst = S.inv.slice(0, C.HOTBAR).findIndex((it) => !it);
   if (dst < 0) dst = Math.max(0, Math.min(C.HOTBAR - 1, S.sel || 0));
-  swapSlots(S, fromIdx, dst);
-  S.sel = dst;
-  return dst;
+  swapSlots(S, fromIdx, dst); S.sel = dst; return dst;
 }
-export const ground = C.ground;
-export const objAt = C.objAt;
-export const blocked = C.blocked;
-export const placeOf = C.placeOf;
-export const target = C.target;
-export const HOTBAR = C.HOTBAR;
-export const zoneAt = C.zoneAt;
-export const markerAt = C.markerAt;
-export const canSpend = C.canSpend;
-export const season = cal.season;
-export const dayOfSeason = cal.dayOfSeason;
-export const yearNo = cal.yearNo;
-export const clock = cal.clock;
-export const clockOf = cal.clockOf;
-export const dateLabel = cal.dateLabel;
-export const realDate = cal.realDate;
-export const hours = cal.hours;
-export const isOpen = cal.isOpen;
-export const shopOpen = cal.shopOpen;
-export const darkness = cal.darkness;
-export const doy = cal.doy;
-export const eventsAround = cal.eventsAround;
-export const zoneStats = garden.zoneStats;
-export const plantLook = garden.plantLook;
-export const bedLook = garden.bedLook;
-export const tulipProgress = garden.tulipProgress;
-export const needsPrune = garden.needsPrune;
-export const phase = disp.phase;
-export const canInstall = disp.canInstall;
-export const counts = disp.counts;
-export const pieceState = disp.pieceState;
-export const lit = disp.lit;
-export const SHOWS = disp.SHOWS;
-export const goals = orders.goals;
-export const progressText = orders.progressText;
-export const visitorLook = crowd.visitorLook;
-export const peafowlAt = crowd.peafowlAt;
-export const attendance = crowd.attendance;
-export const livePulse = crowd.livePulse;
-export const lowestVisitorZone = crowd.lowestVisitorZone;
-export const forecastDay = garden.forecastDay;
-export const tulipDesign = WORLD.tulipDesign;
-
 const { emit, toast, sound } = C;
-export const VERSION = 2;
-export const SPEED = 4.5 / 60;          // base tiles per tick (4.5 tiles/s)
+export const VERSION = 2, SPEED = 4.5 / 60;
 const NPC_SPEED = 3 / 60;
 export const hearts = (pts) => Math.min(5, Math.floor(pts / 20));
-// Player speed in tiles/tick: low energy slows to 0.7x; paved trails grant a brisk 1.15x Year-1 stride,
-// and the Year-2+ utility cart rides at 1.45x on paved paths, roads, bridges, and boardwalks.
-export function walkSpeed(S, g) {
-  let sp = SPEED * (S.energy <= 15 ? 0.7 : 1);
-  if (isPaved(g)) sp *= S.tier >= 2 ? 1.45 : 1.15;
-  return sp;
-}
-// Post-closing Field Radio clock-out: available anywhere on the grounds once the gates have closed
-// (6:00 PM on regular and closed days; 9:30 PM on Holiday Lights evenings).
-export function canRadioClockOut(S) {
-  const h = cal.hours(S);
-  const cutoff = h.mode === 'closed' ? 1080 : h.close;
-  return S.time >= cutoff;
-}
-export function radioClockOut(gm) {
-  if (!canRadioClockOut(gm.S)) {
-    toast(gm, 'Field radio clock-out opens after closing time.', 'warn');
-    return null;
-  }
-  return sleep(gm, { viaRadio: true });
-}
+export function walkSpeed(S, g) { let sp = SPEED * (S.energy <= 15 ? 0.7 : 1); if (isPaved(g)) sp *= S.tier >= 2 ? 1.45 : 1.15; return sp; }
+export function canRadioClockOut(S) { const h = cal.hours(S); return S.time >= (h.mode === 'closed' ? 1080 : h.close); }
+export function radioClockOut(gm) { if (!canRadioClockOut(gm.S)) { toast(gm, 'Field radio clock-out opens after closing time.', 'warn'); return null; } return sleep(gm, { viaRadio: true }); }
 
 // ---------- creation ----------
 export function newGame(opts = {}) {

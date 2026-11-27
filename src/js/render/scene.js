@@ -64,15 +64,11 @@ function chunkCanvas(gm, cx, cy, P) {
   else for (let y = cy * CHUNK; y < Math.min(H, (cy + 1) * CHUNK); y++) for (let x = cx * CHUNK; x < Math.min(W, (cx + 1) * CHUNK); x++) {
     drawGround(ctx, at(x, y), x, y, u, P, { n: at(x, y - 1), s: at(x, y + 1), w: at(x - 1, y), e: at(x + 1, y) });
   }
-  // Bridges, the canopy walk and the model-train rails over the ground.
   for (let y = cy * CHUNK - 1; y < Math.min(H, (cy + 1) * CHUNK + 1); y++) for (let x = cx * CHUNK - 1; x < Math.min(W, (cx + 1) * CHUNK + 1); x++) {
     const v = at(x, y);
     if (v === G.BRIDGE || v === G.BOARDWALK || v === G.RAIL) tileOverlay(ctx, v, x, y, u, at, gm);
   }
-  // Whole-environment Garvan vignettes (clipped to chunk): Maintenance Yard fence/bales/ruts, Bonsai gravel apron,
-  // Sugg Model Train miniature brick kiln & lumber mill, and Perry Overlook west stone parapet.
-  ctx.save();
-  ctx.beginPath(); ctx.rect(cx * CHUNK * u, cy * CHUNK * u, CHUNK * u, CHUNK * u); ctx.clip();
+  ctx.save(); ctx.beginPath(); ctx.rect(cx * CHUNK * u, cy * CHUNK * u, CHUNK * u, CHUNK * u); ctx.clip();
   envVignettes(ctx, cx, cy, u, snow);
   for (const b of gm.world.buildings) {
     if (b.x + b.w + 2 < cx * CHUNK || b.x - 2 > (cx + 1) * CHUNK || b.y + b.h + 1 < cy * CHUNK || b.y - 3 > (cy + 1) * CHUNK) continue;
@@ -330,22 +326,17 @@ function fixedEntry(ctx, gm, f, P, u) {
   return { y: f.y + 0.95, d: () => ctx.drawImage(objSprite(f, P, u), (f.x - 0.3) * u, (f.y - 0.6) * u) };
 }
 function weddingSetup(ctx, f, u) {
-  // Woven cream aisle runner with warm gold trim and scattered rose petals leading to the floral ceremony arch.
-  const rx = (f.x + 0.16) * u, ry = (f.y + 0.35) * u, rw = u * 0.68, rh = u * 2.15;
-  ctx.fillStyle = 'rgba(24,20,14,0.18)'; ctx.fillRect(rx + u * 0.03, ry + u * 0.03, rw, rh);
-  ctx.fillStyle = '#f6f1e4'; ctx.fillRect(rx, ry, rw, rh);
-  ctx.fillStyle = '#d4af5e'; ctx.fillRect(rx + u * 0.05, ry, u * 0.04, rh); ctx.fillRect(rx + rw - u * 0.09, ry, u * 0.04, rh);
-  ctx.strokeStyle = 'rgba(180,164,132,0.35)'; ctx.lineWidth = Math.max(1, u * 0.015);
-  for (let i = 1; i < 9; i++) { const yy = ry + rh * i / 9; ctx.beginPath(); ctx.moveTo(rx + u * 0.09, yy); ctx.lineTo(rx + rw - u * 0.09, yy); ctx.stroke(); }
-  for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f2b8c4' : '#fffaf2'; ctx.beginPath(); ctx.ellipse(rx + rw * (0.2 + (i * 0.29) % 0.6), ry + rh * (0.12 + i * 0.11), u * 0.045, u * 0.03, i, 0, 7); ctx.fill(); }
-  // Two chair banks flanking the aisle runner.
-  for (let r = 0; r < 2; r++) for (const ox of [-0.95, -0.5, 1.15, 1.6]) {
-    const cx = (f.x + ox) * u, cy = (f.y + 1.45 + r * 0.62) * u;
-    ctx.fillStyle = '#f4f0ea'; ctx.fillRect(cx, cy - u * 0.3, u * 0.3, u * 0.3);
-    ctx.fillStyle = '#c8c0b0'; ctx.fillRect(cx, cy - u * 0.42, u * 0.3, u * 0.12);
-  }
-  ctx.strokeStyle = '#f4f0ea'; ctx.lineWidth = u * 0.1; ctx.beginPath(); ctx.arc((f.x + 0.5) * u, (f.y + 0.2) * u, u * 0.6, Math.PI, 0); ctx.stroke();
-  for (let i = 0; i < 7; i++) { const a = Math.PI + i / 6 * Math.PI; ctx.fillStyle = i % 2 ? '#f2c4cc' : '#ffffff'; ctx.beginPath(); ctx.arc((f.x + 0.5) * u + Math.cos(a) * u * 0.6, (f.y + 0.2) * u + Math.sin(a) * u * 0.6, u * 0.1, 0, 7); ctx.fill(); }
+  ctx.save(); ctx.translate(f.x * u, f.y * u); ctx.scale(u, u);
+  const fr = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  fr(0.19, 0.38, 0.68, 2.15, 'rgba(24,20,14,0.18)'); fr(0.16, 0.35, 0.68, 2.15, '#f6f1e4');
+  fr(0.21, 0.35, 0.04, 2.15, '#d4af5e'); fr(0.75, 0.35, 0.04, 2.15, '#d4af5e');
+  ctx.strokeStyle = 'rgba(180,164,132,0.35)'; ctx.lineWidth = Math.max(1 / u, 0.015);
+  for (let i = 1; i < 9; i++) { const y = 0.35 + 2.15 * i / 9; ctx.beginPath(); ctx.moveTo(0.25, y); ctx.lineTo(0.75, y); ctx.stroke(); }
+  for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f2b8c4' : '#fffaf2'; ctx.beginPath(); ctx.ellipse(0.3 + ((i * 0.29) % 0.6) * 0.68, 0.35 + (0.12 + i * 0.11) * 2.15, 0.045, 0.03, i, 0, 7); ctx.fill(); }
+  for (let r = 0; r < 2; r++) for (const ox of [-0.95, -0.5, 1.15, 1.6]) { const cy = 1.45 + r * 0.62; fr(ox, cy - 0.3, 0.3, 0.3, '#f4f0ea'); fr(ox, cy - 0.42, 0.3, 0.12, '#c8c0b0'); }
+  ctx.strokeStyle = '#f4f0ea'; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.arc(0.5, 0.2, 0.6, Math.PI, 0); ctx.stroke();
+  for (let i = 0; i < 7; i++) { const a = Math.PI + i / 6 * Math.PI; ctx.fillStyle = i % 2 ? '#f2c4cc' : '#fff'; ctx.beginPath(); ctx.arc(0.5 + Math.cos(a) * 0.6, 0.2 + Math.sin(a) * 0.6, 0.1, 0, 7); ctx.fill(); }
+  ctx.restore();
 }
 function dog(ctx, v, u, now) {
   const dx = v.face === 'left' ? 0.6 : v.face === 'right' ? -0.6 : 0.5, x = (v.x + dx) * u, y = (v.y + 0.05) * u, bob = R.reduced ? 0 : Math.sin(now / 90 + v.id) * u * 0.02;
@@ -428,7 +419,7 @@ function footing(ctx, b, u, snow = false) {
     ctx.translate(cx, cy); ctx.scale(1, ry / rx);
     const gr = ctx.createRadialGradient(0, 0, rx * 0.16, 0, 0, rx);
     gr.addColorStop(0, `rgba(${rgb},${(baseA * 1.05).toFixed(3)})`); gr.addColorStop(0.58, `rgba(${rgb},${(baseA * 0.46).toFixed(3)})`); gr.addColorStop(1, `rgba(${rgb},0)`);
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, rx, 0, 7); ctx.fill();
   } else for (let i = 0; i < 3; i++) {
     const ix = (0.12 + i * 0.09) * u, fw = Math.max(u * 0.4, b.w * u - ix * 2), fh = Math.max(u * 0.24, (0.62 - i * 0.12) * u);
     ctx.fillStyle = `rgba(${rgb},${(baseA * (0.28 + i * 0.08)).toFixed(3)})`;
@@ -436,21 +427,14 @@ function footing(ctx, b, u, snow = false) {
   }
   if (F.doorMats && F.doorMats.includes(b.id) && b.door) {
     const dfx = { barn: 0.5, greenhouse: 0.5, welcome: 0.5, storage: 0.41, cafe: 0.38 }[b.id] ?? 0.5;
-    const mx = (b.x + b.w * dfx) * u, my = (b.y + b.h - 0.06) * u;
-    const mw = (b.id === 'barn' || b.id === 'storage' ? 1.78 : 1.38) * u, mh = u * 0.66, x0 = mx - mw / 2;
-    ctx.fillStyle = `rgba(${rgb},${(snow ? 0.14 : 0.24).toFixed(2)})`;
-    rpill(ctx, x0 - u * 0.04, my + u * 0.04, mw + u * 0.08, mh + u * 0.04, u * 0.12); ctx.fill();
-    ctx.fillStyle = snow ? '#cbc4b6' : '#c4ba9e';
-    rpill(ctx, x0, my, mw, mh, u * 0.1); ctx.fill();
-    const stones = [[0.04, 0.08, 0.44, 0.4, '#d6ceb8'], [0.51, 0.08, 0.45, 0.38, '#c8bea4'], [0.04, 0.52, 0.32, 0.4, '#bfb49a'], [0.39, 0.5, 0.57, 0.42, '#d2c9b2']];
-    for (const [sx, sy, sw, sh, col] of stones) {
-      ctx.fillStyle = col;
-      rpill(ctx, x0 + mw * sx, my + mh * sy, mw * sw, mh * sh, u * 0.05); ctx.fill();
-      ctx.fillStyle = 'rgba(248,244,232,0.34)';
-      ctx.fillRect(x0 + mw * sx + u * 0.03, my + mh * sy + u * 0.02, mw * sw - u * 0.06, Math.max(1, u * 0.025));
+    const mw = (b.id === 'barn' || b.id === 'storage' ? 1.78 : 1.38) * u, mh = u * 0.66, x0 = (b.x + b.w * dfx) * u - mw / 2, my = (b.y + b.h - 0.06) * u;
+    ctx.fillStyle = `rgba(${rgb},${(snow ? 0.14 : 0.24).toFixed(2)})`; rpill(ctx, x0 - u * 0.04, my + u * 0.04, mw + u * 0.08, mh + u * 0.04, u * 0.12); ctx.fill();
+    ctx.fillStyle = snow ? '#cbc4b6' : '#c4ba9e'; rpill(ctx, x0, my, mw, mh, u * 0.1); ctx.fill();
+    for (const [sx, sy, sw, sh, col] of [[0.04, 0.08, 0.44, 0.4, '#d6ceb8'], [0.51, 0.08, 0.45, 0.38, '#c8bea4'], [0.04, 0.52, 0.32, 0.4, '#bfb49a'], [0.39, 0.5, 0.57, 0.42, '#d2c9b2']]) {
+      ctx.fillStyle = col; rpill(ctx, x0 + mw * sx, my + mh * sy, mw * sw, mh * sh, u * 0.05); ctx.fill();
+      ctx.fillStyle = 'rgba(248,244,232,0.34)'; ctx.fillRect(x0 + mw * sx + u * 0.03, my + mh * sy + u * 0.02, mw * sw - u * 0.06, Math.max(1, u * 0.025));
     }
-    ctx.strokeStyle = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.28); ctx.lineWidth = Math.max(1, u * 0.02);
-    rpill(ctx, x0, my, mw, mh, u * 0.1); ctx.stroke();
+    ctx.strokeStyle = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.28); ctx.lineWidth = Math.max(1, u * 0.02); rpill(ctx, x0, my, mw, mh, u * 0.1); ctx.stroke();
   }
   ctx.restore();
 }
@@ -505,123 +489,72 @@ function tileOverlay(g, v, x, y, u, at, gm) {
   if (openN) railH(py, true); if (openS) railH(py + u * 0.88, false); if (openW) railV(px); if (openE) railV(px + u * 0.89);
 }
 function envVignettes(g, cx, cy, u, snow) {
-  const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = x0 + CHUNK, y1 = y0 + CHUNK;
-  const hit = (ax, ay, bx, by) => bx >= x0 - 1 && ax <= x1 + 1 && by >= y0 - 1 && ay <= y1 + 1;
-  const gl = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.3), lw = Math.max(1, u * 0.02);
+  const x0 = cx * CHUNK, y0 = cy * CHUNK, hit = (ax, ay, bx, by) => bx >= x0 - 1 && ax <= x0 + CHUNK + 1 && by >= y0 - 1 && ay <= y0 + CHUNK + 1;
+  const gl = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.3), lw = Math.max(1 / u, 0.02);
   const fr = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-  const railSpan = (ax, ay, bx, by) => {
-    const vert = ax === bx, n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay)));
-    g.strokeStyle = '#6c4b2e'; g.lineWidth = Math.max(2, u * 0.09); g.lineCap = 'round';
-    for (const off of [-0.08, 0.04]) { g.beginPath(); g.moveTo(ax * u + (vert ? off * u : 0), ay * u + (vert ? 0 : off * u)); g.lineTo(bx * u + (vert ? off * u : 0), by * u + (vert ? 0 : off * u)); g.stroke(); }
-    g.strokeStyle = '#a47d52'; g.lineWidth = Math.max(1, u * 0.032);
-    g.beginPath(); g.moveTo(ax * u, ay * u - u * 0.09); g.lineTo(bx * u, by * u - u * 0.09); g.stroke();
-    for (let i = 0; i <= n; i++) {
-      const px = (ax + (bx - ax) * i / n) * u, py = (ay + (by - ay) * i / n) * u;
-      fr(px - u * 0.07, py - u * 0.24, u * 0.14, u * 0.34, '#5a3d24'); fr(px - u * 0.07, py - u * 0.24, u * 0.05, u * 0.32, '#8b6440');
-    }
+  const rail = (ax, ay, bx, by) => {
+    const v = ax === bx, n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay)));
+    g.strokeStyle = '#6c4b2e'; g.lineWidth = Math.max(2 / u, 0.09); g.lineCap = 'round';
+    for (const o of [-0.08, 0.04]) { g.beginPath(); g.moveTo(ax + (v ? o : 0), ay + (v ? 0 : o)); g.lineTo(bx + (v ? o : 0), by + (v ? 0 : o)); g.stroke(); }
+    g.strokeStyle = '#a47d52'; g.lineWidth = Math.max(1 / u, 0.032); g.beginPath(); g.moveTo(ax, ay - 0.09); g.lineTo(bx, by - 0.09); g.stroke();
+    for (let i = 0; i <= n; i++) { const px = ax + (bx - ax) * i / n, py = ay + (by - ay) * i / n; fr(px - 0.07, py - 0.24, 0.14, 0.34, '#5a3d24'); fr(px - 0.07, py - 0.24, 0.05, 0.32, '#8b6440'); }
   };
-  // 1) Maintenance Yard split-rail perimeter fencing (3-tile north/west/SE gates), pine-straw bale stacks, coiled hose & SERVICE_WEST gravel ruts.
+  g.save(); g.scale(u, u);
   if (hit(78, 56, 118, 75)) {
-    g.save();
-    // Subtle gravel cart wheel ruts exiting SERVICE_WEST.
     const ruts = [[103.5, 67.5], [92.5, 67.5], [84.5, 63.5], [79.5, 57.5]];
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const [ox, oy, col, w] of [[0, -0.22, 'rgba(66,49,36,0.17)', 0.12], [0, 0.22, 'rgba(66,49,36,0.17)', 0.12], [0, 0, 'rgba(226,216,196,0.16)', 0.16]]) {
-      g.strokeStyle = col; g.lineWidth = u * w; g.beginPath();
-      ruts.forEach(([rx, ry], i) => (i ? g.lineTo((rx + ox) * u, (ry + oy) * u) : g.moveTo((rx + ox) * u, (ry + oy) * u)));
-      g.stroke();
+    g.lineCap = g.lineJoin = 'round';
+    for (const [oy, c, w] of [[-0.22, 'rgba(66,49,36,0.17)', 0.12], [0.22, 'rgba(66,49,36,0.17)', 0.12], [0, 'rgba(226,216,196,0.16)', 0.16]]) {
+      g.strokeStyle = c; g.lineWidth = w; g.beginPath(); ruts.forEach(([x, y], i) => (i ? g.lineTo(x, y + oy) : g.moveTo(x, y + oy))); g.stroke();
     }
-    // Split-rail fence enclosing 102..117, 59..74 with open 3-tile SERVICE (x=105..108) & SERVICE_WEST (y=66..69) gates.
-    railSpan(102.1, 59.15, 105, 59.15); railSpan(108.1, 59.15, 117.85, 59.15);
-    railSpan(102.1, 74.85, 114.5, 74.85);
-    railSpan(102.1, 59.15, 102.1, 65.85); railSpan(102.1, 69.15, 102.1, 74.85);
-    railSpan(117.85, 59.15, 117.85, 74.85);
-    // Pine-straw bale stacks & coiled hose tucked cleanly along yard perimeter.
-    for (const [bx, by] of [[102.6, 62.6], [103.25, 62.8], [102.9, 62.25], [116.5, 63.4], [116.5, 64.1]]) {
-      const px = bx * u, py = by * u;
-      fr(px - u * 0.28, py - u * 0.16, u * 0.56, u * 0.34, 'rgba(24,18,12,0.2)');
-      fr(px - u * 0.3, py - u * 0.2, u * 0.56, u * 0.32, '#c88d3e'); fr(px - u * 0.3, py - u * 0.2, u * 0.56, u * 0.09, '#dfad5e');
-      g.strokeStyle = gl; g.lineWidth = lw; g.strokeRect(px - u * 0.3, py - u * 0.2, u * 0.56, u * 0.32);
-      fr(px - u * 0.14, py - u * 0.2, u * 0.04, u * 0.32, '#6c4928'); fr(px + u * 0.1, py - u * 0.2, u * 0.04, u * 0.32, '#6c4928');
-    }
-    g.strokeStyle = '#345e3c'; g.lineWidth = Math.max(2, u * 0.065);
-    for (const r of [0.22, 0.14]) { g.beginPath(); g.ellipse(116.7 * u, 65.4 * u, u * r, u * r * 0.72, 0, 0, Math.PI * 2); g.stroke(); }
-    g.restore();
-  }
-  // 2) Weyerhaeuser Bonsai Garden crushed-stone gravel apron beneath all 7 bonsai benches.
-  if (hit(79, 52, 85, 57)) {
-    g.save();
-    const px = 79.7 * u, py = 52.8 * u, pw = 4.45 * u, ph = 3.35 * u;
-    g.fillStyle = snow ? '#d6dadf' : '#c6beae'; rpill(g, px, py, pw, ph, u * 0.22); g.fill();
-    g.strokeStyle = '#7e5a38'; g.lineWidth = Math.max(2, u * 0.09); rpill(g, px, py, pw, ph, u * 0.22); g.stroke();
-    g.strokeStyle = '#b48c5e'; g.lineWidth = Math.max(1, u * 0.03); rpill(g, px + u * 0.02, py + u * 0.02, pw - u * 0.04, ph - u * 0.04, u * 0.2); g.stroke();
-    for (let i = 0; i < 36; i++) {
-      const gx = px + (0.08 + noise(i, 41) * 0.84) * pw, gy = py + (0.08 + noise(i, 42) * 0.84) * ph;
-      fr(gx, gy, u * 0.06, u * 0.045, i % 2 ? 'rgba(92,84,72,0.28)' : 'rgba(248,244,232,0.34)');
-    }
-    g.restore();
-  }
-  // 3) Sugg Model Train Garden interior (x:78..82, y:33..35): miniature Malvern Brick & Tile kiln + Wisconsin-Arkansas Lumber mill.
-  if (hit(77, 32, 84, 37)) {
-    g.save();
-    const tx = 78.08 * u, ty = 33.08 * u, tw = 4.84 * u, th = 2.84 * u;
-    g.fillStyle = snow ? '#cfd4da' : '#b8ae9c'; rpill(g, tx, ty, tw, th, u * 0.16); g.fill();
-    g.strokeStyle = gl; g.lineWidth = lw; rpill(g, tx, ty, tw, th, u * 0.16); g.stroke();
-    for (let i = 0; i < 32; i++) fr(tx + (0.06 + noise(i, 61) * 0.88) * tw, ty + (0.06 + noise(i, 62) * 0.88) * th, u * 0.055, u * 0.04, i % 2 ? 'rgba(84,76,66,0.24)' : 'rgba(246,242,230,0.28)');
-    // Malvern Brick & Tile miniature beehive kiln, chimney & brick stack (west half).
-    const kx = 79.15 * u, ky = 34.45 * u;
-    g.fillStyle = 'rgba(24,18,12,0.22)'; g.beginPath(); g.ellipse(kx + u * 0.06, ky + u * 0.08, u * 0.54, u * 0.24, 0, 0, 7); g.fill();
-    g.fillStyle = '#a85137'; g.beginPath(); g.arc(kx, ky - u * 0.12, u * 0.44, Math.PI, 0); g.lineTo(kx + u * 0.44, ky + u * 0.08); g.lineTo(kx - u * 0.44, ky + u * 0.08); g.closePath(); g.fill();
-    g.fillStyle = '#c86c4c'; g.beginPath(); g.arc(kx - u * 0.12, ky - u * 0.18, u * 0.22, Math.PI, 0); g.fill();
-    g.fillStyle = '#3c2920'; g.beginPath(); g.arc(kx, ky + u * 0.08, u * 0.15, Math.PI, 0); g.fill();
-    // Brick smokestack & stacked bricks.
-    fr(79.72 * u, 33.32 * u, u * 0.2, u * 1.05, '#964630'); fr(79.72 * u, 33.32 * u, u * 0.07, u * 1.05, '#bc6446');
-    fr(79.68 * u, 33.26 * u, u * 0.28, u * 0.08, '#5a3a2c');
-    for (let i = 0; i < 3; i++) fr((78.32 + i * 0.16) * u, 34.92 * u, u * 0.14, u * 0.22, i % 2 ? '#b85a3a' : '#9c482e');
-    // Wisconsin-Arkansas Lumber miniature sawmill shed + golden lumber stack + felled logs (east half).
-    const mx = 80.75 * u, my = 33.58 * u;
-    fr(mx + u * 0.06, my + u * 0.65, u * 1.24, u * 0.56, 'rgba(24,18,12,0.2)');
-    fr(mx, my + u * 0.46, u * 1.24, u * 0.68, '#8a643f'); fr(mx, my + u * 0.46, u * 0.52, u * 0.68, '#a67b4f');
-    fr(mx + u * 0.36, my + u * 0.72, u * 0.36, u * 0.42, '#423022');
-    g.fillStyle = '#5a6468'; g.beginPath(); g.moveTo(mx - u * 0.08, my + u * 0.5); g.lineTo(mx + u * 0.62, my + u * 0.06); g.lineTo(mx + u * 1.32, my + u * 0.5); g.closePath(); g.fill();
-    g.fillStyle = '#758287'; g.beginPath(); g.moveTo(mx - u * 0.08, my + u * 0.5); g.lineTo(mx + u * 0.62, my + u * 0.06); g.lineTo(mx + u * 0.62, my + u * 0.5); g.closePath(); g.fill();
-    // Golden cut lumber stack & log pile.
-    for (let i = 0; i < 4; i++) { fr(82.12 * u, (34.48 + i * 0.11) * u, u * 0.56, u * 0.085, i % 2 ? '#dfb86e' : '#c69a50'); }
-    for (let i = 0; i < 3; i++) { g.fillStyle = '#6c492b'; g.beginPath(); g.ellipse((81.0 + i * 0.24) * u, 35.22 * u, u * 0.2, u * 0.075, 0, 0, 7); g.fill(); }
-    g.restore();
-  }
-  // 4) Perry Wildflower Overlook west stone parapet framing Lake Hamilton (x=9, y=41..47).
-  if (hit(8, 40, 11, 49)) {
-    g.save();
-    const px = 8.95 * u, py = 41.2 * u, pw = u * 0.36, ph = 6.6 * u;
-    fr(px + u * 0.06, py + u * 0.06, pw, ph, 'rgba(18,22,20,0.28)');
-    fr(px, py, pw, ph, '#9c9484'); fr(px, py, pw * 0.45, ph, '#bfb8a8');
+    for (const s of [[102.1, 59.15, 105, 59.15], [108.1, 59.15, 117.85, 59.15], [102.1, 74.85, 114.5, 74.85], [102.1, 59.15, 102.1, 65.85], [102.1, 69.15, 102.1, 74.85], [117.85, 59.15, 117.85, 74.85]]) rail(...s);
     g.strokeStyle = gl; g.lineWidth = lw;
-    for (let y = 41.2; y < 47.6; y += 0.55) {
-      fr(px + u * 0.02, y * u, pw - u * 0.04, u * 0.5, y % 1.1 < 0.55 ? '#b4ac9a' : '#a69e8c');
-      fr(px + u * 0.02, y * u, pw * 0.5, u * 0.12, '#dcd5c4');
-      g.strokeRect(px, y * u, pw, u * 0.52);
+    for (const [bx, by] of [[102.6, 62.6], [103.25, 62.8], [102.9, 62.25], [116.5, 63.4], [116.5, 64.1]]) {
+      fr(bx - 0.28, by - 0.16, 0.56, 0.34, 'rgba(24,18,12,0.2)'); fr(bx - 0.3, by - 0.2, 0.56, 0.32, '#c88d3e'); fr(bx - 0.3, by - 0.2, 0.56, 0.09, '#dfad5e');
+      g.strokeRect(bx - 0.3, by - 0.2, 0.56, 0.32); fr(bx - 0.14, by - 0.2, 0.04, 0.32, '#6c4928'); fr(bx + 0.1, by - 0.2, 0.04, 0.32, '#6c4928');
     }
-    for (const pyy of [41.2, 44.3, 47.4]) {
-      fr(px - u * 0.06, pyy * u - u * 0.08, pw + u * 0.12, u * 0.42, '#cfc8b6');
-      fr(px - u * 0.06, pyy * u - u * 0.08, pw + u * 0.12, u * 0.12, '#e6e0d0');
-      g.strokeRect(px - u * 0.06, pyy * u - u * 0.08, pw + u * 0.12, u * 0.42);
-    }
-    g.restore();
+    g.strokeStyle = '#345e3c'; g.lineWidth = Math.max(2 / u, 0.065);
+    for (const r of [0.22, 0.14]) { g.beginPath(); g.ellipse(116.7, 65.4, r, r * 0.72, 0, 0, 7); g.stroke(); }
   }
+  if (hit(79, 52, 85, 57)) {
+    g.fillStyle = snow ? '#d6dadf' : '#c6beae'; rpill(g, 79.7, 52.8, 4.45, 3.35, 0.22); g.fill();
+    g.strokeStyle = '#7e5a38'; g.lineWidth = Math.max(2 / u, 0.09); rpill(g, 79.7, 52.8, 4.45, 3.35, 0.22); g.stroke();
+    g.strokeStyle = '#b48c5e'; g.lineWidth = Math.max(1 / u, 0.03); rpill(g, 79.72, 52.82, 4.41, 3.31, 0.2); g.stroke();
+    for (let i = 0; i < 36; i++) fr(79.7 + (0.08 + noise(i, 41) * 0.84) * 4.45, 52.8 + (0.08 + noise(i, 42) * 0.84) * 3.35, 0.06, 0.045, i % 2 ? 'rgba(92,84,72,0.28)' : 'rgba(248,244,232,0.34)');
+  }
+  if (hit(77, 32, 84, 37)) {
+    g.fillStyle = snow ? '#cfd4da' : '#b8ae9c'; rpill(g, 78.08, 33.08, 4.84, 2.84, 0.16); g.fill();
+    g.strokeStyle = gl; g.lineWidth = lw; rpill(g, 78.08, 33.08, 4.84, 2.84, 0.16); g.stroke();
+    for (let i = 0; i < 32; i++) fr(78.08 + (0.06 + noise(i, 61) * 0.88) * 4.84, 33.08 + (0.06 + noise(i, 62) * 0.88) * 2.84, 0.055, 0.04, i % 2 ? 'rgba(84,76,66,0.24)' : 'rgba(246,242,230,0.28)');
+    g.fillStyle = 'rgba(24,18,12,0.22)'; g.beginPath(); g.ellipse(79.21, 34.53, 0.54, 0.24, 0, 0, 7); g.fill();
+    g.fillStyle = '#a85137'; g.beginPath(); g.arc(79.15, 34.33, 0.44, Math.PI, 0); g.lineTo(79.59, 34.53); g.lineTo(78.71, 34.53); g.closePath(); g.fill();
+    g.fillStyle = '#c86c4c'; g.beginPath(); g.arc(79.03, 34.27, 0.22, Math.PI, 0); g.fill();
+    g.fillStyle = '#3c2920'; g.beginPath(); g.arc(79.15, 34.53, 0.15, Math.PI, 0); g.fill();
+    fr(79.72, 33.32, 0.2, 1.05, '#964630'); fr(79.72, 33.32, 0.07, 1.05, '#bc6446'); fr(79.68, 33.26, 0.28, 0.08, '#5a3a2c');
+    for (let i = 0; i < 3; i++) fr(78.32 + i * 0.16, 34.92, 0.14, 0.22, i % 2 ? '#b85a3a' : '#9c482e');
+    fr(80.81, 34.23, 1.24, 0.56, 'rgba(24,18,12,0.2)'); fr(80.75, 34.04, 1.24, 0.68, '#8a643f'); fr(80.75, 34.04, 0.52, 0.68, '#a67b4f'); fr(81.11, 34.3, 0.36, 0.42, '#423022');
+    g.fillStyle = '#5a6468'; g.beginPath(); g.moveTo(80.67, 34.08); g.lineTo(81.37, 33.64); g.lineTo(82.07, 34.08); g.closePath(); g.fill();
+    g.fillStyle = '#758287'; g.beginPath(); g.moveTo(80.67, 34.08); g.lineTo(81.37, 33.64); g.lineTo(81.37, 34.08); g.closePath(); g.fill();
+    for (let i = 0; i < 4; i++) fr(82.12, 34.48 + i * 0.11, 0.56, 0.085, i % 2 ? '#dfb86e' : '#c69a50');
+    for (let i = 0; i < 3; i++) { g.fillStyle = '#6c492b'; g.beginPath(); g.ellipse(81 + i * 0.24, 35.22, 0.2, 0.075, 0, 0, 7); g.fill(); }
+  }
+  if (hit(8, 40, 11, 49)) {
+    fr(9.01, 41.26, 0.36, 6.6, 'rgba(18,22,20,0.28)'); fr(8.95, 41.2, 0.36, 6.6, '#9c9484'); fr(8.95, 41.2, 0.16, 6.6, '#bfb8a8');
+    g.strokeStyle = gl; g.lineWidth = lw;
+    for (let y = 41.2; y < 47.6; y += 0.55) { fr(8.97, y, 0.32, 0.5, y % 1.1 < 0.55 ? '#b4ac9a' : '#a69e8c'); fr(8.97, y, 0.18, 0.12, '#dcd5c4'); g.strokeRect(8.95, y, 0.36, 0.52); }
+    for (const y of [41.2, 44.3, 47.4]) { fr(8.89, y - 0.08, 0.48, 0.42, '#cfc8b6'); fr(8.89, y - 0.08, 0.48, 0.12, '#e6e0d0'); g.strokeRect(8.89, y - 0.08, 0.48, 0.42); }
+  }
+  g.restore();
 }
 function drawTrainCulvert(g, u) {
-  // Miniature Ouachita sandstone tunnel/culvert arching over the north Sugg Model Train track (x=79.7..81.3, y=32).
-  const cx = 80.5 * u, by = 32.86 * u, w = u * 1.46, h = u * 0.96, gl = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.34);
-  g.save();
-  g.fillStyle = 'rgba(18,16,12,0.28)'; g.fillRect(cx - w / 2, by - u * 0.08, w, u * 0.16);
+  g.save(); g.scale(u, u);
+  g.fillStyle = 'rgba(18,16,12,0.28)'; g.fillRect(79.77, 32.78, 1.46, 0.16);
   g.fillStyle = '#8b8476'; g.beginPath();
-  g.moveTo(cx - w / 2, by); g.lineTo(cx - w / 2, by - h * 0.72); g.quadraticCurveTo(cx, by - h * 1.08, cx + w / 2, by - h * 0.72); g.lineTo(cx + w / 2, by);
-  g.lineTo(cx + w * 0.24, by); g.arc(cx, by - u * 0.14, w * 0.24, 0, Math.PI, true); g.lineTo(cx - w / 2, by); g.closePath(); g.fill();
-  g.strokeStyle = gl; g.lineWidth = Math.max(1, u * 0.022); g.stroke();
-  g.fillStyle = '#b4ac9a'; g.beginPath(); g.moveTo(cx - w * 0.44, by - h * 0.66); g.quadraticCurveTo(cx, by - h * 0.98, cx + w * 0.44, by - h * 0.66); g.lineTo(cx + w * 0.36, by - h * 0.56); g.quadraticCurveTo(cx, by - h * 0.84, cx - w * 0.36, by - h * 0.56); g.closePath(); g.fill();
-  g.fillStyle = '#4e7238'; g.beginPath(); g.ellipse(cx - u * 0.24, by - h * 0.78, u * 0.22, u * 0.1, -0.2, 0, 7); g.fill();
-  g.fillStyle = '#6b944a'; g.beginPath(); g.ellipse(cx + u * 0.18, by - h * 0.76, u * 0.18, u * 0.08, 0.2, 0, 7); g.fill();
+  g.moveTo(79.77, 32.86); g.lineTo(79.77, 32.17); g.quadraticCurveTo(80.5, 31.82, 81.23, 32.17); g.lineTo(81.23, 32.86);
+  g.lineTo(80.85, 32.86); g.arc(80.5, 32.72, 0.35, 0, Math.PI, true); g.lineTo(79.77, 32.86); g.closePath(); g.fill();
+  g.strokeStyle = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.34); g.lineWidth = Math.max(1 / u, 0.022); g.stroke();
+  g.fillStyle = '#b4ac9a'; g.beginPath(); g.moveTo(79.86, 32.23); g.quadraticCurveTo(80.5, 31.92, 81.14, 32.23); g.lineTo(81.03, 32.32); g.quadraticCurveTo(80.5, 32.05, 79.97, 32.32); g.closePath(); g.fill();
+  g.fillStyle = '#4e7238'; g.beginPath(); g.ellipse(80.26, 32.11, 0.22, 0.1, -0.2, 0, 7); g.fill();
+  g.fillStyle = '#6b944a'; g.beginPath(); g.ellipse(80.68, 32.13, 0.18, 0.08, 0.2, 0, 7); g.fill();
   g.restore();
 }
 function bubble(ctx, x, y, text, u, col) {
@@ -802,37 +735,20 @@ function drawUrgentBeacons(ctx, beacons, cam, u) {
   ctx.restore();
 }
 
-// ---------- title vista ----------
-// A painted panorama when one exists (vista-garvan); otherwise a drawn one: Lake Hamilton, pine ridges, the chapel's
-// steep glass gable among the trees, and a peacock on the lawn.
 export function vista(ctx, w, h, sea = 'sp') {
   const im = artImg('vista-garvan');
-  if (im) {
-    const k = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    return;
-  }
-  const P = palette(sea);
-  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.6);
-  sky.addColorStop(0, '#7ab0d8'); sky.addColorStop(1, '#f4e8d0');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+  if (im) { const k = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh); return; }
+  const P = palette(sea), sky = ctx.createLinearGradient(0, 0, 0, h * 0.6);
+  sky.addColorStop(0, '#7ab0d8'); sky.addColorStop(1, '#f4e8d0'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
   const ridge = (y0, amp, col, k) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, h); for (let x = 0; x <= w; x += w / 40) ctx.lineTo(x, y0 + Math.sin(x / w * 6 + k) * amp + Math.sin(x / w * 17 + k * 2) * amp * 0.3); ctx.lineTo(w, h); ctx.fill(); };
-  ridge(h * 0.4, h * 0.035, mix(P.forest, '#a8c0d0', 0.6), 1);
-  ridge(h * 0.46, h * 0.04, mix(P.forest, '#a8c0d0', 0.35), 2.2);
-  // The lake.
+  ridge(h * 0.4, h * 0.035, mix(P.forest, '#a8c0d0', 0.6), 1); ridge(h * 0.46, h * 0.04, mix(P.forest, '#a8c0d0', 0.35), 2.2);
   ctx.fillStyle = '#3a7aa0'; ctx.fillRect(0, h * 0.52, w, h * 0.14);
   ctx.fillStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 30; i++) ctx.fillRect(noise(i, 5) * w, h * (0.53 + noise(i, 6) * 0.12), w * 0.03, 2);
-  // Near shore: woods and lawn.
-  ridge(h * 0.62, h * 0.03, P.forest, 3.1);
-  ctx.fillStyle = P.lawn; ctx.fillRect(0, h * 0.78, w, h * 0.22);
-  // Pines.
+  ridge(h * 0.62, h * 0.03, P.forest, 3.1); ctx.fillStyle = P.lawn; ctx.fillRect(0, h * 0.78, w, h * 0.22);
   for (let i = 0; i < 26; i++) { const x = noise(i, 7) * w, s = h * (0.12 + noise(i, 8) * 0.1), by = h * (0.66 + noise(i, 9) * 0.12); ctx.fillStyle = shade(P.pine, (noise(i, 10) - 0.5) * 0.2); ctx.beginPath(); ctx.moveTo(x - s * 0.25, by); ctx.lineTo(x, by - s); ctx.lineTo(x + s * 0.25, by); ctx.fill(); }
-  // The chapel: a steep gable of glass and pale pine.
   const cx = w * 0.68, cb = h * 0.76, cw = w * 0.1, chh = h * 0.3;
   ctx.fillStyle = '#9ab8c8'; ctx.fillRect(cx - cw / 2, cb - chh * 0.55, cw, chh * 0.55);
   ctx.strokeStyle = '#e8c890'; ctx.lineWidth = Math.max(2, w * 0.003); for (let i = 0; i <= 6; i++) { ctx.beginPath(); ctx.moveTo(cx - cw / 2 + i * cw / 6, cb); ctx.lineTo(cx - cw / 2 + i * cw / 6, cb - chh * 0.55); ctx.stroke(); }
   ctx.fillStyle = '#5a5a56'; ctx.beginPath(); ctx.moveTo(cx - cw * 0.65, cb - chh * 0.5); ctx.lineTo(cx, cb - chh); ctx.lineTo(cx + cw * 0.65, cb - chh * 0.5); ctx.fill();
-  // Azaleas and tulips in the foreground.
   for (let i = 0; i < 60; i++) { ctx.fillStyle = ['#e85a8a', '#f4f0f2', '#d8283a', '#f6cc2a', '#c84a9a'][i % 5]; ctx.beginPath(); ctx.arc(noise(i, 11) * w, h * (0.84 + noise(i, 12) * 0.14), h * 0.012, 0, 7); ctx.fill(); }
 }
