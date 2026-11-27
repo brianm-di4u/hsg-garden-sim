@@ -54,7 +54,7 @@ export const SURFACE_SHADER_CONFIG = {
   mulch: { freshMaxAge: 40, fresh: 'rgba(218,148,54,0.14)', staleMinAge: 60, stale: 'rgba(110,104,96,0.42)' },
   thirst: { hpThreshold: 50, leafTint: '#9a7a3a', leafMix: 0.45, dropFill: '#56c4f5', dropBg: '#162a36' },
   flora: { contour: '#423124', contourAlpha: 0.3, hi: 0.16, lo: -0.22 },
-  footing: { circular: ['pavilion', 'treehouse', 'carillon'], alpha: 0.24, snowAlpha: 0.17 },
+  footing: { circular: ['pavilion', 'treehouse', 'carillon'], doorMats: ['barn', 'greenhouse', 'storage', 'cafe', 'welcome'], alpha: 0.24, snowAlpha: 0.17 },
   snowRoof: { default: 0.85, pavilion: 0.28, greenhouse: 0.28, chapel: 0.35, carillon: 0.35 },
 };
 export const LIGHTING_CONFIG = {

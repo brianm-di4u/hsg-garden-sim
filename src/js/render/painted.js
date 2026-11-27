@@ -7,6 +7,15 @@ import { SURFACE_SHADER_CONFIG } from './palette.js';
 
 export function buildingArt(b) { const name = 'bld-' + b.id; return hasArt(name) ? { name, flip: false } : null; }
 export function buildingNames() { return new Set(Object.keys(manifest()).filter((n) => n.startsWith('bld-'))); }
+// Per-building signboard anchors: welcome/cafe/storage letter directly onto their painted blank signboards;
+// greenhouse and the grounds shed carry high-eave carved dark-pine plaques clear of doors and windows.
+export const SIGN_ANCHOR = {
+  welcome: { fx: 0.5, fy: 0.566, fw: 0.142, fs: 0.22, fg: '#2c1d12', bg: null, rot: 0 },
+  cafe: { fx: 0.724, fy: 0.593, fw: 0.22, fs: 0.24, fg: '#2c1d12', bg: null, rot: 0.24 },
+  storage: { fx: 0.428, fy: 0.476, fw: 0.255, fs: 0.26, fg: '#2c1d12', bg: null, rot: 0.11 },
+  greenhouse: { fx: 0.5, fy: 0.34, fw: 0.44, fs: 0.28, fg: '#f2efe4', bg: '#1f3326', border: '#c8a66a', rot: 0 },
+  barn: { fx: 0.5, fy: 0.48, fw: 0.38, fs: 0.28, fg: '#f2efe4', bg: '#1f3326', border: '#c8a66a', rot: 0 },
+};
 
 export function scaled(name, w, h, flip = false, tint = null) {
   const im = img(name);
