@@ -62,4 +62,83 @@ export const tests = [
       t.expect(s.inv.some((i) => i.id === 'cocoa'), 'to-go cocoa added to Pack when already at full energy');
     },
   },
+  {
+    name: 'W1-S2-15: zero silent mismatches on wrong tools and missing consumables (stale mulch, annuals, frost cloth, limb, water refill)',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Stale mulch bed with ZERO pine straw in Pack -> describeTarget and useAt emit Greenhouse pine straw hints (never silent).
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      await t.game('act', 'returnSupplies'); // strip starting straw so consumable is missing
+      const staleTile = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const k = gm.tulipTiles.find((kk) => !gm.S.weeds[kk] && !window.__game.act('blocked', +kk.split(',')[0], +kk.split(',')[1] + 1));
+        gm.S.mulch[k] = -100;
+        return k.split(',').map(Number);
+      });
+      await standBy(t, staleTile[0], staleTile[1]);
+      await t.game('act', 'selectItem', 'pruners');
+      const stalePrompt = await t.game('act', 'describe');
+      t.expect(/Needs pine straw \(Greenhouse\)/i.test(stalePrompt), `missing pine straw prompt names Greenhouse ("${stalePrompt}")`);
+      await t.game('act', 'useAt', staleTile[0], staleTile[1]);
+      let s = await t.state();
+      t.expect(s.toasts.some((x) => /Needs pine straw from the Greenhouse/i.test(x)), 'missing pine straw toast guides player to Greenhouse');
+
+      // 2) Empty summer-annual display bed with ZERO annuals -> describeTarget and useAt emit Greenhouse annuals hints.
+      await garden(t, { seed: 7, day: yd('sp', 20), at: 'gate', time: 620 });
+      await t.game('act', 'returnSupplies');
+      const emptyBed = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const k = gm.tulipTiles.find((kk) => !window.__game.act('blocked', +kk.split(',')[0], +kk.split(',')[1] + 1));
+        delete gm.S.beds[k]; delete gm.S.weeds[k]; gm.S.mulch[k] = gm.S.day;
+        return k.split(',').map(Number);
+      });
+      await standBy(t, emptyBed[0], emptyBed[1]);
+      await t.game('act', 'selectItem', 'pruners');
+      const annPrompt = await t.game('act', 'describe');
+      t.expect(/Needs summer annuals \(Greenhouse\)/i.test(annPrompt), `missing annuals prompt names Greenhouse ("${annPrompt}")`);
+      await t.game('act', 'useAt', emptyBed[0], emptyBed[1]);
+      s = await t.state();
+      t.expect(s.toasts.some((x) => /Needs summer annuals from the Greenhouse/i.test(x)), 'missing annuals toast guides player to Greenhouse');
+
+      // 3) Freeze tonight uncovered tulip bed with ZERO frost cloth -> describeTarget and useAt emit frost cloth hints.
+      await garden(t, { seed: 7, day: yd('sp', 3), at: 'gate', time: 620 });
+      await t.game('act', 'returnSupplies');
+      await t.game('setState', { freezeTonight: true });
+      const frTile = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const k = gm.tulipTiles.find((kk) => gm.S.beds[kk]?.p === 'tulip' && !gm.S.weeds[kk] && !window.__game.act('blocked', +kk.split(',')[0], +kk.split(',')[1] + 1));
+        gm.S.mulch[k] = gm.S.day;
+        return k.split(',').map(Number);
+      });
+      await standBy(t, frTile[0], frTile[1]);
+      await t.game('act', 'selectItem', 'pruners');
+      const frPrompt = await t.game('act', 'describe');
+      t.expect(/Needs frost cloth \(Greenhouse\)/i.test(frPrompt), `missing frost cloth prompt names Greenhouse ("${frPrompt}")`);
+      await t.game('act', 'useAt', frTile[0], frTile[1]);
+      s = await t.state();
+      t.expect(s.toasts.some((x) => /Needs frost cloth from the Greenhouse/i.test(x)), 'missing frost cloth toast guides player to Greenhouse');
+
+      // 4) Explicit wrong tool with Smart Auto-Use disabled (limb + water refill): emits warm 'Needs the pruning saw' / 'Needs the watering can' hints (zero silent no-ops).
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      await t.page.evaluate(() => { window.__gwApp.gm.smartAuto = false; });
+      await t.game('setState', { objs: { '90,52': { t: 'limb', hp: 2 } }, can: 2 });
+      await useOn(t, 'pruners', 90, 52);
+      s = await t.state();
+      t.expect(s.toasts.some((x) => /Needs the pruning saw/i.test(x)), 'wrong tool on fallen limb with smartAuto off emits pruning saw hint');
+
+      // Water tile refill hint when holding wrong tool with smartAuto off and non-full can.
+      const waterTile = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        for (let y = 10; y < 80; y++) for (let x = 10; x < 110; x++) {
+          const g = gm.world.g[y * 120 + x];
+          if ((g === 4 || g === 6 || g === 7) && !window.__game.act('blocked', x, y + 1)) return [x, y];
+        }
+        return null;
+      });
+      t.expect(!!waterTile, 'found accessible water tile');
+      await useOn(t, 'pruners', waterTile[0], waterTile[1]);
+      s = await t.state();
+      t.expect(s.toasts.some((x) => /Needs the watering can to refill water/i.test(x)), 'wrong tool on water tile with smartAuto off emits watering can refill hint');
+    },
+  },
 ];

@@ -358,35 +358,24 @@ return true;
 if (S.freezeTonight && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k]) {
 if (inPackOffHotbar(S, 'cloth')) toast(gm, 'Frost cloth is in your Pack — press I to move it to the hotbar.');
 else if (inHotbar(S, 'cloth')) toast(gm, 'Select frost cloth on your hotbar to cover this tulip bed.');
-else toast(gm, 'Grab frost cloth at the greenhouse to cover this tulip bed.');
+else toast(gm, 'Needs frost cloth from the Greenhouse to cover this tulip bed.');
 return true;
 }
-if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !S.beds[k] && inPackOffHotbar(S, 'annuals')) {
-toast(gm, 'Summer annuals are in your Pack — press I to move them to the hotbar.');
+if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !S.beds[k]) {
+if (inPackOffHotbar(S, 'annuals')) toast(gm, 'Summer annuals are in your Pack — press I to move them to the hotbar.');
+else if (inHotbar(S, 'annuals')) toast(gm, 'Select summer annuals on your hotbar to plant here.');
+else toast(gm, 'Needs summer annuals from the Greenhouse to plant here.');
 return true;
 }
 if (g === G.BED && cal.season(S) !== 'wi' && (S.day - (S.mulch[k] ?? -999) > 60)) {
 if (inPackOffHotbar(S, 'straw')) toast(gm, 'Pine straw is in your Pack — press I or tap Pack to move to hotbar.');
 else if (inHotbar(S, 'straw')) toast(gm, 'Select pine straw on your hotbar to mulch this bed.');
-else toast(gm, 'Grab pine straw at the greenhouse to mulch this bed.');
+else toast(gm, 'Needs pine straw from the Greenhouse to mulch this bed.');
 return true;
 }
-if (S.litter[k]) { toast(gm, 'Use the litter grabber to pick up litter.'); return true; }
-if (m && (m.show === 'hl' || m.show === 'fall') && reelHasJob(gm, m)) { toast(gm, 'Use the light reel on Holiday Lights markers.'); return true; }
-if (S.weeds[k]) { toast(gm, 'Use the trowel to pull weeds.'); return true; }
-if (S.leaves[k]) { toast(gm, `Use the ${D.toolName('rake', S.tier).toLowerCase()} to clear leaves.`); return true; }
-if (o && (o.t === 'limb' || (o.t === 'plant' && o.k === 'privet'))) { toast(gm, `Use the ${D.toolName('saw', S.tier).toLowerCase()} to cut this.`); return true; }
-const L = garden.bedLook(S, S.beds[k], d);
-if (L && (L.stage === 'spent' || L.stage === 'tired')) { toast(gm, 'Use the trowel to clear the spent plants.'); return true; }
-if ((o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) || (S.beds[k] && S.beds[k].p === 'annual' && !S.watered[k])) {
-toast(gm, `Use the ${D.toolName('can', S.tier).toLowerCase()} to water here.`);
-return true;
-}
-if (o && (o.t === 'plant' || (o.t === 'tree' && o.k === 'jmaple')) && garden.needsPrune(o, d, cal.yearNo(S))) {
-toast(gm, `Use the ${D.toolName('pruners', S.tier).toLowerCase()} to prune this.`);
-return true;
-}
-if (g === G.LAWN && S.grass[k]) { toast(gm, `Use the ${D.toolName('mower', S.tier).toLowerCase()} to cut tall grass.`); return true; }
+if (m && (m.show === 'hl' || m.show === 'fall') && reelHasJob(gm, m)) { toast(gm, 'Needs the light reel on Holiday Lights markers.'); return true; }
+const hint = garden.hintAt(gm, x, y);
+if (hint) { toast(gm, hint); return true; }
 return false;
 }
 export function isActionableAt(gm, x, y) {

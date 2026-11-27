@@ -215,7 +215,7 @@ touchStats(gm); sound(gm, 'swish'); return { done: true, fx: 'leaf' };
 case 'mower': {
 if (g !== G.LAWN) return null;
 const tiles = (tier >= 2 ? [[x, y], ...sideTiles(S, x, y)] : [[x, y]]).filter(([tx, ty]) => ground(gm, tx, ty) === G.LAWN && S.grass[key(tx, ty)]);
-if (!tiles.length) { toast(gm, 'That lawn is already mown.'); return { none: true }; }
+if (!tiles.length) { if (S.litter[k] || S.leaves[k]) return null; toast(gm, 'That lawn is already mown.'); return { none: true }; }
 if (!spend(gm, tier >= 3 ? 0.5 : 'mower')) return { none: true };
 for (const [tx, ty] of tiles) { delete S.grass[key(tx, ty)]; record('mow', zoneAt(gm, tx, ty).id, 1); }
 touchStats(gm); sound(gm, 'mow'); return { done: true, fx: 'grass' };
@@ -294,10 +294,27 @@ function sideTiles(S, x, y) {
 const f = S.player.face;
 return f === 'up' || f === 'down' ? [[x - 1, y], [x + 1, y]] : [[x, y - 1], [x, y + 1]];
 }
+export function hintAt(gm, x, y) {
+const S = gm.S, k = key(x, y), d = doy(S), g = ground(gm, x, y), o = S.objs[k], b = S.beds[k], bed = gm.bedMap[k], tier = S.tier || 1;
+if (S.litter[k]) return 'Needs the litter grabber to pick up litter.';
+if (S.weeds[k]) return 'Needs the trowel to pull weeds.';
+if (S.leaves[k]) return `Needs the ${D.toolName('rake', tier).toLowerCase()} to clear leaves.`;
+if (o && (o.t === 'limb' || (o.t === 'plant' && o.k === 'privet'))) return `Needs the ${D.toolName('saw', tier).toLowerCase()} to clear this.`;
+const L = bedLook(S, b, d);
+if (L && (L.stage === 'spent' || L.stage === 'tired' || (L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], d)))) return 'Needs the trowel to clear the spent plants.';
+if ((o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) || (b && b.p === 'annual' && !S.watered[k])) return `Needs the ${D.toolName('can', tier).toLowerCase()} to water here.`;
+if (isWater(g) && S.can < D.CAN_CAP[tier]) return `Needs the ${D.toolName('can', tier).toLowerCase()} to refill water here.`;
+if (o && (o.t === 'plant' || (o.t === 'tree' && o.k === 'jmaple')) && needsPrune(o, d, yearNo(S))) return `Needs the ${D.toolName('pruners', tier).toLowerCase()} to prune this.`;
+if (g === G.LAWN && S.grass[k]) return `Needs the ${D.toolName('mower', tier).toLowerCase()} to cut tall grass.`;
+if (S.freezeTonight && b && b.p === 'tulip' && !S.covered[k]) return 'Needs frost cloth from the Greenhouse to cover this tulip bed.';
+if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !b) return 'Needs summer annuals from the Greenhouse to plant here.';
+if (g === G.BED && season(S) !== 'wi' && (S.day - (S.mulch[k] ?? -999) > 60)) return 'Needs pine straw from the Greenhouse to mulch this bed.';
+return null;
+}
 export function materialAt(gm, x, y, id, record) {
 const S = gm.S, k = key(x, y), g = ground(gm, x, y), z = zoneAt(gm, x, y), d = doy(S);
 const bed = gm.bedMap[k];
-if (!count(S, id)) return { none: true };
+if (!count(S, id)) { toast(gm, `Out of ${D.itemName(id).toLowerCase()} — grab more at the Greenhouse.`); return { none: true }; }
 if (id === 'straw') {
 if (g !== G.BED) { toast(gm, 'Pine straw goes on the planting beds.'); return { none: true }; }
 if (S.day - (S.mulch[k] ?? -999) < 20) { toast(gm, 'That bed was mulched recently.'); return { none: true }; }

@@ -178,7 +178,15 @@ if (inPackOffHotbar('seed')) return 'Fill feeder with Bird seed [in Pack]';
 if (sim.count(S, 'seed')) return 'Fill bird feeder';
 return 'Bird feeder (needs bird seed)';
 }
-if (f.t === 'fairy' && S.fairy !== sim.season(S) + sim.yearNo(S) && sim.count(S, 'decor')) return 'Decorate Fairy Village';
+if (f.t === 'fairy' && S.fairy !== sim.season(S) + sim.yearNo(S)) {
+if (inPackOffHotbar('decor')) return 'Decorate Fairy Village [in Pack]';
+if (sim.count(S, 'decor')) return 'Decorate Fairy Village';
+return 'Fairy Village (needs decor from Greenhouse)';
+}
+if (f.t === 'venue' && S.wedding && S.wedding.venue === f.k) {
+if (!S.wedding.setup) return sim.count(S, 'kit') ? 'Set up wedding' : 'Wedding site (needs wedding kit from Greenhouse)';
+if (!S.wedding.struck && S.time >= S.wedding.at + 120) return 'Strike wedding setup';
+}
 return { sign: 'Read the plaque', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
 }
 const sel = sim.selected(S), id = sel && sel.id;
@@ -262,14 +270,19 @@ if (S.freezeTonight && b && b.p === 'tulip' && !S.covered[k] && id !== 'cloth') 
 if (inPackOffHotbar('cloth')) return 'Cover with Frost cloth [in Pack — press I]';
 const hs = inHotbarSlot('cloth');
 if (hs >= 0) return `Cover with Frost cloth (slot ${hs + 1})`;
+return 'Needs frost cloth (Greenhouse)';
 }
-if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !b && id !== 'annuals' && inPackOffHotbar('annuals')) {
-return 'Plant summer annuals [in Pack — press I]';
+if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !b && id !== 'annuals') {
+if (inPackOffHotbar('annuals')) return 'Plant summer annuals [in Pack — press I]';
+const hs = inHotbarSlot('annuals');
+if (hs >= 0) return `Plant summer annuals (slot ${hs + 1})`;
+return 'Needs summer annuals (Greenhouse)';
 }
 if (g === G.BED && sim.season(S) !== 'wi' && (S.day - (S.mulch[k] ?? -999) > 60) && id !== 'straw') {
 if (inPackOffHotbar('straw')) return 'Mulch with Pine straw [in Pack — press I]';
 const hs = inHotbarSlot('straw');
 if (hs >= 0) return `Mulch with Pine straw (slot ${hs + 1})`;
+return 'Needs pine straw (Greenhouse)';
 }
 if (sel && o && o.t === 'plant' && D.PLANTS[o.k]) { const PL = sim.plantLook(o, d, sim.yearNo(S)); return `${D.PLANTS[o.k].name}${PL.bloom ? ' (in bloom)' : ''}`; }
 return '';
