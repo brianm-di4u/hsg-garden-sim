@@ -106,9 +106,6 @@ export function animalSprite(kind, face, u) {
   const w = (ANIMAL_W[kind] || 1) * u, h = w * aspect(name);
   return { c: scaled(name, w, h, false), ox: -w / 2, oy: -h, flip: face === 'left' };
 }
-export function lampSprite() { return null; }
-
-export function iconHtml() { return null; }
 
 export const peopleReady = () => !!(img('chars-trousers') && img('chars-dress') && img('chars-overlay'));
 export const FEET = 164 / 192;

@@ -110,4 +110,71 @@ export const tests = [
       t.expect(res.urlsBefore >= 1 && res.urlsAfter === 0, `clearArt() empties urlCache (${res.urlsBefore} -> ${res.urlsAfter})`);
     },
   },
+  {
+    name: 'W3-S4-05: pruned dead farm-sim code (.ic-seed, lampSprite, iconHtml) and wired R.fallback.add(key) telemetry across all vector fallback branches',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { day: yd('su', 6), at: 'gate', time: 700 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const sc = window.__gwScene;
+        const PA = sc.painted;
+        const ART = sc.artState;
+        const gm = window.__gwApp.gm;
+        const styles = [...document.querySelectorAll('style')].map((el) => el.textContent).join('\n');
+        const hasIcSeed = styles.includes('.ic-seed');
+        const hasDeadExports = 'lampSprite' in PA || 'iconHtml' in PA;
+
+        // Clean painted play must emit zero vectorFallback entries.
+        sc.R.fallback.clear();
+        window.__game.act('render');
+        const cleanFallback = window.__game.getState().vectorFallback.slice();
+
+        // Simulate missing painted assets across terrain, building, people, peafowl, tree, and prop -> R.fallback must capture every key.
+        const saved = new Map();
+        const drop = (k) => { if (ART.imgs.has(k)) { saved.set(k, ART.imgs.get(k)); ART.imgs.delete(k); } };
+        const px = Math.floor(gm.S.player.x), py = Math.floor(gm.S.player.y);
+        const savedObj = gm.S.objs[`${px + 1},${py}`];
+        const savedRock = gm.S.objs[`${px - 1},${py}`];
+        const savedBird = gm.S.peafowl[0] ? { ...gm.S.peafowl[0] } : null;
+        let detected = [];
+        try {
+          gm.S.objs[`${px + 1},${py}`] = { t: 'tree', k: 'oak', hp: 100 };
+          gm.S.objs[`${px - 1},${py}`] = { t: 'rock' };
+          if (gm.S.peafowl[0]) { gm.S.peafowl[0].x = px + 0.5; gm.S.peafowl[0].y = py - 0.5; gm.S.peafowl[0].mode = 'walk'; }
+          drop('tex-grass');
+          drop('bld-welcome');
+          drop('chars-trousers');
+          drop('animal-peacock');
+          drop('tree-oak-su');
+          drop('rock');
+          sc.R.fallback.clear();
+          sc.invalidateChunks();
+          window.__game.act('render');
+          detected = window.__game.getState().vectorFallback.slice();
+        } finally {
+          for (const [k, v] of saved) ART.imgs.set(k, v);
+          if (savedObj === undefined) delete gm.S.objs[`${px + 1},${py}`]; else gm.S.objs[`${px + 1},${py}`] = savedObj;
+          if (savedRock === undefined) delete gm.S.objs[`${px - 1},${py}`]; else gm.S.objs[`${px - 1},${py}`] = savedRock;
+          if (savedBird && gm.S.peafowl[0]) Object.assign(gm.S.peafowl[0], savedBird);
+          sc.R.fallback.clear();
+          sc.invalidateChunks();
+          window.__game.act('render');
+        }
+        return { hasIcSeed, hasDeadExports, cleanFallback, detected };
+      });
+
+      t.equal(res.hasIcSeed, false, 'dead farm-sim .ic-seed CSS rules pruned from bundle');
+      t.equal(res.hasDeadExports, false, 'dead painted.js lampSprite/iconHtml stubs removed');
+      t.equal(res.cleanFallback.length, 0, `clean painted play reports 0 vectorFallback keys (got: ${res.cleanFallback.join(', ')})`);
+      for (const key of ['terrain', 'bld-welcome', 'people', 'animal-peacock', 'tree-oak-su', 'rock']) {
+        t.expect(res.detected.includes(key), `R.fallback telemetry catches reverted vector fallback for "${key}" (saw: ${res.detected.join(', ')})`);
+      }
+    },
+  },
 ];

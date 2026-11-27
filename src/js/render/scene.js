@@ -10,6 +10,7 @@ import * as GA from './garden.js';
 import {OUTLINE as SPRITE_OUTLINE} from './sprites.js';
 import {noise} from '../sim/rng.js';
 const CHUNK=16,TALL_FADE=new Set(['chapel','treehouse','carillon']);
+const noteFallback=(k)=>{if(ART.on&&ART.pending===0)R.fallback.add(k);};
 function drawSp(ctx,sp,x,y){
 if(sp.flip||sp.rot||(sp.sx&&sp.sx!==1)||(sp.sy&&sp.sy!==1)){
 ctx.save();ctx.translate(x,y);if(sp.rot)ctx.rotate(sp.rot);
@@ -23,6 +24,7 @@ export const WINDOWS=WINDOW_ANCHORS;
 export const painted=PA;
 export const garden=GA;
 export const art={objSprite,treeSprite};
+export const artState=ART;
 export const R={signs:[],
 canvas:null,ctx:null,dpr:1,cssW:0,cssH:0,ts:40,u:40,cam:{x:0,y:0},chunks:new Map(),
 cu:40,fallback:new Set(),particles:[],pops:[],night:null,useT:-1e9,artFlushT:0,reduced:false,mobile:false,offsetY:0,frames:0,chunkBakes:0,lastT:0,hover:null,
@@ -65,8 +67,11 @@ ctx.translate(-cx*CHUNK*u,-cy*CHUNK*u);
 const g=gm.world.g;
 const at=(x,y)=>(x<0||y<0||x>=W||y>=H?G.DEEP:g[y*W+x]);
 if(painted)bakeTerrain(ctx,gm.world,cx*CHUNK,cy*CHUNK,CHUNK,u,P,{snow});
-else for(let y=cy*CHUNK;y<Math.min(H,(cy+1)*CHUNK);y++)for(let x=cx*CHUNK;x<Math.min(W,(cx+1)*CHUNK);x++){
+else {
+noteFallback('terrain');
+for(let y=cy*CHUNK;y<Math.min(H,(cy+1)*CHUNK);y++)for(let x=cx*CHUNK;x<Math.min(W,(cx+1)*CHUNK);x++){
 drawGround(ctx,at(x,y),x,y,u,P,{n:at(x,y-1),s:at(x,y+1),w:at(x-1,y),e:at(x+1,y)});
+}
 }
 for(let y=cy*CHUNK-1;y<Math.min(H,(cy+1)*CHUNK+1);y++)for(let x=cx*CHUNK-1;x<Math.min(W,(cx+1)*CHUNK+1);x++){
 const v=at(x,y);
@@ -77,7 +82,7 @@ envVignettes(ctx,cx,cy,u,snow);
 for(const b of gm.world.buildings){
 if(b.x+b.w+2<cx*CHUNK||b.x-2>(cx+1)*CHUNK||b.y+b.h+1<cy*CHUNK||b.y-3>(cy+1)*CHUNK)continue;
 if(PA.buildingSprite(b,u))footing(ctx,b,u,snow);
-else drawBuilding(ctx,b,u,P);
+else {noteFallback('bld-'+b.id);drawBuilding(ctx,b,u,P);}
 }
 ctx.restore();
 R.chunks.set(k,c);
@@ -136,7 +141,7 @@ ctx.setTransform(1,0,0,1,0,0);
 ctx.fillStyle=P.deep;ctx.fillRect(0,0,R.canvas.width,R.canvas.height);
 const sx0=Math.floor(cam.x),sy0=Math.floor(cam.y),sx1=Math.ceil(cam.x+R.cssW/ts),sy1=Math.ceil(cam.y+R.cssH/ts);
 const ox=-cam.x*u,oy=-cam.y*u;
-if(ART.dirty&&(ART.pending===0||now-R.artFlushT>600)){ART.dirty=false;R.artFlushT=now;if(ART.fresh.some((n)=>n.startsWith('tex-')||n.startsWith('bld-')))R.chunks.clear();ART.fresh.length=0;}
+if(ART.dirty&&(ART.pending===0||now-R.artFlushT>600)){ART.dirty=false;R.artFlushT=now;if(ART.fresh.some((n)=>n.startsWith('tex-')||n.startsWith('bld-')))R.chunks.clear();if(ART.pending===0)R.fallback.clear();ART.fresh.length=0;}
 const cs=CHUNK*u;
 for(let cy=Math.max(0,Math.floor(sy0/CHUNK));cy<=Math.min(Math.floor((H-1)/CHUNK),Math.floor(sy1/CHUNK));cy++)
 for(let cx=Math.max(0,Math.floor(sx0/CHUNK));cx<=Math.min(Math.floor((W-1)/CHUNK),Math.floor(sx1/CHUNK));cx++)
@@ -192,7 +197,7 @@ const vid=v.id%24,look=sim.visitorLook(vid);
 list.push({y:v.y,sh:[v.x,v.y,0.28],d:()=>{
 const moving=v.moving&&!R.reduced,id='v'+vid,sp=PA.personSprite(id,look,v.face||'down',moving?walkFrame(now/150+v.id):'idle',u);
 if(sp)drawSp(ctx,sp,v.x*u,v.y*u);
-else ctx.drawImage(personSprite(id,look,v.face||'down',moving?(Math.floor(now/160)%2):0,u),(v.x-0.5)*u,(v.y-1.5)*u);
+else {noteFallback('people');ctx.drawImage(personSprite(id,look,v.face||'down',moving?(Math.floor(now/160)%2):0,u),(v.x-0.5)*u,(v.y-1.5)*u);}
 if(v.dog)dog(ctx,v,u,now);
 if(v.emoteT>0&&v.emote)bubble(ctx,v.x*u+u*0.4,(v.y-1.7)*u,v.emote,u*0.85);
 }});
@@ -203,7 +208,7 @@ const p=PEOPLE[id];
 list.push({y:n.y,sh:[n.x,n.y,0.3],d:()=>{
 const moving=n.moving&&!R.reduced,sp=PA.personSprite(id,p.look,n.face||'down',moving?walkFrame(now/140):'idle',u);
 if(sp)drawSp(ctx,sp,n.x*u,n.y*u);
-else ctx.drawImage(personSprite(id,p.look,n.face||'down',moving?(Math.floor(now/160)%2):0,u),(n.x-0.5)*u,(n.y-1.5)*u);
+else {noteFallback('people');ctx.drawImage(personSprite(id,p.look,n.face||'down',moving?(Math.floor(now/160)%2):0,u),(n.x-0.5)*u,(n.y-1.5)*u);}
 }});
 }
 for(const b of S.peafowl){
@@ -212,9 +217,9 @@ if(b.mode==='roost'){list.push({y:b.ry+1.2,d:()=>{const sp=GA.peafowlSprite({...
 const frame=R.reduced?0:Math.floor(now/(b.mode==='peck'?380:180))%2;
 if(S.peafowlInBeds&&S.peafowlInBeds[b.id])beacons.push({kind:'peafowl',wx:b.x+0.3,wy:b.y-1.05,cutX:b.x,cutY:b.y-0.45});
 list.push({y:b.y,sh:[b.x,b.y,b.mode==='fan'?0.6:0.3],d:()=>{
-const art=PA.animalSprite(b.sex==='m'?(b.mode==='fan'?'peacock-fan':'peacock'):'peahen',b.face,u);
+const ak=b.sex==='m'?(b.mode==='fan'?'peacock-fan':'peacock'):'peahen',art=PA.animalSprite(ak,b.face,u);
 if(art)drawSp(ctx,art,b.x*u,b.y*u);
-else {const sp=GA.peafowlSprite(b,u,frame);ctx.drawImage(sp.c,b.x*u+sp.ox,b.y*u+sp.oy);}
+else {noteFallback('animal-'+ak);const sp=GA.peafowlSprite(b,u,frame);ctx.drawImage(sp.c,b.x*u+sp.ox,b.y*u+sp.oy);}
 }});
 }
 const look={shirt:KEEPER_LOOK.shirt,pants:KEEPER_LOOK.pants,hair:KEEPER_LOOK.hair,skin:KEEPER_LOOK.skin,hat:pl.hat||'cap',hatColor:pl.hatColor||KEEPER_LOOK.hatColor};
@@ -227,7 +232,7 @@ if(onCart)drawUtilityCart(ctx,pl,S.tier,u,true);
 if(swing&&behind)toolSwing(ctx,S,pl,since,u);
 const pyOff=onCart?-u*0.12:0;
 if(sp)drawSp(ctx,sp,pl.x*u,pl.y*u+pyOff);
-else ctx.drawImage(personSprite(pid,look,pl.face,pl.moving&&!R.reduced&&!onCart?(Math.floor(pl.walk/8)%2):0,u),(pl.x-0.5)*u,(pl.y-1.5)*u+pyOff);
+else {noteFallback('people');ctx.drawImage(personSprite(pid,look,pl.face,pl.moving&&!R.reduced&&!onCart?(Math.floor(pl.walk/8)%2):0,u),(pl.x-0.5)*u,(pl.y-1.5)*u+pyOff);}
 if(onCart)drawUtilityCart(ctx,pl,S.tier,u,false);
 if(swing&&!behind)toolSwing(ctx,S,pl,since,u);
 }});
@@ -323,7 +328,7 @@ const bx=(x+0.5)*u,by=(y+0.92)*u;
 const behind=(sp)=>{const px=pl.x*u,py=(pl.y-0.6)*u;return pl.y<y+0.92&&px>bx+sp.ox-u*0.15&&px<bx+sp.ox+sp.c.width+u*0.15&&py>by+sp.oy&&py<by;};
 const art=PA.treeArt(o.k,P.sea);
 const painted=art&&(!L.bloom||art.endsWith('-'+P.sea)||art==='tree-magnolia')?PA.treeSprite(o.k,P.sea,u,x,y):null;
-if(ART.on&&!painted&&art)R.fallback.add(art);
+if(!painted&&art)noteFallback(art);
 const sp=painted||(()=>{const c=treeSprite(o.k,P,u,L);return {c,ox:-u*0.8,oy:-u*2.35};})();
 const wrapOpen=wrap&&wrap.wrap&&!st&&(sim.canInstall(S,wrap.show,d)||(d===yd('fa',26)&&sim.phase(wrap.show,d)==='live'));
 const wrapDraw=st
@@ -347,11 +352,13 @@ return {y:y+(low?0.5:0.95),sh,plantSh:!!sh,d:()=>{ctx.drawImage(sp.c,bx+sp.ox,by
 }
 const sp=PA.propSprite(o.t,u,x,y);
 if(sp){const bx=(x+0.5)*u,by=(y+0.9)*u;return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.ox,oy:sp.oy,flip:sp.flip,rot:sp.rot,sx:sp.sx,sy:sp.sy},d:()=>drawSp(ctx,sp,bx,by)};}
+if(PA.PROP[o.t])noteFallback(o.t);
 return {y:y+0.95,d:()=>ctx.drawImage(objSprite(o,P,u),(x-0.3)*u,(y-0.6)*u)};
 }
 function fixedEntry(ctx,gm,f,P,u){
 const sp=PA.propSprite(f.t,u,f.x,f.y);
 if(sp){const bx=(f.x+0.5)*u,by=(f.y+0.9)*u;return {y:f.y+0.95,d:()=>drawSp(ctx,sp,bx,by)};}
+if(PA.PROP[f.t])noteFallback(f.t);
 return {y:f.y+(f.t==='pergola'?1.05:0.95),d:()=>ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u)};
 }
 function weddingSetup(ctx,f,u){

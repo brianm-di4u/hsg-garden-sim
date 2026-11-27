@@ -168,15 +168,7 @@ box-shadow:0 0 0 1px rgba(0,0,0,.35),inset 0 0 0 3px var(--ui-bg),inset 0 0 0 4p
 .small{font-size:0.9rem;}
 .pad{transition:opacity .3s;}
 #touch:not(:focus-within) .pad:not(:active){opacity:.6;}
-.ic-seed{position:relative;display:inline-block;width:40px;height:40px;flex:none;}
-.ic-seed img{width:100%;height:100%;display:block;}
-.ic-seed .ic-crop{position:absolute;width:62%;height:62%;right:-6%;bottom:-6%;}
-.slot .ic-seed{width:40px;height:40px;pointer-events:none;}
-.slot .ic-seed img{width:100%;height:100%;}
-@media (max-width:699px){.slot .ic-seed{width:34px;height:34px;}}
-.li .ic-seed{width:36px;height:36px;}
-.li .ic-seed img{width:100%;height:100%;}
-.row img.big,.row .ic-seed.big{width:40px;height:40px;flex:none;}
+.row img.big{width:40px;height:40px;flex:none;}
 .toast{display:inline-flex;align-items:center;gap:8px;text-align:left;background:var(--ui-bg);color:var(--ui-fg);border:2px solid var(--ui-border);border-left-width:6px;font-family:var(--ui-font);}
 .toast.good{border-left-color:#4caf50;}.toast.quest{border-left-color:var(--ui-accent);}.toast.warn{border-left-color:#e0a030;}
 .toast-ic{display:inline-grid;place-items:center;width:1.35em;height:1.35em;flex:none;border-radius:50%;font-family:var(--font-sans);font-size:0.85em;font-weight:800;line-height:1;}
@@ -211,7 +203,6 @@ body.hc .toast .toast-ic{background:#000;color:#fff;border:1.5px solid #fff;}
 .hotbar{bottom:calc(6px + var(--sab));gap:2px;padding:3px;}
 .slot{width:44px;height:44px;}
 .slot img{width:34px;height:34px;}
-.slot .ic-seed{width:34px;height:34px;}
 .pad{left:calc(12px + var(--sal));bottom:calc(64px + var(--sab));width:116px;height:116px;}
 .pad .knob{width:46px;height:46px;margin:-23px;}
 .abtns{right:calc(12px + var(--sar));bottom:calc(64px + var(--sab));gap:12px;}
@@ -303,7 +294,7 @@ body.hc .toast .toast-ic{background:#000;color:#fff;border:1.5px solid #fff;}
 .hotbar{bottom:calc(6px + var(--sab));gap:2px;padding:3px;max-width:calc(100vw - 284px - var(--sal) - var(--sar));overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
 .hotbar::-webkit-scrollbar{display:none;}
 .slot{flex:0 0 44px;width:44px;height:44px;scroll-snap-align:start;}
-.slot img,.slot .ic-seed{width:34px;height:34px;}
+.slot img{width:34px;height:34px;}
 .abtns{right:calc(10px + var(--sar));bottom:calc(6px + var(--sab));gap:12px;align-items:flex-end;}
 .tbtn{width:52px;height:52px;font-size:18px;}
 .tbtn small{font-size:10px;}

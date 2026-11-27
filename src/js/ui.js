@@ -778,7 +778,7 @@ ctx.imageSmoothingQuality = 'high';
 ctx.drawImage(sp.c, (sp.c.width - cw) / 2, sp.c.height * 0.03, cw, ch, 0, 0, w, h);
 return true;
 }
-function icon(id, cls = '') { return PA.iconHtml(id, cls) || `<img alt="" class="${cls}" src="${iconURL(id)}"${cls === 'big' ? ' width="40" height="40"' : ''}>`; }
+function icon(id, cls = '') { return `<img alt="" class="${cls}" src="${iconURL(id)}"${cls === 'big' ? ' width="40" height="40"' : ''}>`; }
 export function factHtml(id) {
 const f = FACT.get(id);
 if (!f) return '';
