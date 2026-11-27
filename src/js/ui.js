@@ -129,7 +129,7 @@ export function hotbar(gm) {
   last.hot = sig;
   const cap = D.CAN_CAP[S.tier];
   const hb = qs('#hotbar');
-  hb.innerHTML = S.inv.slice(0, sim.HOTBAR).map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}" data-act="hot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + (it.n > 1 ? ' ×' + it.n : '') : 'empty'}${i === S.sel ? ' (selected)' : ''}">
+  hb.innerHTML = S.inv.slice(0, sim.HOTBAR).map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}" data-act="hot" data-arg="${i}" aria-pressed="${i === S.sel ? 'true' : 'false'}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + (it.n > 1 ? ' ×' + it.n : '') : 'empty'}${i === S.sel ? ' (selected)' : ''}">
       <span class="k">${i + 1}</span>${it ? `${icon(it.id)}${slotTulipBadge(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}
       ${it && it.id === 'can' ? `<span class="jug"><i style="width:${Math.round(S.can / cap * 100)}%"></i></span>` : ''}</button>`).join('');
   if (hb.scrollWidth > hb.clientWidth) hb.querySelector('.slot.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -230,21 +230,223 @@ export function toast(text, kind = 'info') {
   app.toastLog.push(text); if (app.toastLog.length > 30) app.toastLog.shift();
 }
 
-// ---------- screens ----------
-export function show(html, cls = '') {
+// ---------- screens & accessible dialog shell ----------
+const BG_IDS = ['view', 'hud', 'hotbar', 'touch', 'prompt'];
+let savedFocusEl = null;
+let savedTitleOpener = null;
+let renderPatch = false;
+
+export function setPatchMode(on) { renderPatch = !!on; }
+export function clearSavedFocus() { savedFocusEl = null; savedTitleOpener = null; }
+export function captureOpener(fromModal) {
+  const a = document.activeElement;
+  if (fromModal == null) {
+    savedFocusEl = (a && a !== document.body && a !== document.documentElement && !a.closest('#screen')) ? a : null;
+  } else if (fromModal === 'title') {
+    savedTitleOpener = (a && a.closest('#screen') && a.dataset?.act)
+      ? { act: a.dataset.act, arg: a.dataset.arg ?? null }
+      : null;
+  }
+}
+function setBackgroundInert(on) {
+  for (const id of BG_IDS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if ('inert' in el) el.inert = on;
+    if (on) el.setAttribute('aria-hidden', 'true');
+    else el.removeAttribute('aria-hidden');
+  }
+}
+function applyDialogAria(root, isTitle) {
+  if (isTitle) return;
+  const dlg = root.querySelector('.dialog') || root.querySelector('.panel');
+  if (!dlg) return;
+  dlg.setAttribute('role', 'dialog');
+  dlg.setAttribute('aria-modal', 'true');
+  const heading = dlg.querySelector('h2, .who');
+  if (heading) {
+    if (!heading.id) heading.id = 'modal-title';
+    dlg.setAttribute('aria-labelledby', heading.id);
+    dlg.removeAttribute('aria-label');
+  }
+}
+function getFocusable(root) {
+  const sel = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+  return [...root.querySelectorAll(sel)].filter((el) => {
+    if (el.tabIndex < 0) return false;
+    if (el.closest('[hidden], [inert]')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+}
+export function trapScreenTab(e) {
   const s = qs('#screen');
-  s.className = 'screen ' + cls;
+  if (!s || s.hidden) return false;
+  const list = getFocusable(s);
+  e.preventDefault();
+  if (!list.length) return true;
+  const idx = list.indexOf(document.activeElement);
+  const next = e.shiftKey
+    ? (idx <= 0 ? list.length - 1 : idx - 1)
+    : (idx < 0 || idx >= list.length - 1 ? 0 : idx + 1);
+  list[next].focus();
+  return true;
+}
+export function handleScreenArrows(e) {
+  const s = qs('#screen');
+  if (!s || s.hidden) return false;
+  const a = document.activeElement;
+  if (!a || !s.contains(a)) return false;
+
+  const tablist = a.closest('[role="tablist"]');
+  if (tablist && a.getAttribute('role') === 'tab') {
+    const tabs = [...tablist.querySelectorAll('[role="tab"]:not([disabled])')];
+    const i = tabs.indexOf(a);
+    if (i < 0) return false;
+    let ni = -1;
+    if (e.code === 'ArrowRight') ni = (i + 1) % tabs.length;
+    else if (e.code === 'ArrowLeft') ni = (i - 1 + tabs.length) % tabs.length;
+    else if (e.code === 'Home') ni = 0;
+    else if (e.code === 'End') ni = tabs.length - 1;
+    if (ni < 0) return false;
+    e.preventDefault();
+    tabs[ni].focus();
+    tabs[ni].click();
+    return true;
+  }
+
+  const rg = a.closest('[role="radiogroup"]');
+  if (rg && a.getAttribute('role') === 'radio') {
+    const radios = [...rg.querySelectorAll('[role="radio"]:not([disabled])')];
+    const i = radios.indexOf(a);
+    if (i < 0) return false;
+    let ni = -1;
+    if (e.code === 'ArrowRight' || e.code === 'ArrowDown') ni = (i + 1) % radios.length;
+    else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') ni = (i - 1 + radios.length) % radios.length;
+    else if (e.code === 'Home') ni = 0;
+    else if (e.code === 'End') ni = radios.length - 1;
+    if (ni < 0) return false;
+    e.preventDefault();
+    radios[ni].focus();
+    radios[ni].click();
+    return true;
+  }
+
+  const grid = a.closest('.grid');
+  if (grid && a.classList.contains('slot')) {
+    const slots = [...grid.querySelectorAll('.slot')];
+    const i = slots.indexOf(a);
+    if (i < 0) return false;
+    const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length);
+    let ni = -1;
+    if (e.code === 'ArrowRight') ni = Math.min(slots.length - 1, i + 1);
+    else if (e.code === 'ArrowLeft') ni = Math.max(0, i - 1);
+    else if (e.code === 'ArrowDown') ni = i + cols < slots.length ? i + cols : i;
+    else if (e.code === 'ArrowUp') ni = i - cols >= 0 ? i - cols : i;
+    else if (e.code === 'Home') ni = 0;
+    else if (e.code === 'End') ni = slots.length - 1;
+    if (ni < 0) return false;
+    e.preventDefault();
+    if (ni !== i) {
+      slots[i].tabIndex = -1;
+      slots[ni].tabIndex = 0;
+    }
+    slots[ni].focus();
+    slots[ni].scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  return false;
+}
+function findControl(root, key) {
+  if (!key) return null;
+  let el = null;
+  if (key.act && key.arg != null) el = root.querySelector(`[data-act="${CSS.escape(key.act)}"][data-arg="${CSS.escape(key.arg)}"]`);
+  else if (key.act) el = root.querySelector(`[data-act="${CSS.escape(key.act)}"]`);
+  if (!el && key.id) el = root.querySelector('#' + CSS.escape(key.id));
+  if (el && !el.disabled && el.offsetParent !== null) return el;
+  return null;
+}
+export function openDialog(html, opts = {}) {
+  const { cls = '', isTitle = false } = opts;
+  const s = qs('#screen');
+  s.className = 'screen' + (cls ? ' ' + cls : '');
   s.innerHTML = html;
   s.hidden = false;
-  const f = s.querySelector('[data-focus]') || s.querySelector('button.primary') || s.querySelector('button');
+  setBackgroundInert(true);
+  applyDialogAria(s, isTitle);
+  let f = null;
+  if (isTitle && savedTitleOpener) {
+    f = findControl(s, savedTitleOpener);
+    savedTitleOpener = null;
+  }
+  if (!f) f = s.querySelector('[data-focus]:not([disabled])') || s.querySelector('button.primary:not([disabled])') || s.querySelector('button:not([disabled])');
   if (f) f.focus({ preventScroll: true });
 }
-export function hide() { const s = qs('#screen'); s.hidden = true; s.innerHTML = ''; s.className = 'screen'; }
+export function patchModalBody(html, opts = {}) {
+  const { cls = '', isTitle = false } = opts;
+  const s = qs('#screen');
+  const active = document.activeElement;
+  const activeKey = (active && s.contains(active))
+    ? { act: active.dataset?.act ?? null, arg: active.dataset?.arg ?? null, id: active.id || null }
+    : null;
+  const curPanel = s.querySelector('.panel');
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html.trim();
+  const newPanel = tpl.content.querySelector('.panel');
+  const sameShell = !s.hidden && curPanel && newPanel && (!!s.querySelector('.dialog') === !!tpl.content.querySelector('.dialog'));
+  if (sameShell) {
+    const prevScroll = curPanel.scrollTop;
+    curPanel.className = newPanel.className;
+    const styleAttr = newPanel.getAttribute('style');
+    if (styleAttr != null) curPanel.setAttribute('style', styleAttr);
+    else curPanel.removeAttribute('style');
+    curPanel.replaceChildren(...newPanel.childNodes);
+    applyDialogAria(s, isTitle);
+    curPanel.scrollTop = prevScroll;
+  } else {
+    s.className = 'screen' + (cls ? ' ' + cls : '');
+    s.innerHTML = html;
+    s.hidden = false;
+    setBackgroundInert(true);
+    applyDialogAria(s, isTitle);
+  }
+  const target = findControl(s, activeKey);
+  if (target) {
+    const grid = target.closest('.grid');
+    if (grid && target.classList.contains('slot')) {
+      for (const sl of grid.querySelectorAll('.slot')) sl.tabIndex = sl === target ? 0 : -1;
+    }
+    target.focus({ preventScroll: true });
+  } else {
+    const fallback = s.querySelector('[data-focus]:not([disabled])') || s.querySelector('button:not([disabled])');
+    if (fallback) fallback.focus({ preventScroll: true });
+  }
+}
+export function closeDialog(opts = {}) {
+  const { restoreFocus = true } = opts;
+  const s = qs('#screen');
+  s.hidden = true;
+  s.innerHTML = '';
+  s.className = 'screen';
+  setBackgroundInert(false);
+  if (restoreFocus && savedFocusEl) {
+    const el = savedFocusEl;
+    savedFocusEl = null;
+    if (el.isConnected && !el.disabled && !el.closest('[hidden]')) el.focus({ preventScroll: true });
+  } else if (!restoreFocus) {
+    savedFocusEl = null;
+  }
+}
+export function show(html, cls = '', opts = {}) {
+  if (renderPatch) patchModalBody(html, { cls, ...opts });
+  else openDialog(html, { cls, ...opts });
+}
+export function hide() { closeDialog({ restoreFocus: false }); }
 const closeBtn = '<button class="btn" data-act="close">Close <span class="kbd">Esc</span></button>';
-const head = (title, extra = '') => `<div class="row spread"><h2>${esc(title)}</h2><div class="row">${extra}${closeBtn}</div></div>`;
+const head = (title, extra = '') => `<div class="row spread"><h2 id="modal-title">${esc(title)}</h2><div class="row">${extra}${closeBtn}</div></div>`;
 
 export function titleScreen(hasSave, saveInfo) {
-  show(`<div class="title-wrap">
+  openDialog(`<div class="title-wrap">
     <div class="brand"><h1>Woodland Gardens Keeper</h1><div class="sub">A year on the grounds at Garvan Woodland Gardens</div></div>
     <div class="title-menu">
       ${hasSave ? `<button class="btn primary" data-act="continue" data-focus>Continue</button>` : `<button class="btn" disabled>Continue</button>`}
@@ -257,7 +459,7 @@ export function titleScreen(hasSave, saveInfo) {
       ${saveInfo ? `<div class="title-note">${esc(saveInfo)}</div>` : ''}
       <div class="title-note">A gardening and grounds-keeping sim set at the real Garvan Woodland Gardens in Hot Springs, Arkansas. Staff and prices are invented; garden facts cite their sources.</div>
     </div>
-  </div>`, 'title');
+  </div>`, { cls: 'title', isTitle: true });
 }
 
 export function confirmNewGameScreen(info = {}) {
@@ -275,26 +477,39 @@ export function confirmNewGameScreen(info = {}) {
     </div></div>`);
 }
 
-export function helpScreen() {
+export function helpScreen(tab = 'controls') {
   const k = app.settings.keys;
   const kb = (a) => k[a].map((x) => `<span class="kbd">${esc(keyName(x))}</span>`).join(' ');
+  const active = ['controls', 'shift', 'seasons'].includes(tab) ? tab : 'controls';
+  const tabs = [
+    ['controls', 'Controls'],
+    ['shift', 'Daily Shift'],
+    ['seasons', 'Seasons & Facts'],
+  ].map(([id, label]) => `<button class="tab ${active === id ? 'on' : ''}" id="htab-${id}" role="tab" aria-selected="${active === id ? 'true' : 'false'}" aria-controls="hpanel-${id}" tabindex="${active === id ? '0' : '-1'}" data-act="htab" data-arg="${id}">${esc(label)}</button>`).join('');
   show(`<div class="panel">${head('Help')}
-    <h3>Controls</h3>
-    <table class="keys">
-      <tr><td>Move</td><td>${kb('up')} ${kb('left')} ${kb('down')} ${kb('right')} · touch pad · tap a tile to walk there</td></tr>
-      <tr><td>Use tool / item</td><td>${kb('use')} · <b>A</b> button · click or tap a tile next to you</td></tr>
-      <tr><td>Talk / interact</td><td>${kb('talk')} · <b>B</b> button</td></tr>
-      <tr><td>Hotbar</td><td><span class="kbd">1</span>–<span class="kbd">8</span>, ${kb('prev')} ${kb('next')}, mouse wheel, tap a slot</td></tr>
-      <tr><td>Eat selected</td><td>${kb('eat')}</td></tr>
-      <tr><td>Pack · Journal · Menu</td><td>${kb('inv')} · ${kb('journal')} · ${kb('pause')}</td></tr>
-    </table>
-    <h3>Your job</h3>
-    <p>You start each morning at the <b>maintenance barn</b> (southeast of the parking lot). The board there lists the day's <b>work orders</b>. Grab supplies at the <b>greenhouse</b> bench (pine straw, bulbs, annuals, frost cloth, bird seed) and display pieces at <b>Lights Storage</b>. Clock out at the barn to end the day.</p>
-    <p>Visitors judge every area they walk through: litter, leaves on the paths, weeds and stale mulch in the beds, long grass, storm limbs, thirsty or overgrown plants, and dark light pieces all pull the <b>Garden Rating</b> down; flowers in bloom and a good show lift it. The rest of the crew and the volunteers handle part of the mess overnight.</p>
-    <h3>The year</h3>
-    <p>Spring: Tulip Extravaganza, then azaleas and dogwoods; pull the tulips and plant summer annuals. Summer: water, mow and weed in the heat; weddings. Fall: Fall in the Woodlands mums and pumpkins, then the Holiday Lights install from mid-September for opening night in late November. Winter: Holiday Lights nights, then the January closure, when the lights come down and the tulips go in, planted to this year's design. Check the <b>Calendar</b> in the journal.</p>
-    <h3>What is real</h3>
-    <p>The garden's layout, buildings, plants, events and the peacock George come from the research notes (see About); fact cards cite their sources. The staff, the wages, the exact game dates and the work orders are <b>game content</b>.</p>
+    <div class="tabs" role="tablist" aria-label="Help sections">${tabs}</div>
+    <section id="hpanel-controls" role="tabpanel" aria-labelledby="htab-controls" ${active !== 'controls' ? 'hidden' : ''}>
+      <h3>Controls</h3>
+      <table class="keys">
+        <tr><td>Move</td><td>${kb('up')} ${kb('left')} ${kb('down')} ${kb('right')} · touch pad · tap a tile to walk there</td></tr>
+        <tr><td>Use tool / item</td><td>${kb('use')} · <b>A</b> button · click or tap a tile next to you</td></tr>
+        <tr><td>Talk / interact</td><td>${kb('talk')} · <b>B</b> button</td></tr>
+        <tr><td>Hotbar</td><td><span class="kbd">1</span>–<span class="kbd">8</span>, ${kb('prev')} ${kb('next')}, mouse wheel, tap a slot</td></tr>
+        <tr><td>Eat selected</td><td>${kb('eat')}</td></tr>
+        <tr><td>Pack · Journal · Menu</td><td>${kb('inv')} · ${kb('journal')} · ${kb('pause')}</td></tr>
+      </table>
+    </section>
+    <section id="hpanel-shift" role="tabpanel" aria-labelledby="htab-shift" ${active !== 'shift' ? 'hidden' : ''}>
+      <h3>Your job</h3>
+      <p>You start each morning at the <b>maintenance barn</b> (southeast of the parking lot). The board there lists the day's <b>work orders</b>. Grab supplies at the <b>greenhouse</b> bench (pine straw, bulbs, annuals, frost cloth, bird seed) and display pieces at <b>Lights Storage</b>. Clock out at the barn to end the day.</p>
+      <p>Visitors judge every area they walk through: litter, leaves on the paths, weeds and stale mulch in the beds, long grass, storm limbs, thirsty or overgrown plants, and dark light pieces all pull the <b>Garden Rating</b> down; flowers in bloom and a good show lift it. The rest of the crew and the volunteers handle part of the mess overnight.</p>
+    </section>
+    <section id="hpanel-seasons" role="tabpanel" aria-labelledby="htab-seasons" ${active !== 'seasons' ? 'hidden' : ''}>
+      <h3>The year</h3>
+      <p>Spring: Tulip Extravaganza, then azaleas and dogwoods; pull the tulips and plant summer annuals. Summer: water, mow and weed in the heat; weddings. Fall: Fall in the Woodlands mums and pumpkins, then the Holiday Lights install from mid-September for opening night in late November. Winter: Holiday Lights nights, then the January closure, when the lights come down and the tulips go in, planted to this year's design. Check the <b>Calendar</b> in the journal.</p>
+      <h3>What is real</h3>
+      <p>The garden's layout, buildings, plants, events and the peacock George come from the research notes (see About); fact cards cite their sources. The staff, the wages, the exact game dates and the work orders are <b>game content</b>.</p>
+    </section>
   </div>`);
 }
 
@@ -337,11 +552,12 @@ export function confirmQuitScreen(saveLocked = false) {
 // ---------- pack ----------
 export function inventoryScreen(gm, tab = 'items', pick = null) {
   const S = gm.S;
-  const slots = S.inv.map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}${i === pick ? ' pick' : ''}" data-act="slot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + ' ×' + it.n : 'empty'}">
+  const activeIdx = pick != null ? pick : S.sel;
+  const slots = S.inv.map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}${i === pick ? ' pick' : ''}" data-act="slot" data-arg="${i}" aria-pressed="${i === activeIdx ? 'true' : 'false'}" tabindex="${i === activeIdx ? '0' : '-1'}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + ' ×' + it.n : 'empty'}">
     ${i < sim.HOTBAR ? `<span class="k">${i + 1}</span>` : ''}${it ? `${icon(it.id)}${slotTulipBadge(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}</button>`).join('');
   const it = pick != null ? S.inv[pick] : sim.selected(S);
   const det = it ? itemDetail(gm, it) : '<span class="muted">Select an item. Click two slots to swap them; slots 1–8 are the hotbar.</span>';
-  show(`<div class="panel">${head('Pack', `<span class="muted">${money(S.money)}</span>`)}<div class="grid">${slots}</div><div class="detail">${det}</div></div>`);
+  show(`<div class="panel">${head('Pack', `<span class="muted">${money(S.money)}</span>`)}<div class="grid" role="group" aria-label="Pack slots">${slots}</div><div class="detail">${det}</div></div>`);
 }
 function itemDetail(gm, it) {
   const S = gm.S, def = D.ITEMS[it.id];
@@ -390,7 +606,7 @@ export function shopScreen(gm, shop) {
 // ---------- journal ----------
 export function journalScreen(gm, tab = 'orders') {
   const S = gm.S;
-  const tabs = ['orders', 'year', 'calendar', 'garden', 'staff', 'notes'].map((t) => `<button class="tab ${tab === t ? 'on' : ''}" data-act="jtab" data-arg="${t}">${{ orders: 'Orders', year: 'Year', calendar: 'Calendar', garden: 'Garden', staff: 'Staff', notes: 'Notes' }[t]}</button>`).join('');
+  const tabs = ['orders', 'year', 'calendar', 'garden', 'staff', 'notes'].map((t) => `<button class="tab ${tab === t ? 'on' : ''}" id="jtab-${t}" role="tab" aria-selected="${tab === t ? 'true' : 'false'}" aria-controls="jpanel-${t}" tabindex="${tab === t ? '0' : '-1'}" data-act="jtab" data-arg="${t}">${{ orders: 'Orders', year: 'Year', calendar: 'Calendar', garden: 'Garden', staff: 'Staff', notes: 'Notes' }[t]}</button>`).join('');
   let body = '';
   if (tab === 'orders') {
     body = `<ul class="list">${S.orders.map((o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow"><b>${o.done ? '✓' : '◇'} ${esc(o.title)}</b></div><span class="small">${o.done ? 'Done' : esc(sim.progressText(o))}</span></li>`).join('')}</ul>
@@ -415,7 +631,7 @@ export function journalScreen(gm, tab = 'orders') {
     const ids = S.almanac;
     body = `<p class="small muted">${ids.length} of ${FACT.size} garden notes collected (read plaques, talk to staff).</p>` + (ids.length ? ids.map((id) => factHtml(id)).join('') : '');
   }
-  show(`<div class="panel">${head('Journal')}<div class="tabs">${tabs}</div>${body}</div>`);
+  show(`<div class="panel">${head('Journal')}<div class="tabs" role="tablist" aria-label="Journal sections">${tabs}</div><div id="jpanel-${esc(tab)}" role="tabpanel" aria-labelledby="jtab-${esc(tab)}">${body}</div></div>`);
   document.querySelectorAll('canvas.pp').forEach((c) => { const id = c.dataset.pid; const ctx = c.getContext('2d'); portrait(ctx, id, 36, 48, 64) || ctx.drawImage(personSprite(id, D.PEOPLE[id].look, 'down', 0, 64), 0, 0, 36, 48); });
 }
 export function repaintPortraits() {
@@ -444,14 +660,43 @@ export const ACTIONS = { up: 'Move up', down: 'Move down', left: 'Move left', ri
 export function keyName(code) { return code.replace(/^Key/, '').replace(/^Digit/, '').replace('Arrow', '').replace('Escape', 'Esc'); }
 export function settingsScreen(waiting) {
   const s = app.settings;
-  const opt = (act, val, cur, label) => `<button class="tab ${cur === val ? 'on' : ''}" data-act="${act}" data-arg="${val}" aria-pressed="${cur === val}">${label}</button>`;
+  const radioGroup = (id, label, items) => {
+    const hasOn = items.some((x) => x.on);
+    return `<h3 id="${id}">${esc(label)}</h3><div class="tabs" role="radiogroup" aria-labelledby="${id}">${items.map((x, idx) => `<button class="tab ${x.on ? 'on' : ''}" role="radio" aria-checked="${x.on ? 'true' : 'false'}" tabindex="${x.on || (!hasOn && idx === 0) ? '0' : '-1'}" data-act="${x.act}" data-arg="${x.val}">${esc(x.label)}</button>`).join('')}</div>`;
+  };
   show(`<div class="panel">${head('Settings')}
-    <h3>Text size</h3><div class="tabs">${opt('text', '1', String(s.text), '100%')}${opt('text', '1.25', String(s.text), '125%')}${opt('text', '1.5', String(s.text), '150%')}</div>
-    <h3>Motion</h3><div class="tabs">${opt('motion', 'auto', s.motion, 'Follow system')}${opt('motion', 'reduced', s.motion, 'Reduced')}${opt('motion', 'full', s.motion, 'Full')}</div>
-    <h3>Touch controls</h3><div class="tabs">${opt('touch', 'auto', s.touch, 'Auto')}${opt('touch', 'on', s.touch, 'Always show')}${opt('touch', 'off', s.touch, 'Hide')}</div>
-    <h3>Sound</h3><div class="tabs">${opt('mute', 'off', s.mute ? 'on' : 'off', 'Sound on')}${opt('mute', 'on', s.mute ? 'on' : 'off', 'Muted')}${opt('vol', '0.25', String(s.volume), 'Quiet')}${opt('vol', '0.5', String(s.volume), 'Normal')}${opt('vol', '1', String(s.volume), 'Loud')}</div>
-    <h3>Graphics</h3><div class="tabs">${opt('gfx', 'painted', s.gfx || 'painted', 'Painted')}${opt('gfx', 'simple', s.gfx || 'painted', 'Simple (faster)')}</div>
-    <h3>HUD</h3><div class="tabs">${opt('contrast', 'on', s.contrast ? 'on' : 'off', 'High contrast')}${opt('contrast', 'off', s.contrast ? 'on' : 'off', 'Standard')}</div>
+    ${radioGroup('set-text', 'Text size', [
+      { act: 'text', val: '1', on: String(s.text) === '1', label: '100%' },
+      { act: 'text', val: '1.25', on: String(s.text) === '1.25', label: '125%' },
+      { act: 'text', val: '1.5', on: String(s.text) === '1.5', label: '150%' },
+    ])}
+    ${radioGroup('set-motion', 'Motion', [
+      { act: 'motion', val: 'auto', on: s.motion === 'auto', label: 'Follow system' },
+      { act: 'motion', val: 'reduced', on: s.motion === 'reduced', label: 'Reduced' },
+      { act: 'motion', val: 'full', on: s.motion === 'full', label: 'Full' },
+    ])}
+    ${radioGroup('set-touch', 'Touch controls', [
+      { act: 'touch', val: 'auto', on: s.touch === 'auto', label: 'Auto' },
+      { act: 'touch', val: 'on', on: s.touch === 'on', label: 'Always show' },
+      { act: 'touch', val: 'off', on: s.touch === 'off', label: 'Hide' },
+    ])}
+    ${radioGroup('set-sound', 'Sound', [
+      { act: 'mute', val: 'off', on: !s.mute, label: 'Sound on' },
+      { act: 'mute', val: 'on', on: !!s.mute, label: 'Muted' },
+    ])}
+    ${radioGroup('set-volume', 'Volume', [
+      { act: 'vol', val: '0.25', on: String(s.volume) === '0.25', label: 'Quiet' },
+      { act: 'vol', val: '0.5', on: String(s.volume) === '0.5', label: 'Normal' },
+      { act: 'vol', val: '1', on: String(s.volume) === '1', label: 'Loud' },
+    ])}
+    ${radioGroup('set-gfx', 'Graphics', [
+      { act: 'gfx', val: 'painted', on: (s.gfx || 'painted') === 'painted', label: 'Painted' },
+      { act: 'gfx', val: 'simple', on: (s.gfx || 'painted') === 'simple', label: 'Simple (faster)' },
+    ])}
+    ${radioGroup('set-hud', 'HUD', [
+      { act: 'contrast', val: 'on', on: !!s.contrast, label: 'High contrast' },
+      { act: 'contrast', val: 'off', on: !s.contrast, label: 'Standard' },
+    ])}
     <h3>Keys</h3>
     <table class="keys">${Object.entries(ACTIONS).map(([a, label]) => `<tr><td>${label}</td><td>${s.keys[a].map((k) => `<span class="kbd">${esc(keyName(k))}</span>`).join(' ')}</td><td><button class="btn sm" data-act="rebind" data-arg="${a}">${waiting === a ? 'Press a key…' : 'Change'}</button></td></tr>`).join('')}</table>
     <div class="row" style="margin-top:8px"><button class="btn sm" data-act="resetkeys">Reset keys</button></div>

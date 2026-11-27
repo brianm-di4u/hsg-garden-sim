@@ -14,11 +14,12 @@ import * as PA from './render/painted.js';
 import { terrainReady } from './render/terrain.js';
 
 const T0 = performance.now();
-const DEFAULT_KEYS = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'Tab'], journal: ['KeyL'], pause: ['Escape'] };
+const DEFAULT_KEYS = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'KeyB'], journal: ['KeyL'], pause: ['Escape'] };
+const MODIFIER_KEY_RE = /^(Shift|Control|Alt|Meta)(Left|Right)$|^CapsLock$/;
 const SAVE_LOCKED_MSG = 'A save from a newer version was found; this visit will not overwrite it.';
 const app = {
   gm: null, settings: null, storageOK: true, saveLocked: false, paused: false, autoPaused: false, seed: null, toastLog: [], held: new Set(), queue: [], modalQueue: [],
-  ui: { scene: 'title', modal: null, data: null, invPick: null, jTab: 'orders', rebinding: null },
+  ui: { scene: 'title', modal: null, data: null, invPick: null, jTab: 'orders', hTab: 'controls', rebinding: null },
   fx: { animAt: null }, pad: { x: 0, y: 0 }, loadMs: 0, lastRenderTitle: false, dirty: true,
 };
 let resetTouchPad = () => { app.pad.x = app.pad.y = 0; };
@@ -32,7 +33,22 @@ function probeStorage() { try { localStorage.setItem('garvan-probe', '1'); local
 function loadSettings() {
   let s = {};
   try { s = JSON.parse(load(save.SETTINGS_KEY) || '{}') || {}; } catch { s = {}; }
-  const keys = { ...DEFAULT_KEYS, ...(s.keys || {}) };
+  const keys = {};
+  for (const [a, def] of Object.entries(DEFAULT_KEYS)) {
+    const raw = Array.isArray(s.keys && s.keys[a]) ? s.keys[a].filter((c) => typeof c === 'string') : def;
+    keys[a] = raw.slice();
+  }
+  // Migrate legacy DEFAULT_KEYS.inv = ['KeyI', 'Tab'] and strip Tab from any bound action (CD-WF5-06, CD-WF0-05).
+  const used = new Set(Object.values(keys).flat().filter((c) => c !== 'Tab'));
+  for (const [a, codes] of Object.entries(keys)) {
+    if (codes.includes('Tab')) {
+      let next = codes.filter((c) => c !== 'Tab');
+      if (a === 'inv' && !next.includes('KeyB') && !used.has('KeyB')) { next.push('KeyB'); used.add('KeyB'); }
+      if (!next.length) next = DEFAULT_KEYS[a].filter((c) => !used.has(c));
+      if (!next.length) next = DEFAULT_KEYS[a].slice();
+      keys[a] = next;
+    }
+  }
   return { text: s.text || 1, motion: s.motion || 'auto', touch: s.touch || 'auto', mute: !!s.mute, volume: s.volume ?? 0.5, contrast: !!s.contrast, gfx: s.gfx === 'simple' ? 'simple' : 'painted', keys };
 }
 function saveSettings() { store(save.SETTINGS_KEY, JSON.stringify(app.settings)); }
@@ -107,10 +123,14 @@ function continueGame() {
   return true;
 }
 function toTitle() {
-  if (app.gm && app.ui.scene === 'game') saveGame();
+  const fromGame = app.ui.scene === 'game';
+  if (app.gm && fromGame) saveGame();
   if (app.autoPaused) { app.autoPaused = false; app.paused = false; }
   app.ui.scene = 'title';
-  closeModal(true);
+  if (fromGame) ui.clearSavedFocus();
+  app.modalQueue.length = 0;
+  ui.closeDialog({ restoreFocus: false });
+  app.ui.modal = null; app.ui.data = null; app.ui.invPick = null; app.ui.rebinding = null; app.ui.hTab = 'controls';
   ui.applyTheme();
   { const nf = document.getElementById('nightfx'); nf.getContext('2d').clearRect(0, 0, nf.width, nf.height); scene.R.nightOn = false; }
   layoutVisibility();
@@ -123,41 +143,52 @@ function toTitle() {
 }
 
 // ---------- modals ----------
-function openModal(name, data) {
+function renderModal(name, data, patch = false) {
   const gm = app.gm;
-  app.ui.modal = name; app.ui.data = data ?? null;
-  app.held.clear(); resetTouchPad();
-  document.getElementById('prompt').hidden = true;
-  switch (name) {
-    case 'inventory': ui.inventoryScreen(gm, 'items', app.ui.invPick); break;
-    case 'journal': ui.journalScreen(gm, app.ui.jTab); break;
-    case 'board': ui.boardScreen(gm); break;
-    case 'supplies': ui.suppliesScreen(gm); break;
-    case 'storage': ui.storageScreen(gm); break;
-    case 'shop': ui.shopScreen(gm, data); break;
-    case 'settings': ui.settingsScreen(app.ui.rebinding); break;
-    case 'help': ui.helpScreen(); break;
-    case 'about': ui.aboutScreen(); break;
-    case 'confirmNewGame': ui.confirmNewGameScreen(data); break;
-    case 'confirmQuit': ui.confirmQuitScreen(app.saveLocked); break;
-    case 'pause': ui.pauseScreen(app.storageOK && !app.saveLocked, app.saveLocked); break;
-    case 'bed': ui.bedScreen(gm); break;
-    case 'sign': ui.signScreen(data); if (D.SIGNS[data]) sim.readFacts(gm.S, D.SIGNS[data].facts); break;
-    case 'dialog': ui.dialogScreen(data, gm); if (data.facts) sim.readFacts(gm.S, data.facts); break;
-    case 'card': ui.cardScreen(data); if (data.facts && gm) sim.readFacts(gm.S, data.facts); break;
-    case 'summary': ui.summaryScreen(gm, data); break;
-    default: break;
+  ui.setPatchMode(patch);
+  try {
+    switch (name) {
+      case 'inventory': ui.inventoryScreen(gm, 'items', app.ui.invPick); break;
+      case 'journal': ui.journalScreen(gm, app.ui.jTab); break;
+      case 'board': ui.boardScreen(gm); break;
+      case 'supplies': ui.suppliesScreen(gm); break;
+      case 'storage': ui.storageScreen(gm); break;
+      case 'shop': ui.shopScreen(gm, data); break;
+      case 'settings': ui.settingsScreen(app.ui.rebinding); break;
+      case 'help': ui.helpScreen(app.ui.hTab); break;
+      case 'about': ui.aboutScreen(); break;
+      case 'confirmNewGame': ui.confirmNewGameScreen(data); break;
+      case 'confirmQuit': ui.confirmQuitScreen(app.saveLocked); break;
+      case 'pause': ui.pauseScreen(app.storageOK && !app.saveLocked, app.saveLocked); break;
+      case 'bed': ui.bedScreen(gm); break;
+      case 'sign': ui.signScreen(data); if (!patch && D.SIGNS[data]) sim.readFacts(gm.S, D.SIGNS[data].facts); break;
+      case 'dialog': ui.dialogScreen(data, gm); if (!patch && data.facts) sim.readFacts(gm.S, data.facts); break;
+      case 'card': ui.cardScreen(data); if (!patch && data.facts && gm) sim.readFacts(gm.S, data.facts); break;
+      case 'summary': ui.summaryScreen(gm, data); break;
+      default: break;
+    }
+  } finally {
+    ui.setPatchMode(false);
   }
 }
-function refreshModal() { if (app.ui.modal && app.ui.modal !== 'title') openModal(app.ui.modal, app.ui.data); }
+function openModal(name, data) {
+  const prev = app.ui.modal;
+  if (prev == null || prev === 'title') ui.captureOpener(prev);
+  app.ui.modal = name; app.ui.data = data ?? null;
+  if (name === 'help' && prev !== 'help') app.ui.hTab = 'controls';
+  app.held.clear(); resetTouchPad();
+  document.getElementById('prompt').hidden = true;
+  renderModal(name, data, false);
+}
+function refreshModal() { if (app.ui.modal && app.ui.modal !== 'title') renderModal(app.ui.modal, app.ui.data, true); }
 function closeModal(all) {
-  if (all) app.modalQueue.length = 0;
-  ui.hide();
+  if (all) { app.modalQueue.length = 0; ui.clearSavedFocus(); }
   const was = app.ui.modal;
-  app.ui.modal = null; app.ui.data = null; app.ui.invPick = null; app.ui.rebinding = null;
-  if (!all && app.modalQueue.length) { const next = app.modalQueue.shift(); next(); return; }
+  app.ui.modal = null; app.ui.data = null; app.ui.invPick = null; app.ui.rebinding = null; app.ui.hTab = 'controls';
+  if (!all && app.modalQueue.length) { ui.closeDialog({ restoreFocus: false }); const next = app.modalQueue.shift(); next(); return; }
+  if (!all && app.ui.scene === 'title' && was !== 'title') { ui.closeDialog({ restoreFocus: false }); toTitle(); return; }
+  ui.closeDialog({ restoreFocus: !all && app.ui.scene === 'game' });
   if (app.autoPaused && !app.ui.modal && app.ui.scene === 'game') { app.autoPaused = false; app.paused = false; }
-  if (!all && app.ui.scene === 'title' && was !== 'title') toTitle();
   app.dirty = true;
 }
 function queueModal(fn) { if (app.ui.modal) app.modalQueue.push(fn); else fn(); }
@@ -256,16 +287,29 @@ function onKeyDown(e) {
   if (app.ui.rebinding) {
     e.preventDefault();
     const a = app.ui.rebinding;
-    if (e.code !== 'Escape') {
-      for (const [k, codes] of Object.entries(app.settings.keys)) app.settings.keys[k] = codes.filter((c) => c !== e.code);
-      app.settings.keys[a] = [e.code, ...app.settings.keys[a].filter((c) => c !== e.code)].slice(0, 2);
-      saveSettings();
+    if (e.code === 'Escape') {
+      app.ui.rebinding = null; refreshModal(); return;
     }
-    app.ui.rebinding = null; ui.settingsScreen(null);
+    if (e.code === 'Tab' || MODIFIER_KEY_RE.test(e.code)) {
+      ui.toast(e.code === 'Tab' ? 'Tab is reserved for keyboard navigation.' : 'Choose a non-modifier key.', 'warn');
+      return;
+    }
+    const prevPrimary = app.settings.keys[a].find((c) => c !== e.code) || null;
+    for (const [k, codes] of Object.entries(app.settings.keys)) {
+      if (k === a || !codes.includes(e.code)) continue;
+      const filtered = codes.filter((c) => c !== e.code);
+      if (!filtered.length && prevPrimary) filtered.push(prevPrimary);
+      app.settings.keys[k] = filtered;
+    }
+    app.settings.keys[a] = [e.code, ...app.settings.keys[a].filter((c) => c !== e.code)].slice(0, 2);
+    saveSettings();
+    app.ui.rebinding = null; refreshModal();
     return;
   }
   const act = keyAction(e.code);
   if (app.ui.modal) {
+    if (e.code === 'Tab') { ui.trapScreenTab(e); return; }
+    if (ui.handleScreenArrows(e)) return;
     if (e.code === 'Escape' || (act === 'pause' && e.code !== 'Space')) {
       e.preventDefault();
       if (['card', 'summary'].includes(app.ui.modal)) return cardNext();
@@ -363,6 +407,7 @@ function onClick(e) {
   if (!el) return;
   unlock(); play('click');
   const act = el.dataset.act, arg = el.dataset.arg;
+  if (act !== 'rebind' && app.ui.rebinding) app.ui.rebinding = null;
   const gm = app.gm;
   switch (act) {
     case 'open': openModal(arg); break;
@@ -396,6 +441,7 @@ function onClick(e) {
     case 'supply': { const [id, n] = arg.split('|'); sim.takeSupply(gm, id, +n); drainEvents(); refreshModal(); break; }
     case 'storage': if (arg === 'take') sim.storageTake(gm); else sim.storageReturn(gm); drainEvents(); refreshModal(); break;
     case 'jtab': app.ui.jTab = arg; refreshModal(); break;
+    case 'htab': app.ui.hTab = arg; refreshModal(); break;
     case 'give': { const sel = sim.selected(gm.S); const r = sim.give(gm, arg, sel && sel.id); drainEvents(); if (r && r.text) { const d = { ...app.ui.data, giftText: r.text, hearts: sim.hearts(gm.S.npcs[arg].pts) }; openModal('dialog', d); } break; }
     case 'sleep': closeModal(); sim.sleep(gm); drainEvents(); break;
     case 'text': app.settings.text = +arg; saveSettings(); applySettings(); refreshModal(); break;
@@ -405,7 +451,7 @@ function onClick(e) {
     case 'vol': app.settings.volume = +arg; app.settings.mute = false; saveSettings(); applySettings(); play('coin'); refreshModal(); break;
     case 'contrast': app.settings.contrast = arg === 'on'; saveSettings(); applySettings(); refreshModal(); break;
     case 'gfx': if (app.settings.gfx !== arg) { app.settings.gfx = arg; saveSettings(); ui.toast(arg === 'simple' ? 'Simple graphics from the next start (reload the page).' : 'Painted graphics from the next start (reload the page).', 'good'); } refreshModal(); break;
-    case 'rebind': app.ui.rebinding = arg; ui.settingsScreen(arg); break;
+    case 'rebind': app.ui.rebinding = arg; refreshModal(); break;
     case 'resetkeys': app.settings.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); saveSettings(); refreshModal(); break;
   }
   app.dirty = true;
