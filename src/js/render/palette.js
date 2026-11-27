@@ -79,3 +79,59 @@ export const SURFACE_SHADER_CONFIG = {
     carillon: 0.35,
   },
 };
+
+// Centralized lighting & night-pass parameters (WF-3 §2 LIGHTING_CONFIG).
+export const LIGHTING_CONFIG = {
+  litDarkness: 0.22,
+  lightsOpenMin: 1020,
+  dawnWindow: [360, 450],
+  duskWindowStart: 1000,
+  beaconCutoutTiles: 0.75,
+  beacons: {
+    faultFill: '#ff5a4a',
+    inspectFill: '#f4c542',
+    plateFill: '#1f3326',
+    plateBorder: '#f2efe4',
+  },
+};
+
+// Deterministic architectural window anchors in normalized sprite coordinates [fx, fy, rx, ry].
+// dawn: true buildings glow during early-morning crew shift (360..450); all listed glow at dusk/night (>= 1000).
+export const WINDOW_ANCHORS = {
+  barn: {
+    dawn: true, col: '#ffcf7a',
+    pts: [[0.29, 0.78, 0.55, 0.45], [0.71, 0.78, 0.55, 0.45]],
+  },
+  greenhouse: {
+    dawn: true, col: '#ffdc8a',
+    pts: [[0.23, 0.68, 0.75, 0.58], [0.50, 0.52, 0.72, 0.54], [0.77, 0.68, 0.75, 0.58]],
+  },
+  welcome: {
+    dawn: false, col: '#ffcf7a',
+    pts: [[0.17, 0.69, 0.62, 0.46], [0.30, 0.69, 0.62, 0.46], [0.50, 0.73, 0.68, 0.48], [0.70, 0.69, 0.62, 0.46], [0.83, 0.69, 0.62, 0.46]],
+  },
+  cafe: {
+    dawn: false, col: '#ffd27d',
+    pts: [[0.41, 0.27, 0.48, 0.38], [0.38, 0.56, 0.62, 0.48], [0.73, 0.68, 0.72, 0.52]],
+  },
+  chapel: {
+    dawn: false, col: '#ffe8b8',
+    pts: [[0.34, 0.56, 0.82, 0.70], [0.34, 0.76, 0.85, 0.72], [0.54, 0.76, 0.78, 0.66], [0.74, 0.63, 0.72, 0.60], [0.88, 0.49, 0.62, 0.52]],
+  },
+  pavilion: {
+    dawn: false, col: '#ffe2a6',
+    pts: [[0.50, 0.48, 0.85, 0.65]],
+  },
+  storage: {
+    dawn: false, col: '#ffcf7a',
+    pts: [[0.28, 0.72, 0.48, 0.40], [0.72, 0.72, 0.48, 0.40]],
+  },
+  brides: {
+    dawn: false, col: '#ffcf7a',
+    pts: [[0.32, 0.68, 0.48, 0.40], [0.68, 0.68, 0.48, 0.40]],
+  },
+  grooms: {
+    dawn: false, col: '#ffcf7a',
+    pts: [[0.32, 0.68, 0.48, 0.40], [0.68, 0.68, 0.48, 0.40]],
+  },
+};

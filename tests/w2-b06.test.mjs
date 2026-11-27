@@ -358,4 +358,139 @@ export const tests = [
       if (t.viewport === 'desktop') await t.shot('w2-b06-magnolia-bloom');
     },
   },
+  {
+    name: 'W3-S2-01: Holiday Lights twilight curve (fa 26..wi 10), lit @ 17:00, post-#nightfx fault/inspect/peafowl beacons + 0.75t cutouts, screen 3-stop glows, and dawn+night WINDOW_ANCHORS',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Holiday Lights twilight curve on Fall 26 Opening Night (16:30..17:45) and lit state at 17:00.
+      await garden(t, { day: yd('fa', 26), at: 'lawnEast', time: 990 });
+      await t.waitForStable();
+      const curve = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const disp = {};
+        const hl = gm.world.markers.filter((m) => m.show === 'hl');
+        hl.forEach((m, i) => { disp[m.id] = { st: i === 0 ? 'dark' : i === 1 ? 'set' : 'ok' }; });
+        gm.S.disp = disp;
+        const sampleAt = (time) => {
+          gm.S.time = time;
+          window.__game.act('render');
+          return { time, ...sc.R.lastNight };
+        };
+        const t1630 = sampleAt(990);
+        const t1700 = sampleAt(1020);
+        const t1745 = sampleAt(1065);
+        const t1900 = sampleAt(1140);
+        return { t1630, t1700, t1745, t1900 };
+      });
+      t.equal(curve.t1630.darkness, 0, 'Fall 26 at 16:30 starts dusk ramp at darkness 0');
+      t.expect(curve.t1700.darkness >= 0.35 && curve.t1700.darkness < 0.6,
+        `Fall 26 at 17:00 Opening Night reaches twilight darkness >= 0.35 (got ${curve.t1700.darkness})`);
+      t.equal(curve.t1700.lit, true, 'Holiday Lights pieces are lit at 17:00 Opening Night');
+      t.expect(curve.t1700.hlGlows > 0, `Holiday Lights emit incandescent screen halos at 17:00 (${curve.t1700.hlGlows})`);
+      t.expect(curve.t1745.darkness >= 0.85 && curve.t1745.darkness <= 0.87,
+        `Fall 26 reaches full 0.86 night by 17:45 (got ${curve.t1745.darkness})`);
+      t.equal(curve.t1900.lit, true, 'Fall 26 at 19:00 stays fully lit');
+      t.equal(curve.t1900.compositeMode, 'screen', '#nightfx halos composite with globalCompositeOperation = screen');
+
+      // 2) Post-#nightfx urgent Coral '!' fault shield, Marigold '?' inspection pennant, and peafowl alert stay bright & un-dimmed at full night.
+      const beaconRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const hl = gm.world.markers.filter((m) => m.show === 'hl' && !m.wrap);
+        const mDark = hl[0], mSet = hl[1];
+        gm.S.time = 1140; // 19:00 full night (darkness = 0.86)
+        gm.S.disp = {};
+        for (const m of gm.world.markers.filter((x) => x.show === 'hl')) gm.S.disp[m.id] = { st: 'ok' };
+        gm.S.disp[mDark.id] = { st: 'dark' };
+        gm.S.disp[mSet.id] = { st: 'set' };
+        // Place George in a bed right next to the camera to verify peafowl alert beacon too.
+        const g0 = gm.S.peafowl[0];
+        g0.mode = 'peck'; g0.x = mDark.x - 1.5; g0.y = mDark.y + 0.5;
+        gm.S.peafowlInBeds = { [g0.id]: 1 };
+        gm.S.player.x = mDark.x + 0.5; gm.S.player.y = mDark.y + 2.5;
+        sc.snapCamera(gm);
+
+        // Spy on globalCompositeOperation to prove 'screen' is actually executed on #view.
+        const modes = new Set();
+        const desc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalCompositeOperation');
+        Object.defineProperty(CanvasRenderingContext2D.prototype, 'globalCompositeOperation', {
+          configurable: true,
+          get: desc.get,
+          set(v) { modes.add(v); return desc.set.call(this, v); },
+        });
+        try {
+          window.__game.act('render');
+        } finally {
+          Object.defineProperty(CanvasRenderingContext2D.prototype, 'globalCompositeOperation', desc);
+        }
+
+        const c = sc.R.canvas, ctx = c.getContext('2d'), u = sc.R.u;
+        const sampleBox = (wx, wy, match) => {
+          const cx = Math.round((wx - sc.R.cam.x) * u);
+          const cy = Math.round((wy - sc.R.cam.y) * u);
+          const r = Math.max(8, Math.round(u * 0.45));
+          const x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r);
+          const d = ctx.getImageData(x0, y0, Math.min(c.width - x0, r * 2), Math.min(c.height - y0, r * 2)).data;
+          let hits = 0;
+          for (let i = 0; i < d.length; i += 4) if (match(d[i], d[i + 1], d[i + 2])) hits++;
+          return hits;
+        };
+        // Un-dimmed Coral #ff5a4a (255,90,74): r > 220, g < 130, b < 115 (under 0.86 #0a1a30 it would drop to r < 60!)
+        const darkCoral = sampleBox(mDark.x + 0.8, mDark.y - 0.55, (r, g, b) => r > 220 && g > 60 && g < 130 && b < 115);
+        // Un-dimmed Marigold #f4c542 (244,197,66): r > 220, g > 175, b < 110
+        const setMarigold = sampleBox(mSet.x + 0.8, mSet.y - 0.55, (r, g, b) => r > 220 && g > 175 && b < 110);
+        const peafowlCoral = sampleBox(g0.x + 0.3, g0.y - 1.25, (r, g, b) => r > 220 && g > 60 && g < 130 && b < 115);
+
+        return {
+          usedScreen: modes.has('screen'),
+          darkCoral,
+          setMarigold,
+          peafowlCoral,
+          lastNight: sc.R.lastNight,
+          cutoutTiles: sc.LIGHTING.beaconCutoutTiles,
+        };
+      });
+      t.equal(beaconRes.usedScreen, true, '#nightfx incandescent glows execute globalCompositeOperation = screen on #view');
+      t.equal(beaconRes.cutoutTiles, 0.75, 'beacon cutout radius locked at 0.75 tiles');
+      t.expect(beaconRes.lastNight.beaconCutouts >= 2, `0.75-tile cutouts carved for urgent beacons (${beaconRes.lastNight.beaconCutouts})`);
+      t.expect(beaconRes.darkCoral >= 15, `dark-strand Coral '!' shield stays bright & un-dimmed post-#nightfx (${beaconRes.darkCoral} px)`);
+      t.expect(beaconRes.setMarigold >= 15, `untested Marigold '?' pennant stays bright & un-dimmed post-#nightfx (${beaconRes.setMarigold} px)`);
+      t.expect(beaconRes.peafowlCoral >= 15, `peafowl bed-raid Coral '!' shield stays bright & un-dimmed post-#nightfx (${beaconRes.peafowlCoral} px)`);
+      if (t.viewport === 'desktop') await t.shot('w2-b06-holiday-opening-night');
+
+      // 3) Dawn (06:03 = 363) lights Barn + Greenhouse WINDOW_ANCHORS, and Dusk/Night lights Chapel/Welcome/Cafe deterministically.
+      await garden(t, { day: yd('sp', 1), at: 'board', time: 363 });
+      await t.waitForStable();
+      const winRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const W = sc.WINDOWS;
+        window.__game.act('render');
+        const dawnYard = { ...sc.R.lastNight };
+
+        // Move to Anthony Chapel at dusk/night (19:00 = 1140) on Fall 26
+        gm.S.day = 81; // Fall 26
+        gm.S.time = 1140;
+        const ch = gm.world.places.chapelFront;
+        gm.S.player.x = ch.x + 0.5; gm.S.player.y = ch.y + 0.9;
+        sc.snapCamera(gm);
+        window.__game.act('render');
+        const nightChapel = { ...sc.R.lastNight };
+
+        return {
+          hasAllAnchors: ['barn', 'greenhouse', 'welcome', 'cafe', 'chapel'].every((id) => W[id] && W[id].pts.length >= 2),
+          barnDawn: !!W.barn?.dawn,
+          ghDawn: !!W.greenhouse?.dawn,
+          dawnYard,
+          nightChapel,
+        };
+      });
+      t.equal(winRes.hasAllAnchors, true, 'deterministic WINDOW_ANCHORS defined for barn, greenhouse, welcome, cafe, and chapel');
+      t.equal(winRes.barnDawn && winRes.ghDawn, true, 'Barn and Greenhouse WINDOW_ANCHORS activate at dawn (360..450)');
+      t.expect(winRes.dawnYard.windowLights >= 2, `Maintenance Barn & Greenhouse windows glow at 06:03 dawn (${winRes.dawnYard.windowLights} lit anchors)`);
+      t.expect(winRes.nightChapel.windowLights >= 4, `Anthony Chapel architectural glass windows glow at night (${winRes.nightChapel.windowLights} lit anchors)`);
+      if (t.viewport === 'desktop') await t.shot('w2-b06-chapel-night');
+    },
+  },
 ];

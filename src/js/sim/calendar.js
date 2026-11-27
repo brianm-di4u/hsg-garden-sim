@@ -36,11 +36,18 @@ export function shopOpen(S, id) {
   if (id === 'cafe') return h.mode === 'lights' ? S.time >= 1000 && S.time < 1290 : h.mode === 'day' && S.time >= D.SHOPS.cafe.open[0] && S.time < D.SHOPS.cafe.open[1];
   return h.mode !== 'closed' && S.time >= (h.mode === 'lights' ? 1000 : D.SHOPS.gift.open[0]) && S.time < (h.mode === 'lights' ? 1290 : D.SHOPS.gift.open[1]);
 }
-// 0 = full daylight … 1 = full night (game curve; shorter days in winter).
+// 0 = full daylight … 1 = full night (game curve; dedicated early twilight during Holiday Lights fa 26..wi 10).
 export function darkness(S) {
-  const sea = season(S), t = S.time;
-  const dusk = { sp: 1170, su: 1230, fa: 1110, wi: 1050 }[sea], dawn = { sp: 410, su: 380, fa: 420, wi: 450 }[sea];
+  const sea = season(S), t = S.time, d = doy(S);
+  const dawn = { sp: 410, su: 380, fa: 420, wi: 450 }[sea];
   if (t < dawn) return 0.85 - (t - 360) / Math.max(1, dawn - 360) * 0.85;
+  if (D.inEvent('lights', d)) {
+    if (t < 990) return 0;
+    if (t < 1020) return (t - 990) / 30 * 0.38;
+    if (t < 1065) return 0.38 + (t - 1020) / 45 * (0.86 - 0.38);
+    return 0.86;
+  }
+  const dusk = { sp: 1170, su: 1230, fa: 1110, wi: 1050 }[sea];
   if (t < dusk) return 0;
   if (t < dusk + 90) return (t - dusk) / 90 * 0.88;
   return 0.88;

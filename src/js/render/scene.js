@@ -3,7 +3,7 @@
 import { W, H, G, isWalkway } from '../sim/world.js';
 import * as sim from '../sim/sim.js';
 import { PEOPLE, ITEMS, PLANTS, inEvent } from '../sim/data.js';
-import { palette, LIGHT, NIGHT, SIGN_FONT, rgba, mix, shade, SURFACE_SHADER_CONFIG } from './palette.js';
+import { palette, LIGHT, NIGHT, SIGN_FONT, rgba, mix, shade, SURFACE_SHADER_CONFIG, LIGHTING_CONFIG, WINDOW_ANCHORS } from './palette.js';
 import { cached, drawGround, drawBuilding, signText, personSprite, treeSprite, objSprite, iconCanvas, clearArt, tulipTagCanvas } from './art.js';
 import { ART, img as artImg } from './assets.js';
 import { bakeTerrain, terrainReady } from './terrain.js';
@@ -13,6 +13,8 @@ import { noise } from '../sim/rng.js';
 
 const CHUNK = 16;
 export const SURFACE_SHADER = SURFACE_SHADER_CONFIG;
+export const LIGHTING = LIGHTING_CONFIG;
+export const WINDOWS = WINDOW_ANCHORS;
 export const painted = PA;
 export const R = { signs: [],
   canvas: null, ctx: null, dpr: 1, cssW: 0, cssH: 0, ts: 40, u: 40, cam: { x: 0, y: 0 }, chunks: new Map(),
@@ -152,11 +154,14 @@ export function draw(gm, ui) {
   // Ground clutter: grass to mow, weeds, leaves, litter, frost cloth, bed plantings (flat ones).
   groundLayer(ctx, gm, P, sx0, sy0, sx1, sy1, u, d);
   waterFx(ctx, gm, sx0, sy0, sx1, sy1, u, now);
-  const night = sim.darkness(S) > 0.3;
-  // Dynamic layer.
+  const dark = sim.darkness(S);
+  const hrs = sim.hours(S);
+  const night = dark > LIGHTING_CONFIG.litDarkness || (hrs.mode === 'lights' && S.time >= LIGHTING_CONFIG.lightsOpenMin);
+  // Dynamic layer and post-#nightfx urgent beacons (CD-WF2-02).
   const list = [];
+  const beacons = [];
   const pl = S.player;
-  for (const [k, o] of Object.entries(S.objs)) { const [x, y] = k.split(',').map(Number); if (inView(x, y)) list.push(objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night)); }
+  for (const [k, o] of Object.entries(S.objs)) { const [x, y] = k.split(',').map(Number); if (inView(x, y)) list.push(objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night, beacons)); }
   for (const f of gm.world.fixed) if (inView(f.x, f.y)) list.push(fixedEntry(ctx, gm, f, P, u));
   for (const l of gm.world.lamps) if (l.post && inView(Math.floor(l.x), Math.floor(l.y))) {
     const sp = PA.lampSprite('led', u);
@@ -170,7 +175,9 @@ export function draw(gm, ui) {
     if (!st) { if (sim.canInstall(S, m.show, d)) list.push({ y: m.y + 0.5, d: () => GA.drawStake(ctx, m.x, m.y, u, m.show === 'hl' ? '#f4c542' : '#e8a020', m.item) }); continue; }
     const lit = m.show === 'hl' && night && st.st === 'ok';
     const sp = GA.pieceSprite(m.item, u, lit, st.st === 'dark', R.reduced ? 0 : now);
-    list.push({ y: m.y + 0.92, d: () => { ctx.drawImage(sp.c, (m.x + 0.5) * u + sp.ox, (m.y + 0.95) * u + sp.oy); if (st.st === 'set') bubble(ctx, (m.x + 0.8) * u, (m.y - 0.6) * u, '?', u * 0.8, '#f4c542'); if (st.st === 'dark') bubble(ctx, (m.x + 0.8) * u, (m.y - 0.6) * u, '!', u * 0.8, '#ff7a6a'); } });
+    if (st.st === 'set') beacons.push({ kind: 'inspect', wx: m.x + 0.8, wy: m.y - 0.55, cutX: m.x + 0.5, cutY: m.y + 0.1 });
+    else if (st.st === 'dark') beacons.push({ kind: 'fault', wx: m.x + 0.8, wy: m.y - 0.55, cutX: m.x + 0.5, cutY: m.y + 0.1 });
+    list.push({ y: m.y + 0.92, d: () => { ctx.drawImage(sp.c, (m.x + 0.5) * u + sp.ox, (m.y + 0.95) * u + sp.oy); } });
   }
   for (const b of gm.world.buildings) {
     if (b.x + b.w < sx0 - 1 || b.x > sx1 + 1 || b.y > sy1 + 1 || b.y + b.h < sy0 - 3) continue;
@@ -211,11 +218,11 @@ export function draw(gm, ui) {
     if (!inView(Math.floor(b.x), Math.floor(b.y))) continue;
     if (b.mode === 'roost') { list.push({ y: b.ry + 1.2, d: () => { const sp = GA.peafowlSprite({ ...b, mode: 'peck' }, u * 0.8, 0); ctx.drawImage(sp.c, (b.rx + 0.5) * u + sp.ox, (b.ry - 0.7) * u + sp.oy); } }); continue; }
     const frame = R.reduced ? 0 : Math.floor(now / (b.mode === 'peck' ? 380 : 180)) % 2;
+    if (S.peafowlInBeds && S.peafowlInBeds[b.id]) beacons.push({ kind: 'peafowl', wx: b.x + 0.3, wy: b.y - 1.25, cutX: b.x, cutY: b.y - 0.5 });
     list.push({ y: b.y, sh: [b.x, b.y, b.mode === 'fan' ? 0.6 : 0.3], d: () => {
       const art = PA.animalSprite(b.sex === 'm' ? (b.mode === 'fan' ? 'peacock-fan' : 'peacock') : 'peahen', b.face, u);
       if (art) ctx.drawImage(art.c, b.x * u + art.ox, b.y * u + art.oy);
       else { const sp = GA.peafowlSprite(b, u, frame); ctx.drawImage(sp.c, b.x * u + sp.ox, b.y * u + sp.oy); }
-      if (S.peafowlInBeds && S.peafowlInBeds[b.id]) bubble(ctx, b.x * u + u * 0.3, (b.y - 1.3) * u, '!', u * 0.8, '#f4c542');
     } });
   }
   // The player.
@@ -275,7 +282,8 @@ export function draw(gm, ui) {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   weather(ctx, S, now, dt);
-  nightPass(gm, P, cam, now);
+  nightPass(ctx, gm, P, cam, now, night, beacons);
+  if (beacons.length) drawUrgentBeacons(ctx, beacons, cam, u);
   prefetch(gm, P, sx0, sy0, sx1, sy1);
 }
 
@@ -317,7 +325,7 @@ function groundLayer(ctx, gm, P, sx0, sy0, sx1, sy1, u, d) {
   }
 }
 
-function objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night) {
+function objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night, beacons) {
   const S = gm.S;
   if (o.t === 'tree') {
     const L = sim.plantLook(o, d, yr);
@@ -333,7 +341,9 @@ function objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night) {
     const wrapDraw = st
       ? () => GA.drawWrap(ctx, x, y, u, night && st.st === 'ok', st.st === 'dark', R.reduced ? 0 : now)
       : (wrap && wrap.wrap && sim.canInstall(S, wrap.show, d) ? () => GA.drawWrapMarker(ctx, x, y, u) : null);
-    return { y: y + 0.95, sil: { c: sp.c, bx, by, ox: sp.ox, oy: sp.oy }, d: () => { const b = behind(sp); if (b) ctx.globalAlpha = 0.45; ctx.drawImage(sp.c, bx + sp.ox, by + sp.oy); ctx.globalAlpha = 1; if (wrapDraw) wrapDraw(); if (st && st.st !== 'ok') bubble(ctx, bx + u * 0.3, by - u * 2.2, st.st === 'dark' ? '!' : '?', u * 0.8, st.st === 'dark' ? '#ff7a6a' : '#f4c542'); } };
+    if (st && st.st === 'dark') beacons.push({ kind: 'fault', wx: x + 0.8, wy: y - 1.25, cutX: x + 0.5, cutY: y - 0.45 });
+    else if (st && st.st === 'set') beacons.push({ kind: 'inspect', wx: x + 0.8, wy: y - 1.25, cutX: x + 0.5, cutY: y - 0.45 });
+    return { y: y + 0.95, sil: { c: sp.c, bx, by, ox: sp.ox, oy: sp.oy }, d: () => { const b = behind(sp); if (b) ctx.globalAlpha = 0.45; ctx.drawImage(sp.c, bx + sp.ox, by + sp.oy); ctx.globalAlpha = 1; if (wrapDraw) wrapDraw(); } };
   }
   if (o.t === 'plant') {
     const L = sim.plantLook(o, d, yr);
@@ -536,8 +546,8 @@ function drawParticles(ctx, u, dt) {
   ctx.globalAlpha = 1;
 }
 
-// Atmosphere: one quarter-resolution overlay with the time-of-day colour, weather colour and fog, and at night the
-// darkness with soft holes for each light: path lamps, lit windows, and the Holiday Lights pieces in colour.
+// Atmosphere: one quarter-resolution darkness/tint pass composited onto #view, followed by 3-stop 'screen'
+// incandescent halos and crisp full-resolution post-#nightfx urgent beacons (CD-WF2-02, CD-WF3-03).
 const NS = 4;
 const gradSprites = new Map();
 function gradSprite(col) {
@@ -545,7 +555,16 @@ function gradSprite(col) {
   if (c) return c;
   c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, col === 'hole' ? 'rgba(0,0,0,0.95)' : rgba(col, 1)); gr.addColorStop(1, col === 'hole' ? 'rgba(0,0,0,0)' : rgba(col, 0));
+  if (col === 'hole') {
+    gr.addColorStop(0, 'rgba(0,0,0,0.98)');
+    gr.addColorStop(0.55, 'rgba(0,0,0,0.72)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+  } else {
+    // 3-stop incandescent radial halo: warm core -> saturated mid-halo -> soft feather.
+    gr.addColorStop(0, rgba(mix(col, '#ffffff', 0.55), 0.92));
+    gr.addColorStop(0.42, rgba(col, 0.45));
+    gr.addColorStop(1, rgba(col, 0));
+  }
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   gradSprites.set(col, c);
   return c;
@@ -565,27 +584,40 @@ function fogSprite() {
   }
   return fogC;
 }
-function todTint(t) {
+function todTint(t, lightsSeason) {
   if (t < 450) return ['#ff9a7a', 0.2 * (450 - t) / 90];
+  if (lightsSeason) {
+    if (t < 930) return null;
+    if (t < 1010) return ['#ffa848', 0.24 * (t - 930) / 80];
+    if (t < 1065) return ['#9a5a9a', 0.14 * (1065 - t) / 55];
+    return null;
+  }
   if (t < 960) return null;
   if (t < 1110) return ['#ffa848', 0.3 * (t - 960) / 150];
   if (t < 1220) return [t < 1160 ? '#e8806a' : '#9a5a9a', 0.15];
   return null;
 }
 const HL_GLOW = ['#ff5a6a', '#ffd860', '#6ae0ff', '#8aff8a', '#ff8ae0', '#ffffff'];
-function nightPass(gm, P, cam, now) {
+function nightPass(ctx, gm, P, cam, now, lit, beacons) {
   const S = gm.S;
   const d = sim.darkness(S);
-  const el = R.nightEl;
+  const dd = sim.doy(S);
+  const lightsSeason = inEvent('lights', dd);
   const fog = S.weather === 'fog' && S.time < 720 ? Math.min(1, (720 - S.time) / 200) : 0;
   const W2 = R.canvas.width, H2 = R.canvas.height, u = R.u;
   const w = Math.ceil(W2 / NS), h = Math.ceil(H2 / NS);
-  if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
-  const n = el.getContext('2d');
+  if (!R.nightBuf) R.nightBuf = document.createElement('canvas');
+  if (R.nightBuf.width !== w || R.nightBuf.height !== h) { R.nightBuf.width = w; R.nightBuf.height = h; }
+  // Keep DOM #nightfx clear so #view owns the exact order: world -> night overlay -> 'screen' glows -> post-nightfx beacons.
+  if (R.nightEl && (R.nightEl.width !== 1 || R.nightEl.height !== 1)) {
+    R.nightEl.width = 1; R.nightEl.height = 1;
+    R.nightEl.getContext('2d').clearRect(0, 0, 1, 1);
+  }
+  const n = R.nightBuf.getContext('2d');
   n.globalCompositeOperation = 'source-over'; n.globalAlpha = 1;
   n.clearRect(0, 0, w, h);
   R.nightOn = true;
-  const tt = todTint(S.time);
+  const tt = todTint(S.time, lightsSeason);
   if (tt) { n.fillStyle = rgba(tt[0], tt[1]); n.fillRect(0, 0, w, h); }
   if (S.weather === 'rain' || S.weather === 'storm') { n.fillStyle = 'rgba(40,52,72,0.22)'; n.fillRect(0, 0, w, h); }
   if (S.weather === 'snow' || S.weather === 'ice') { n.fillStyle = 'rgba(214,226,240,0.14)'; n.fillRect(0, 0, w, h); }
@@ -600,45 +632,133 @@ function nightPass(gm, P, cam, now) {
     n.globalAlpha = 1;
     n.fillStyle = `rgba(232,238,240,${0.22 * fog})`; n.fillRect(0, 0, w, h);
   }
-  if (d <= 0.01) return;
-  n.fillStyle = rgba(NIGHT, S.time < 480 ? d * 0.55 : d); n.fillRect(0, 0, w, h);
-  n.globalCompositeOperation = 'destination-out';
-  const hole = gradSprite('hole');
   const glows = [];
-  const cut = (wx, wy, rx, ry, col, ga) => {
-    const sx = (wx - cam.x) * u, sy = (wy - cam.y) * u;
-    if (sx < -rx * u || sy < -ry * u || sx > W2 + rx * u || sy > H2 + ry * u) return;
-    n.drawImage(hole, (sx - rx * u) / NS, (sy - ry * u) / NS, 2 * rx * u / NS, 2 * ry * u / NS);
-    if (col) glows.push([sx, sy, rx, ry, col, ga]);
-  };
-  for (const l of gm.world.lamps) {
-    const L = LIGHT.led;
-    if (l.post) { cut(l.x, l.y + 0.15, L.r * 0.8, L.r * 0.5, L.col, 0.3); cut(l.x, l.y - 0.9, 0.4, 0.4, L.col, 0.5); }
-    else cut(l.x, l.y + 0.5, L.r * 0.7, L.r * 0.45, L.col, 0.28);
+  let windowLights = 0, beaconCutouts = 0, hlGlows = 0;
+  if (d > 0.01) {
+    n.fillStyle = rgba(NIGHT, S.time < 480 ? d * 0.55 : d); n.fillRect(0, 0, w, h);
+    n.globalCompositeOperation = 'destination-out';
+    const hole = gradSprite('hole');
+    const cut = (wx, wy, rx, ry, col, ga) => {
+      const sx = (wx - cam.x) * u, sy = (wy - cam.y) * u;
+      if (sx < -rx * u || sy < -ry * u || sx > W2 + rx * u || sy > H2 + ry * u) return false;
+      n.drawImage(hole, (sx - rx * u) / NS, (sy - ry * u) / NS, 2 * rx * u / NS, 2 * ry * u / NS);
+      if (col) glows.push([sx, sy, rx, ry, col, ga]);
+      return true;
+    };
+    for (const l of gm.world.lamps) {
+      const L = LIGHT.led;
+      if (l.post) { cut(l.x, l.y + 0.15, L.r * 0.8, L.r * 0.5, L.col, 0.34); cut(l.x, l.y - 0.9, 0.45, 0.45, L.col, 0.52); }
+      else cut(l.x, l.y + 0.5, L.r * 0.7, L.r * 0.45, L.col, 0.3);
+    }
+    // Deterministic architectural WINDOW_ANCHORS: dawn (360..450) for Barn & Greenhouse, dusk/night (>= 1000 or lights twilight) for all anchored buildings.
+    const [dawn0, dawn1] = LIGHTING_CONFIG.dawnWindow;
+    const isDawn = S.time >= dawn0 && S.time <= dawn1;
+    const isDuskNight = (S.time >= LIGHTING_CONFIG.duskWindowStart || (lightsSeason && S.time >= 990)) && S.time < 1440;
+    if (isDawn || isDuskNight) {
+      const strength = isDawn
+        ? Math.max(0.28, Math.min(1, (dawn1 - S.time) / 50))
+        : (S.time > 1350 ? Math.max(0, (1440 - S.time) / 90) : 1);
+      for (const b of gm.world.buildings) {
+        const cfg = WINDOW_ANCHORS[b.id];
+        if (!cfg) continue;
+        if (isDawn && !cfg.dawn) continue;
+        const sp = PA.buildingSprite(b, u, false);
+        const visH = sp ? sp.h / u : b.h;
+        for (const [fx, fy, rx, ry] of cfg.pts) {
+          const wx = b.x + fx * b.w;
+          const wy = (b.y + b.h) - (1 - fy) * visH;
+          if (cut(wx, wy, rx, ry, cfg.col, 0.58 * strength)) windowLights++;
+        }
+      }
+    }
+    // Holiday Lights: every working piece glows in colour, cycling.
+    const phaseShift = R.reduced ? 0 : Math.floor(now / 400);
+    for (const m of gm.world.markers) {
+      if (m.show !== 'hl') continue;
+      const st = S.disp[m.id];
+      if (!st || st.st !== 'ok') continue;
+      const col = HL_GLOW[(phaseShift + m.x + m.y) % HL_GLOW.length];
+      const big = m.item === 'hl:rose' ? 2.6 : m.wrap ? 1.8 : m.item === 'hl:pole' ? 1.6 : m.item === 'hl:arch' ? 1.3 : 1.1;
+      if (cut(m.x + 0.5, m.y + (m.wrap || m.item === 'hl:rose' || m.item === 'hl:pole' ? -0.6 : 0.3), big, big * 0.9, col, 0.68)) hlGlows++;
+    }
+    // Crisp 0.75-tile un-dimmed cutouts around dark/set Holiday Lights markers and peafowl bed-raid alerts (CD-WF2-02).
+    const cr = LIGHTING_CONFIG.beaconCutoutTiles;
+    for (const bc of beacons) {
+      const hit1 = cut(bc.cutX, bc.cutY, cr, cr, null, 0);
+      const hit2 = cut(bc.wx, bc.wy, cr, cr, null, 0);
+      if (hit1 || hit2) beaconCutouts++;
+    }
+    if (d > 0.45) cut(S.player.x, S.player.y - 0.4, 1.9, 1.4, '#ffd8a0', 0.14);
   }
-  if (S.time > 1050 && S.time < 1440) for (const b of gm.world.buildings) {
-    if (b.id === 'carillon' || b.id === 'restroom') continue;
-    const late = S.time > 1350 ? (1440 - S.time) / 90 : 1;
-    const wy = b.y + b.h - 1.5, k = Math.max(2, Math.floor(b.w / 2));
-    for (let i = 0; i < k; i++) if (noise(b.x + i, b.y, 92) < 0.8) cut(b.x + b.w * (i + 0.5) / k, wy, 0.45, 0.36, b.id === 'chapel' ? '#ffe8b8' : '#ffcf7a', 0.55 * late);
+  // Composite quarter-res atmosphere/darkness onto #view.
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(R.nightBuf, 0, 0, W2, H2);
+  // Composite 3-stop incandescent glows with 'screen' directly over #view (CD-WF3-03).
+  if (glows.length) {
+    ctx.globalCompositeOperation = 'screen';
+    const dScale = Math.max(0.4, d);
+    for (const [sx, sy, rx, ry, col, ga] of glows) {
+      ctx.globalAlpha = Math.min(1, ga * dScale);
+      ctx.drawImage(gradSprite(col), sx - rx * u * 0.85, sy - ry * u * 0.85, 1.7 * rx * u, 1.7 * ry * u);
+    }
   }
-  // Holiday Lights: every working piece glows in colour, cycling.
-  const dd = sim.doy(S), phaseShift = R.reduced ? 0 : Math.floor(now / 400);
-  for (const m of gm.world.markers) {
-    if (m.show !== 'hl') continue;
-    const st = S.disp[m.id];
-    if (!st || st.st !== 'ok') continue;
-    const col = HL_GLOW[(phaseShift + m.x + m.y) % HL_GLOW.length];
-    const big = m.item === 'hl:rose' ? 2.6 : m.wrap ? 1.8 : m.item === 'hl:pole' ? 1.6 : m.item === 'hl:arch' ? 1.3 : 1.1;
-    cut(m.x + 0.5, m.y + (m.wrap || m.item === 'hl:rose' || m.item === 'hl:pole' ? -0.6 : 0.3), big, big * 0.9, col, 0.6);
+  ctx.restore();
+  R.lastNight = { darkness: +d.toFixed(3), lit, glows: glows.length, hlGlows, windowLights, beaconCutouts, beacons: beacons.length, compositeMode: 'screen' };
+}
+
+// Post-#nightfx urgent beacons: Coral-Vermilion diamond '!' fault/peafowl shields and Marigold '?' inspection pennants (CD-WF2-02).
+function drawUrgentBeacons(ctx, beacons, cam, u) {
+  const B = LIGHTING_CONFIG.beacons;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const bc of beacons) {
+    const sx = Math.round((bc.wx - cam.x) * u);
+    const sy = Math.round((bc.wy - cam.y) * u);
+    if (bc.kind === 'fault' || bc.kind === 'peafowl') {
+      const r = u * 0.34, ri = u * 0.25;
+      // Dark-pine diamond backing plate with crisp parchment rim
+      ctx.fillStyle = B.plateFill;
+      ctx.strokeStyle = B.plateBorder;
+      ctx.lineWidth = Math.max(1.5, u * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r); ctx.lineTo(sx - r, sy);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Coral-Vermilion inner shield
+      ctx.fillStyle = B.faultFill;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - ri); ctx.lineTo(sx + ri, sy); ctx.lineTo(sx, sy + ri); ctx.lineTo(sx - ri, sy);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = B.plateBorder;
+      ctx.font = `800 ${Math.round(u * 0.34)}px system-ui, sans-serif`;
+      ctx.fillText('!', sx, sy + u * 0.015);
+    } else {
+      // Marigold inspection pennant/chevron '?' on dark-pine plate
+      const pw = u * 0.56, ph = u * 0.54;
+      const x0 = sx - pw * 0.5, y0 = sy - ph * 0.52;
+      ctx.fillStyle = B.plateFill;
+      ctx.strokeStyle = B.plateBorder;
+      ctx.lineWidth = Math.max(1.5, u * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.lineTo(x0 + pw, y0); ctx.lineTo(x0 + pw, y0 + ph * 0.72);
+      ctx.lineTo(sx, y0 + ph * 1.08); ctx.lineTo(x0, y0 + ph * 0.72);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      const pad = u * 0.06;
+      ctx.fillStyle = B.inspectFill;
+      ctx.beginPath();
+      ctx.moveTo(x0 + pad, y0 + pad); ctx.lineTo(x0 + pw - pad, y0 + pad); ctx.lineTo(x0 + pw - pad, y0 + ph * 0.68);
+      ctx.lineTo(sx, y0 + ph * 0.96); ctx.lineTo(x0 + pad, y0 + ph * 0.68);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = B.plateFill;
+      ctx.font = `800 ${Math.round(u * 0.32)}px system-ui, sans-serif`;
+      ctx.fillText('?', sx, sy - u * 0.04);
+    }
   }
-  if (d > 0.45) cut(S.player.x, S.player.y - 0.4, 1.9, 1.4, '#ffd8a0', 0.12);
-  n.globalCompositeOperation = 'source-over';
-  for (const [sx, sy, rx, ry, col, ga] of glows) {
-    n.globalAlpha = ga * d;
-    n.drawImage(gradSprite(col), (sx - rx * u * 0.8) / NS, (sy - ry * u * 0.8) / NS, 1.6 * rx * u / NS, 1.6 * ry * u / NS);
-  }
-  n.globalAlpha = 1;
+  ctx.restore();
 }
 
 // ---------- title vista ----------
