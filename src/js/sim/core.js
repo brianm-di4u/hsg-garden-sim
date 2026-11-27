@@ -48,7 +48,19 @@ export const zoneAt = (gm, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? ZONES[
 const BLOCK_FIXED = new Set(['sign', 'feeder', 'fairy', 'falls', 'bench']);
 export const SOLID_DISPLAYS = new Set(['hl:rose', 'hl:cocoa', 'hl:pole', 'hl:set']);
 export function railBlocks(gm, x0, y0, x1, y1) {
-return y0 !== y1 && (ground(gm, x0, y0) === G.BOARDWALK) !== (ground(gm, x1, y1) === G.BOARDWALK);
+if (y0 !== y1) {
+if ((ground(gm, x0, y0) === G.BOARDWALK) !== (ground(gm, x1, y1) === G.BOARDWALK)) return true;
+const ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+if (ya === 58 && yb === 59 && x0 >= 102 && x0 <= 117 && (x0 < 105 || x0 > 107)) return true;
+if (ya === 74 && yb === 75 && x0 >= 102 && x0 <= 114) return true;
+}
+if (x0 !== x1) {
+const xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+if (xa === 101 && xb === 102 && y0 >= 59 && y0 <= 74 && (y0 < 66 || y0 > 68)) return true;
+if (xa === 117 && xb === 118 && y0 >= 59 && y0 <= 74) return true;
+if (xa === 118 && xb === 119) return true;
+}
+return false;
 }
 export function objAt(gm, x, y) { return gm.S.objs[key(x, y)] || gm.fixed[key(x, y)] || null; }
 export function objBlocks(o) {

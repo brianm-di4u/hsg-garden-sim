@@ -197,7 +197,7 @@ const vx=dx/d*sp,vy=dy/d*sp;b.face=dx>=0?'right':'left';
 const okTile=(tx,ty)=>!blocked(gm,tx,ty)&&!isWater(ground(gm,tx,ty));
 const free=(x,y)=>okTile(Math.floor(x),Math.floor(y-0.1))&&okTile(Math.floor(x-0.05),Math.floor(y-0.1))&&okTile(Math.floor(x+0.05),Math.floor(y-0.1))&&okTile(Math.floor(x),Math.floor(y-0.04))&&okTile(Math.floor(x),Math.floor(y-0.16));
 let moved=false;
-if(free(b.x+vx,b.y)){b.x+=vx;moved=true;}
+if(free(b.x+vx,b.y)&&!railBlocks(gm,Math.floor(b.x),Math.floor(b.y-0.1),Math.floor(b.x+vx),Math.floor(b.y-0.1))){b.x+=vx;moved=true;}
 if(free(b.x,b.y+vy)&&!railBlocks(gm,Math.floor(b.x),Math.floor(b.y-0.1),Math.floor(b.x),Math.floor(b.y+vy-0.1))){b.y+=vy;moved=true;}
 if(!moved){b.stuck=(b.stuck||0)+1;if(b.stuck>20){b.stuck=0;return true;}}
 return false;

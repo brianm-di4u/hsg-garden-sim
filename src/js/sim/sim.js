@@ -260,14 +260,19 @@ const hw = 0.28, top = 0.2;
 const free = (x, y) => {
 const xl = Math.floor(x - hw), xr = Math.floor(x + hw), yt = Math.floor(y - top), yb = Math.floor(y - 0.01);
 if (blocked(gm, xl, yt) || blocked(gm, xr, yt) || blocked(gm, xl, yb) || blocked(gm, xr, yb)) return false;
-return !C.railBlocks(gm, xl, yt, xl, yb) && !C.railBlocks(gm, xr, yt, xr, yb);
+return !C.railBlocks(gm, xl, yt, xl, yb) && !C.railBlocks(gm, xr, yt, xr, yb) && !C.railBlocks(gm, xl, yt, xr, yt) && !C.railBlocks(gm, xl, yb, xr, yb);
+};
+const stepXFree = (x0, x1, y) => {
+if (!free(x1, y)) return false;
+const yt = Math.floor(y - top), yb = Math.floor(y - 0.01), a = Math.floor(x0), b = Math.floor(x1);
+return !C.railBlocks(gm, a, yt, b, yt) && !C.railBlocks(gm, a, yb, b, yb);
 };
 const stepYFree = (x, y0, y1) => {
 if (!free(x, y1)) return false;
 const xl = Math.floor(x - hw), xr = Math.floor(x + hw), a = Math.floor(y0 - 0.1), b = Math.floor(y1 - 0.1);
 return !C.railBlocks(gm, xl, a, xl, b) && !C.railBlocks(gm, xr, a, xr, b);
 };
-if (free(p.x + vx, p.y)) p.x += vx;
+if (stepXFree(p.x, p.x + vx, p.y)) p.x += vx;
 if (stepYFree(p.x, p.y, p.y + vy)) p.y += vy;
 p.x = Math.max(0.3, Math.min(W - 0.3, p.x)); p.y = Math.max(1.2, Math.min(H - 0.01, p.y));
 p.moving = true; p.walk = (p.walk + 1) % 10000;
