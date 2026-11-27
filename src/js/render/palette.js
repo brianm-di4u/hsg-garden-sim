@@ -49,3 +49,26 @@ export const FONT_FAMILIES = [
 
 export const LIGHT = { led: { col: '#ffe6b8', r: 2.8 }, warm: { col: '#ffd8a0', r: 3.0 } };
 export const NIGHT = '#0a1a30';
+
+// Centralized surface-material parameters (WF-3 §2 SURFACE_SHADER_CONFIG).
+export const SURFACE_SHADER_CONFIG = {
+  terrain: {
+    stone: { tex: 'tex-flagstone', tint: '#c4bcac', alpha: 0.15 },
+    path: { tex: 'tex-path', tint: '#d6c8ad', alpha: 0.38 },
+    gravel: { tex: 'tex-gravel', tint: '#9c9488', alpha: 0.28 },
+    rail: { tex: 'tex-gravel', tint: '#7c7468', alpha: 0.42 },
+  },
+  mulch: {
+    freshMaxAge: 40,
+    fresh: 'rgba(218,148,54,0.14)',
+    staleMinAge: 60,
+    stale: 'rgba(110,104,96,0.42)',
+  },
+  thirst: {
+    hpThreshold: 50,
+    leafTint: '#9a7a3a',
+    leafMix: 0.45,
+    dropFill: '#56c4f5',
+    dropBg: '#162a36',
+  },
+};

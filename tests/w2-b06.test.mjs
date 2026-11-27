@@ -1,0 +1,192 @@
+// Wave 2 Batch W2-B06 regression tests: W3-S2-03, W3-P-N04, W3-S2-04, W3-S2-01 (and W2-S1-02 overlap).
+import { garden, yd } from './helpers.mjs';
+
+export const tests = [
+  {
+    name: 'W3-S2-03: stale/fresh mulch glazes, hp<50 & daylily/dry-annual vector teardrops (zero emoji), 12 WRAP_SPOTS ribbons, collared stakes, and tex-path',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Stale (>60d) vs fresh (<=40d) mulch surface glaze on G.BED tiles (pixel check).
+      await garden(t, { day: yd('sp', 6), at: 'gate', time: 700 });
+      await t.waitForStable();
+      const mulchRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const k = gm.tulipTiles.find((tk) => {
+          const [x, y] = tk.split(',').map(Number);
+          return !gm.S.beds[tk] && !gm.S.weeds[tk] && !gm.S.litter[tk] && x >= 86 && x <= 94 && y >= 52 && y <= 54;
+        }) || gm.bedTiles[0];
+        const [bx, by] = k.split(',').map(Number);
+        delete gm.S.beds[k];
+        delete gm.S.weeds[k];
+        delete gm.S.litter[k];
+        gm.S.player.x = bx + 0.5; gm.S.player.y = by - 0.5;
+        sc.snapCamera(gm);
+
+        const sampleTile = () => {
+          window.__game.act('render');
+          const c = sc.R.canvas;
+          const ctx = c.getContext('2d');
+          const px = Math.round((bx + 0.5 - sc.R.cam.x) * sc.R.u);
+          const py = Math.round((by + 0.5 - sc.R.cam.y) * sc.R.u);
+          const d = ctx.getImageData(px - 4, py - 4, 9, 9).data;
+          let r = 0, g = 0, b = 0, n = d.length / 4;
+          for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+          return { r: r / n, g: g / n, b: b / n };
+        };
+
+        gm.S.mulch[k] = gm.S.day; // fresh (age = 0 <= 40)
+        const fresh = sampleTile();
+        gm.S.mulch[k] = gm.S.day - 50; // neutral (41..60)
+        const neutral = sampleTile();
+        gm.S.mulch[k] = gm.S.day - 90; // stale (age = 90 > 60)
+        const stale = sampleTile();
+        return { fresh, neutral, stale, cfg: sc.SURFACE_SHADER.mulch };
+      });
+      // Stale ash-grey glaze desaturates warm brown pine straw (r - b shrinks significantly vs fresh golden-russet sheen).
+      const freshWarmth = mulchRes.fresh.r - mulchRes.fresh.b;
+      const neutralWarmth = mulchRes.neutral.r - mulchRes.neutral.b;
+      const staleWarmth = mulchRes.stale.r - mulchRes.stale.b;
+      t.expect(freshWarmth > neutralWarmth + 1, `fresh mulch (<=40d) adds warm golden-russet sheen (warmth ${freshWarmth.toFixed(1)} > neutral ${neutralWarmth.toFixed(1)})`);
+      t.expect(staleWarmth < neutralWarmth - 8, `stale mulch (>60d) applies weathered ash-grey wash (warmth ${staleWarmth.toFixed(1)} < neutral ${neutralWarmth.toFixed(1)})`);
+
+      // 2) Thirst cues aligned to hp < 50 across BOTH shrubs and low daylilies plus dry annual beds, with zero OS emoji.
+      const thirstRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const origFillText = CanvasRenderingContext2D.prototype.fillText;
+        let sawDropEmoji = false;
+        const cyanHits = (tx, ty) => {
+          const c = sc.R.canvas;
+          const ctx = c.getContext('2d');
+          const x0 = Math.max(0, Math.round((tx - 0.1 - sc.R.cam.x) * sc.R.u));
+          const y0 = Math.max(0, Math.round((ty - 0.9 - sc.R.cam.y) * sc.R.u));
+          const w = Math.min(c.width - x0, Math.round(sc.R.u * 1.4));
+          const h = Math.min(c.height - y0, Math.round(sc.R.u * 1.6));
+          const data = ctx.getImageData(x0, y0, Math.max(1, w), Math.max(1, h)).data;
+          let count = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i], g = data[i + 1], b = data[i + 2];
+            // Sky-Cyan #56c4f5 (86, 196, 245)
+            if (b > 205 && g > 165 && r < 140 && (b - r) > 100) count++;
+          }
+          return count;
+        };
+        CanvasRenderingContext2D.prototype.fillText = function (txt, ...rest) {
+          if (String(txt).includes('💧')) sawDropEmoji = true;
+          return origFillText.call(this, txt, ...rest);
+        };
+        try {
+          // Place a shrub (hydrangea) and low plant (daylily) at hp = 45 (in the 40..49 band) and a dry annual bed.
+          const sx = 62, sy = 42, dx = 64, dy = 42, ax = 66, ay = 42;
+          gm.S.objs[`${sx},${sy}`] = { t: 'plant', k: 'hydrangea', c: 0, hp: 45 };
+          gm.S.objs[`${dx},${dy}`] = { t: 'plant', k: 'daylily', c: 0, hp: 45 };
+          gm.S.beds[`${ax},${ay}`] = { p: 'annual', c: 0, dry: true };
+          gm.S.player.x = 64.5; gm.S.player.y = 44.5;
+          sc.snapCamera(gm);
+          window.__game.act('render');
+          const shrubCyan = cyanHits(sx, sy);
+          const daylilyCyan = cyanHits(dx, dy);
+          const annualCyan = cyanHits(ax, ay);
+
+          // At hp = 55 and dry = false, teardrops disappear.
+          gm.S.objs[`${sx},${sy}`].hp = 55;
+          gm.S.objs[`${dx},${dy}`].hp = 55;
+          gm.S.beds[`${ax},${ay}`].dry = false;
+          window.__game.act('render');
+          const shrubHealthy = cyanHits(sx, sy);
+          const daylilyHealthy = cyanHits(dx, dy);
+          const annualHealthy = cyanHits(ax, ay);
+
+          return { sawDropEmoji, shrubCyan, daylilyCyan, annualCyan, shrubHealthy, daylilyHealthy, annualHealthy };
+        } finally {
+          CanvasRenderingContext2D.prototype.fillText = origFillText;
+        }
+      });
+      t.equal(thirstRes.sawDropEmoji, false, 'zero OS teardrop emoji rendered on canvas (CD-WF2-02)');
+      t.expect(thirstRes.shrubCyan >= 8 && thirstRes.shrubHealthy === 0, `shrub at hp=45 renders Sky-Cyan vector teardrop (45:${thirstRes.shrubCyan}, 55:${thirstRes.shrubHealthy})`);
+      t.expect(thirstRes.daylilyCyan >= 8 && thirstRes.daylilyHealthy === 0, `low daylily at hp=45 renders Sky-Cyan vector teardrop (45:${thirstRes.daylilyCyan}, 55:${thirstRes.daylilyHealthy})`);
+      t.expect(thirstRes.annualCyan >= 8 && thirstRes.annualHealthy === 0, `dry annual bed renders Sky-Cyan vector teardrop (dry:${thirstRes.annualCyan}, wet:${thirstRes.annualHealthy})`);
+
+      // 3) All 12 unwrapped WRAP_SPOTS trees show marigold trunk-ribbon/spool markers during Holiday Lights install,
+      //    and piece-typed collared stakes render on empty display markers.
+      await garden(t, { day: yd('fa', 10), at: 'lawnEast', time: 700 });
+      await t.waitForStable();
+      const wrapAndStake = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const wraps = gm.world.markers.filter((m) => m.wrap);
+        const w0 = wraps[0];
+        const m0 = gm.world.markers.find((m) => !m.wrap && m.show === 'hl');
+        delete gm.S.disp[w0.id];
+        delete gm.S.disp[m0.id];
+
+        const countMarigold = (tx, ty) => {
+          gm.S.player.x = tx + 0.5; gm.S.player.y = ty + 2.2;
+          sc.snapCamera(gm);
+          window.__game.act('render');
+          const c = sc.R.canvas;
+          const ctx = c.getContext('2d');
+          const x0 = Math.max(0, Math.round((tx - 0.1 - sc.R.cam.x) * sc.R.u));
+          const y0 = Math.max(0, Math.round((ty - 0.4 - sc.R.cam.y) * sc.R.u));
+          const w = Math.min(c.width - x0, Math.round(sc.R.u * 1.4));
+          const h = Math.min(c.height - y0, Math.round(sc.R.u * 1.6));
+          const data = ctx.getImageData(x0, y0, Math.max(1, w), Math.max(1, h)).data;
+          let marigold = 0, darkPine = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i], g = data[i + 1], b = data[i + 2];
+            // Marigold #f4c542 (244, 197, 66)
+            if (r > 215 && g > 170 && b < 110) marigold++;
+            // Deep pine collar #1f3326 (31, 51, 38)
+            if (r >= 20 && r <= 48 && g >= 38 && g <= 68 && b >= 26 && b <= 52) darkPine++;
+          }
+          return { marigold, darkPine };
+        };
+
+        const wrapUnwrapped = countMarigold(w0.x, w0.y);
+        gm.S.disp[w0.id] = { st: 'ok' };
+        const wrapAfter = countMarigold(w0.x, w0.y);
+        const stakeEmpty = countMarigold(m0.x, m0.y);
+        return { wrapCount: wraps.length, wrapUnwrapped, wrapAfter, stakeEmpty };
+      });
+      t.equal(wrapAndStake.wrapCount, 12, 'world has 12 WRAP_SPOTS trees');
+      t.expect(wrapAndStake.wrapUnwrapped.marigold >= 18 && wrapAndStake.wrapUnwrapped.darkPine >= 12,
+        `unwrapped WRAP_SPOTS tree renders marigold trunk ribbon + dark-pine spool marker (${JSON.stringify(wrapAndStake.wrapUnwrapped)})`);
+      t.expect(wrapAndStake.wrapUnwrapped.marigold > wrapAndStake.wrapAfter.marigold,
+        `marigold ribbon clears once tree is wrapped (${wrapAndStake.wrapUnwrapped.marigold} -> ${wrapAndStake.wrapAfter.marigold})`);
+      t.expect(wrapAndStake.stakeEmpty.darkPine >= 15 && wrapAndStake.stakeEmpty.marigold >= 10,
+        `display install marker renders dark-pine collared piece-typed stake (${JSON.stringify(wrapAndStake.stakeEmpty)})`);
+
+      // 4) G.PATH routed onto tex-path.webp with warm limestone #d6c8ad glaze (distinct from G.GRAVEL tex-gravel).
+      const pathCfg = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        // Sample a G.PATH tile vs a G.GRAVEL tile on screen.
+        const sample = (tx, ty) => {
+          gm.S.player.x = tx + 0.5; gm.S.player.y = ty + 2;
+          sc.snapCamera(gm);
+          window.__game.act('render');
+          const c = sc.R.canvas;
+          const ctx = c.getContext('2d');
+          const px = Math.round((tx + 0.5 - sc.R.cam.x) * sc.R.u);
+          const py = Math.round((ty + 0.5 - sc.R.cam.y) * sc.R.u);
+          const d = ctx.getImageData(px - 6, py - 6, 13, 13).data;
+          let r = 0, g = 0, b = 0, n = d.length / 4;
+          for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+          return { r: r / n, g: g / n, b: b / n };
+        };
+        const pathTile = sample(80, 52);    // G.PATH on visitor LOOP
+        const gravelTile = sample(106, 60); // G.GRAVEL in Maintenance Yard
+        return { cfg: sc.SURFACE_SHADER.terrain, pathTile, gravelTile };
+      });
+      t.equal(pathCfg.cfg.path.tex, 'tex-path', 'G.PATH routes to bundled tex-path.webp');
+      t.equal(pathCfg.cfg.path.tint, '#d6c8ad', 'G.PATH uses warm limestone #d6c8ad glaze');
+      t.equal(pathCfg.cfg.gravel.tex, 'tex-gravel', 'G.GRAVEL stays on tex-gravel.webp');
+      const pathLum = pathCfg.pathTile.r * 0.3 + pathCfg.pathTile.g * 0.59 + pathCfg.pathTile.b * 0.11;
+      const gravelLum = pathCfg.gravelTile.r * 0.3 + pathCfg.gravelTile.g * 0.59 + pathCfg.gravelTile.b * 0.11;
+      t.expect(Math.abs(pathLum - gravelLum) > 2 || Math.abs((pathCfg.pathTile.r - pathCfg.pathTile.b) - (pathCfg.gravelTile.r - pathCfg.gravelTile.b)) > 3,
+        `visitor G.PATH visually separates from service G.GRAVEL (path lum=${pathLum.toFixed(1)}, gravel lum=${gravelLum.toFixed(1)})`);
+      if (t.viewport === 'desktop') await t.shot('w2-b06-surface-cues');
+    },
+  },
+];

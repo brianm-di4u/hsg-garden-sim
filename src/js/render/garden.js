@@ -2,7 +2,7 @@
 // ground (leaves, weeds, litter, long grass), display pieces with their lights, and the peafowl. Painted art, where
 // it exists, is chosen in painted.js; these are the stand-ins and the parts that change too often to paint.
 import { cached } from './art.js';
-import { mix, shade, rgba } from './palette.js';
+import { mix, shade, rgba, SURFACE_SHADER_CONFIG } from './palette.js';
 import { noise } from '../sim/rng.js';
 
 const OUT = '#1a1612';
@@ -17,7 +17,7 @@ export function plantSprite(o, L, u, x, y) {
   const c = cached(k, w, h, (ctx) => {
     const cx = w / 2, by = h - u * 0.06, v = (x * 3 + y) % 3;
     ctx.lineWidth = Math.max(1, u * 0.035); ctx.strokeStyle = OUT;
-    const leaf = L.sick ? mix(L.leaf, '#9a7a3a', 0.55) : L.leaf;
+    const leaf = L.sick ? mix(L.leaf, SURFACE_SHADER_CONFIG.thirst.leafTint, SURFACE_SHADER_CONFIG.thirst.leafMix) : L.leaf;
     switch (o.k) {
       case 'conifer': poly(ctx, [[cx - u * 0.3, by - u * 0.1], [cx, by - u * 1.1], [cx + u * 0.3, by - u * 0.1]], leaf, OUT, u * 0.035); poly(ctx, [[cx - u * 0.12, by - u * 0.45], [cx, by - u * 0.95], [cx + u * 0.04, by - u * 0.5]], shade(leaf, 0.15)); break;
       case 'bonsai': {
@@ -137,12 +137,104 @@ export function drawCloth(ctx, x, y, u) {
   ctx.fillStyle = 'rgba(240,244,246,0.85)'; ctx.fillRect(x * u + u * 0.04, y * u + u * 0.1, u * 0.92, u * 0.8);
   ctx.strokeStyle = 'rgba(150,160,170,0.8)'; ctx.lineWidth = Math.max(1, u * 0.02); ctx.strokeRect(x * u + u * 0.04, y * u + u * 0.1, u * 0.92, u * 0.8);
 }
-// A marked stake where a display piece goes (shown while that show is being installed).
-export function drawStake(ctx, x, y, u, col) {
-  const bx = (x + 0.5) * u, by = (y + 0.85) * u;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(bx, by, u * 0.18, u * 0.06, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#c8a070'; ctx.fillRect(bx - u * 0.03, by - u * 0.45, u * 0.06, u * 0.45);
-  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(bx + u * 0.03, by - u * 0.45); ctx.lineTo(bx + u * 0.25, by - u * 0.38); ctx.lineTo(bx + u * 0.03, by - u * 0.31); ctx.fill();
+// A piece-typed dark-pine collared cedar stake where a display piece goes (shown during install/recovery).
+export function drawStake(ctx, x, y, u, col, item = '') {
+  const bx = (x + 0.5) * u, by = (y + 0.86) * u;
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.beginPath(); ctx.ellipse(bx, by, u * 0.2, u * 0.065, 0, 0, Math.PI * 2); ctx.fill();
+  // Cedar post
+  ctx.fillStyle = '#8b5e34'; ctx.fillRect(bx - u * 0.035, by - u * 0.52, u * 0.07, u * 0.52);
+  ctx.strokeStyle = '#423124'; ctx.lineWidth = Math.max(1, u * 0.018); ctx.strokeRect(bx - u * 0.035, by - u * 0.52, u * 0.07, u * 0.52);
+  // Marigold/show pennant at tip
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(bx + u * 0.035, by - u * 0.52); ctx.lineTo(bx + u * 0.28, by - u * 0.45); ctx.lineTo(bx + u * 0.035, by - u * 0.38); ctx.closePath(); ctx.fill();
+  // Dark-pine collared piece-type tag
+  const px = bx, py = by - u * 0.64, r = u * 0.2;
+  ctx.fillStyle = '#1f3326'; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, u * 0.04);
+  ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = Math.max(1, u * 0.025);
+  switch (item) {
+    case 'hl:rose':
+      poly(ctx, [[px, py - r * 0.62], [px + r * 0.48, py + r * 0.52], [px - r * 0.48, py + r * 0.52]], '#ff6a80');
+      ell(ctx, px, py - r * 0.6, r * 0.18, r * 0.18, '#f4c542');
+      break;
+    case 'hl:pole':
+      poly(ctx, [[px, py - r * 0.6], [px + r * 0.44, py + r * 0.52], [px - r * 0.44, py + r * 0.52]], '#f4c542');
+      break;
+    case 'hl:arch':
+      ctx.strokeStyle = '#7ad8ff'; ctx.lineWidth = Math.max(1.5, u * 0.045);
+      ctx.beginPath(); ctx.arc(px, py + r * 0.25, r * 0.52, Math.PI, 0); ctx.stroke();
+      break;
+    case 'hl:blossom':
+      for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5 - Math.PI / 2; ell(ctx, px + Math.cos(a) * r * 0.34, py + Math.sin(a) * r * 0.34, r * 0.2, r * 0.2, '#f48cb4'); }
+      ell(ctx, px, py, r * 0.18, r * 0.18, '#f2efe4');
+      break;
+    case 'hl:set':
+      ctx.fillStyle = '#f4c542'; ctx.fillRect(px - r * 0.42, py - r * 0.34, r * 0.84, r * 0.72);
+      ctx.strokeStyle = '#1f3326'; ctx.lineWidth = Math.max(1, u * 0.03);
+      ctx.beginPath(); ctx.moveTo(px, py - r * 0.34); ctx.lineTo(px, py + r * 0.38); ctx.moveTo(px - r * 0.42, py); ctx.lineTo(px + r * 0.42, py); ctx.stroke();
+      break;
+    case 'hl:cocoa':
+      ctx.fillStyle = '#f2efe4'; ctx.fillRect(px - r * 0.36, py - r * 0.18, r * 0.62, r * 0.54);
+      ctx.strokeStyle = '#f2efe4'; ctx.lineWidth = Math.max(1, u * 0.03);
+      ctx.beginPath(); ctx.arc(px + r * 0.28, py + r * 0.08, r * 0.18, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+      break;
+    case 'fd:mums':
+      ell(ctx, px, py + r * 0.05, r * 0.52, r * 0.42, '#f0a030');
+      ell(ctx, px - r * 0.14, py - r * 0.06, r * 0.22, r * 0.18, '#f6cc2a');
+      break;
+    case 'fd:pumpkins':
+      ell(ctx, px, py + r * 0.08, r * 0.52, r * 0.4, '#e87a1a');
+      ctx.fillStyle = '#5a8a3a'; ctx.fillRect(px - r * 0.08, py - r * 0.48, r * 0.16, r * 0.22);
+      break;
+    default:
+      ell(ctx, px, py, r * 0.36, r * 0.36, col);
+      break;
+  }
+}
+// Seasonal marigold trunk-ribbon & spool marker on unwrapped Holiday Lights WRAP_SPOTS trees.
+export function drawWrapMarker(ctx, x, y, u) {
+  const cx = (x + 0.5) * u, ty = (y + 0.72) * u;
+  // Bright marigold ribbon banded around the trunk
+  ctx.fillStyle = '#1f3326';
+  ctx.fillRect(cx - u * 0.22, ty - u * 0.11, u * 0.44, u * 0.16);
+  ctx.fillStyle = '#f4c542';
+  ctx.fillRect(cx - u * 0.2, ty - u * 0.085, u * 0.4, u * 0.11);
+  // Ribbon tails
+  poly(ctx, [[cx + u * 0.1, ty + u * 0.02], [cx + u * 0.28, ty + u * 0.22], [cx + u * 0.16, ty + u * 0.24], [cx + u * 0.04, ty + u * 0.05]], '#f4c542', '#1f3326', Math.max(1, u * 0.018));
+  // Dark-pine collared light-spool badge beside trunk
+  const sx = cx + u * 0.32, sy = (y + 0.15) * u, r = u * 0.2;
+  ctx.fillStyle = '#1f3326'; ctx.strokeStyle = '#f4c542'; ctx.lineWidth = Math.max(1.5, u * 0.04);
+  ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Spool flange + coiled gold wire
+  ctx.fillStyle = '#f2efe4';
+  ctx.fillRect(sx - r * 0.48, sy - r * 0.42, r * 0.96, r * 0.16);
+  ctx.fillRect(sx - r * 0.48, sy + r * 0.26, r * 0.96, r * 0.16);
+  ctx.fillStyle = '#f4c542';
+  ctx.fillRect(sx - r * 0.34, sy - r * 0.26, r * 0.68, r * 0.52);
+  ctx.strokeStyle = '#1f3326'; ctx.lineWidth = Math.max(1, u * 0.02);
+  ctx.beginPath(); ctx.moveTo(sx - r * 0.34, sy - r * 0.06); ctx.lineTo(sx + r * 0.34, sy - r * 0.06); ctx.moveTo(sx - r * 0.34, sy + r * 0.12); ctx.lineTo(sx + r * 0.34, sy + r * 0.12); ctx.stroke();
+}
+// Canvas 2D Sky-Cyan vector hydration teardrop badge (#56c4f5 on #162a36, zero OS emoji per CD-WF2-02).
+export function drawTeardropBadge(ctx, x, y, u) {
+  const r = u * 0.22;
+  const T = SURFACE_SHADER_CONFIG.thirst;
+  ctx.save();
+  ctx.fillStyle = T.dropBg;
+  ctx.strokeStyle = T.dropFill;
+  ctx.lineWidth = Math.max(1.5, u * 0.04);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Vector teardrop silhouette
+  ctx.fillStyle = T.dropFill;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.62);
+  ctx.bezierCurveTo(x + r * 0.48, y - r * 0.05, x + r * 0.52, y + r * 0.56, x, y + r * 0.58);
+  ctx.bezierCurveTo(x - r * 0.52, y + r * 0.56, x - r * 0.48, y - r * 0.05, x, y - r * 0.62);
+  ctx.closePath();
+  ctx.fill();
+  // Specular highlight dot
+  ell(ctx, x - r * 0.14, y + r * 0.12, r * 0.11, r * 0.16, '#e6f8ff');
+  ctx.restore();
 }
 
 // ---------- display pieces ----------

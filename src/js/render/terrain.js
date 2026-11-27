@@ -7,7 +7,7 @@
 import { W, H, G } from '../sim/world.js';
 import { noise } from '../sim/rng.js';
 import { img } from './assets.js';
-import { rgba, mix, shade } from './palette.js';
+import { rgba, mix, shade, SURFACE_SHADER_CONFIG } from './palette.js';
 import { cached, hasCached } from './art.js';
 
 const STEP = 1 / 3;
@@ -201,20 +201,24 @@ export function bakeTerrain(ctx, world, tx0, ty0, size, u, P, opts = {}) {
   if (fillTex(bed.fill, 'tex-pinestraw', null, 0)) { ctx.save(); ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = winter ? 0.3 : 0.1; ctx.fillStyle = '#8a5a32'; ctx.fill(bed.fill); ctx.restore(); }
   else { fillTex(bed.fill, 'tex-soil', '#a8642a', 0.45); straw(ctx, world, tx0, ty0, size, u); }
 
-  // 6. Paths: gravel, flagstone, asphalt; the model-train ballast.
-  const path = R(is(G.PATH, G.GRAVEL), 0.35, 7);
+  // 6. Paths: back-of-house gravel, visitor limestone path (tex-path), flagstone, asphalt; model-train ballast.
+  const T = SURFACE_SHADER_CONFIG.terrain;
+  const gravel = R(is(G.GRAVEL), 0.35, 8);
+  stroke(gravel.edge, shade(P.grass, -0.45), u * 0.09, 0.35);
+  fillTex(gravel.fill, T.gravel.tex, T.gravel.tint, T.gravel.alpha, 'color', 'tex-path');
+  const path = R(is(G.PATH), 0.35, 7);
   stroke(path.edge, shade(P.grass, -0.45), u * 0.09, 0.35);
-  fillTex(path.fill, 'tex-gravel', '#c8b48e', 0.3, 'color', 'tex-path');
+  fillTex(path.fill, T.path.tex, T.path.tint, T.path.alpha, 'color', 'tex-gravel');
   stroke(path.edge, '#e8dcc0', u * 0.03, 0.3);
   const stone = R(is(G.STONE), 0, 13);
   stroke(stone.edge, '#5a5246', u * 0.08, 0.5);
-  fillTex(stone.fill, 'tex-flagstone', '#c4bcac', 0.15);
+  fillTex(stone.fill, T.stone.tex, T.stone.tint, T.stone.alpha);
   const road = R(is(G.PARKING, G.ROAD), 0, 11);
   stroke(road.edge, '#d8d2c4', u * 0.16);
   fillTex(road.fill, 'tex-asphalt', '#5a5a60', 0.2);
   parkingLines(ctx, world, tx0, ty0, size, u);
   const rail = R(is(G.RAIL), 0, 19);
-  fillTex(rail.fill, 'tex-gravel', '#8a8070', 0.4, 'color', 'tex-path');
+  fillTex(rail.fill, T.rail.tex, T.rail.tint, T.rail.alpha, 'color', 'tex-path');
 
   // 7. Water: the lake, the koi pond and the streams, with banks and a foam line. Bridges and the canopy walk are
   // drawn over the water by the scene.

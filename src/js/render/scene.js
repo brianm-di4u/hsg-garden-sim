@@ -3,7 +3,7 @@
 import { W, H, G, isWalkway } from '../sim/world.js';
 import * as sim from '../sim/sim.js';
 import { PEOPLE, ITEMS, PLANTS, inEvent } from '../sim/data.js';
-import { palette, LIGHT, NIGHT, SIGN_FONT, rgba, mix, shade } from './palette.js';
+import { palette, LIGHT, NIGHT, SIGN_FONT, rgba, mix, shade, SURFACE_SHADER_CONFIG } from './palette.js';
 import { cached, drawGround, drawBuilding, signText, personSprite, treeSprite, objSprite, iconCanvas, clearArt, tulipTagCanvas } from './art.js';
 import { ART, img as artImg } from './assets.js';
 import { bakeTerrain, terrainReady } from './terrain.js';
@@ -12,6 +12,7 @@ import * as GA from './garden.js';
 import { noise } from '../sim/rng.js';
 
 const CHUNK = 16;
+export const SURFACE_SHADER = SURFACE_SHADER_CONFIG;
 export const R = { signs: [],
   canvas: null, ctx: null, dpr: 1, cssW: 0, cssH: 0, ts: 40, u: 40, cam: { x: 0, y: 0 }, chunks: new Map(),
   cu: 40, fallback: new Set(), particles: [], pops: [], night: null, useT: -1e9, artFlushT: 0, reduced: false, mobile: false, offsetY: 0, frames: 0, chunkBakes: 0, lastT: 0, hover: null,
@@ -165,7 +166,7 @@ export function draw(gm, ui) {
   for (const m of gm.world.markers) {
     if (!inView(m.x, m.y) || m.wrap) continue;
     const st = S.disp[m.id];
-    if (!st) { if (sim.canInstall(S, m.show, d)) list.push({ y: m.y + 0.5, d: () => GA.drawStake(ctx, m.x, m.y, u, m.show === 'hl' ? '#4ac8f0' : '#e8a020') }); continue; }
+    if (!st) { if (sim.canInstall(S, m.show, d)) list.push({ y: m.y + 0.5, d: () => GA.drawStake(ctx, m.x, m.y, u, m.show === 'hl' ? '#f4c542' : '#e8a020', m.item) }); continue; }
     const lit = m.show === 'hl' && night && st.st === 'ok';
     const sp = GA.pieceSprite(m.item, u, lit, st.st === 'dark', R.reduced ? 0 : now);
     list.push({ y: m.y + 0.92, d: () => { ctx.drawImage(sp.c, (m.x + 0.5) * u + sp.ox, (m.y + 0.95) * u + sp.oy); if (st.st === 'set') bubble(ctx, (m.x + 0.8) * u, (m.y - 0.6) * u, '?', u * 0.8, '#f4c542'); if (st.st === 'dark') bubble(ctx, (m.x + 0.8) * u, (m.y - 0.6) * u, '!', u * 0.8, '#ff7a6a'); } });
@@ -281,11 +282,24 @@ export function draw(gm, ui) {
 function groundLayer(ctx, gm, P, sx0, sy0, sx1, sy1, u, d) {
   const S = gm.S;
   const vis = (k) => { const i = k.indexOf(','), x = +k.slice(0, i), y = +k.slice(i + 1); return x >= sx0 - 1 && x <= sx1 && y >= sy0 - 1 && y <= sy1 ? [x, y] : null; };
+  // Dynamic mulch surface glazes on G.BED tiles (preserved snow tufts when weather === 'snow' per CD-WF2-02).
+  if (S.weather !== 'snow' && gm.bedTiles) {
+    const M = SURFACE_SHADER_CONFIG.mulch;
+    for (const k of gm.bedTiles) {
+      const p = vis(k); if (!p) continue;
+      const age = S.day - (S.mulch[k] ?? -999);
+      if (age > M.staleMinAge) { ctx.fillStyle = M.stale; ctx.fillRect(p[0] * u, p[1] * u, u, u); }
+      else if (age <= M.freshMaxAge) { ctx.fillStyle = M.fresh; ctx.fillRect(p[0] * u, p[1] * u, u, u); }
+    }
+  }
   for (const [k, v] of Object.entries(S.grass)) { const p = vis(k); if (p && v >= 2) GA.drawTallGrass(ctx, p[0], p[1], v, u, P.lawn); }
   for (const [k, b] of Object.entries(S.beds)) {
     const p = vis(k); if (!p) continue;
     const L = sim.bedLook(S, b, d); if (!L) continue;
-    if (b.p === 'annual') { const sp = GA.annualSprite(L, u, p[0], p[1]); ctx.drawImage(sp.c, p[0] * u, p[1] * u); }
+    if (b.p === 'annual') {
+      const sp = GA.annualSprite(L, u, p[0], p[1]); ctx.drawImage(sp.c, p[0] * u, p[1] * u);
+      if (L.stage === 'dry') GA.drawTeardropBadge(ctx, (p[0] + 0.76) * u, (p[1] + 0.24) * u, u * 0.72);
+    }
     else { const sp = GA.bedSprite(L, u, p[0], p[1]); ctx.drawImage(sp.c, p[0] * u + sp.ox, p[1] * u + sp.oy); }
   }
   for (const [k, v] of Object.entries(S.weeds)) { const p = vis(k); if (p) GA.drawWeeds(ctx, p[0], p[1], v, u); }
@@ -314,7 +328,9 @@ function objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night) {
     const art = PA.treeArt(o.k, P.sea);
     const painted = art && (!L.bloom || art.endsWith('-' + P.sea)) ? PA.treeSprite(o.k, P.sea, u, x, y) : null;
     const sp = painted || (() => { const c = treeSprite(o.k, P, u, L); return { c, ox: -u * 0.8, oy: -u * 2.35 }; })();
-    const wrapDraw = st ? () => GA.drawWrap(ctx, x, y, u, night && st.st === 'ok', st.st === 'dark', R.reduced ? 0 : now) : null;
+    const wrapDraw = st
+      ? () => GA.drawWrap(ctx, x, y, u, night && st.st === 'ok', st.st === 'dark', R.reduced ? 0 : now)
+      : (wrap && wrap.wrap && sim.canInstall(S, wrap.show, d) ? () => GA.drawWrapMarker(ctx, x, y, u) : null);
     return { y: y + 0.95, sil: { c: sp.c, bx, by, ox: sp.ox, oy: sp.oy }, d: () => { const b = behind(sp); if (b) ctx.globalAlpha = 0.45; ctx.drawImage(sp.c, bx + sp.ox, by + sp.oy); ctx.globalAlpha = 1; if (wrapDraw) wrapDraw(); if (st && st.st !== 'ok') bubble(ctx, bx + u * 0.3, by - u * 2.2, st.st === 'dark' ? '!' : '?', u * 0.8, st.st === 'dark' ? '#ff7a6a' : '#f4c542'); } };
   }
   if (o.t === 'plant') {
@@ -323,7 +339,8 @@ function objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night) {
     const sp = GA.plantSprite(o, L, u, x, y);
     const bx = (x + 0.5) * u, by = (y + 0.95) * u;
     const low = PLANTS[o.k] && PLANTS[o.k].size === 'low';
-    return { y: y + (low ? 0.5 : 0.95), d: () => { ctx.drawImage(sp.c, bx + sp.ox, by + sp.oy); if ((o.hp ?? 100) < 40 && !low) bubble(ctx, bx + u * 0.3, by - u * 1.2, '💧', u * 0.7, '#cfe8f8'); } };
+    const thirsty = (o.hp ?? 100) < SURFACE_SHADER_CONFIG.thirst.hpThreshold;
+    return { y: y + (low ? 0.5 : 0.95), d: () => { ctx.drawImage(sp.c, bx + sp.ox, by + sp.oy); if (thirsty) GA.drawTeardropBadge(ctx, bx + u * 0.3, by - u * (low ? 0.72 : 1.15), u * 0.78); } };
   }
   const sp = PA.propSprite(o.t, u, x, y);
   if (sp) { const bx = (x + 0.5) * u, by = (y + 0.9) * u; return { y: y + 0.95, sil: { c: sp.c, bx, by, ox: sp.ox, oy: sp.oy }, d: () => ctx.drawImage(sp.c, bx + sp.ox, by + sp.oy) }; }

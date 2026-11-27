@@ -14,7 +14,7 @@ export function plantLook(o, d, year) {
   const bloomOn = (P.bloom && D.inWindow(P.bloom, d)) || (P.bloom2 && D.inWindow(P.bloom2, d));
   const bare = P.bare ? D.inWindow(P.bare, d) : (P.size === 'low' && !P.ever && season({ day: d }) === 'wi' && o.k !== 'daffodil');
   const fall = P.color ? D.inWindow(P.color, d) : (P.drops && season({ day: d }) === 'fa' && (d % 28) > 16);
-  const sick = (o.hp ?? 100) < 40;
+  const sick = (o.hp ?? 100) < 50;
   const col = P.col ? P.col[(o.c || 0) % P.col.length] : null;
   let leaf = P.leaf;
   if (fall && P.fallLeaf) leaf = P.fallLeaf;
