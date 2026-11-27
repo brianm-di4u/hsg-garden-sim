@@ -5,6 +5,7 @@ import { img, hasArt, ART, manifest } from './assets.js';
 import { cached } from './art.js';
 import { composeCell, CELL_W, CELL_H } from './sprites.js';
 import { SKINS } from '../sim/data.js';
+import { SURFACE_SHADER_CONFIG } from './palette.js';
 
 // ---------- buildings ----------
 // Painted building art, when it exists, is named bld-<building id> (bld-chapel, bld-welcome, ...).
@@ -39,19 +40,27 @@ export function buildingSprite(b, u, snow = false) {
   const a = buildingArt(b);
   if (!a || !img(a.name)) return null;
   const w = b.w * u, h = w * aspect(a.name);
-  const c = snow ? snowy(a.name, w, h, a.flip) : scaled(a.name, w, h, a.flip);
+  const tint = a.tint || b.tint || null;
+  const roofAlpha = SURFACE_SHADER_CONFIG.snowRoof[b.id] ?? SURFACE_SHADER_CONFIG.snowRoof.default;
+  const c = snow ? snowy(a.name, w, h, a.flip, tint, roofAlpha) : scaled(a.name, w, h, a.flip, tint);
   return { c, x: b.x * u, y: (b.y + b.h) * u - h, w, h };
 }
 // Snow lying on the roof: the roof fills the top of each painting (the three-quarter view), so a white wash that
 // fades out down the image, kept inside the building's own outline, reads as a snow-covered roof.
-function snowy(name, w, h, flip) {
-  const base = scaled(name, w, h, flip);
-  return cached(`snow|${name}|${Math.round(w)}|${flip ? 1 : 0}`, base.width, base.height, (g) => {
+// Per-building roofAlpha weights prevent translucent glass roofs (pavilion/greenhouse) and steep spires from bleaching.
+export function snowy(name, w, h, flip = false, tint = null, roofAlpha = SURFACE_SHADER_CONFIG.snowRoof.default) {
+  const base = scaled(name, w, h, flip, tint);
+  if (!base) return null;
+  const tk = tint ? tint.join() : '';
+  const ak = Math.round(roofAlpha * 100);
+  return cached(`snow|${name}|${Math.round(w)}|${flip ? 1 : 0}|${tk}|${ak}`, base.width, base.height, (g) => {
     g.drawImage(base, 0, 0);
     // Screen keeps the shingles' texture showing through, like a dusting; only the roof band at the top.
     g.globalCompositeOperation = 'screen';
     const gr = g.createLinearGradient(0, 0, 0, base.height * 0.42);
-    gr.addColorStop(0, 'rgba(235,240,248,0.85)'); gr.addColorStop(0.7, 'rgba(225,232,242,0.55)'); gr.addColorStop(1, 'rgba(225,232,242,0)');
+    gr.addColorStop(0, `rgba(235,240,248,${roofAlpha.toFixed(2)})`);
+    gr.addColorStop(0.7, `rgba(225,232,242,${(roofAlpha * 0.65).toFixed(2)})`);
+    gr.addColorStop(1, 'rgba(225,232,242,0)');
     g.fillStyle = gr; g.fillRect(0, 0, base.width, base.height);
     g.globalCompositeOperation = 'destination-in'; g.drawImage(base, 0, 0);
   });

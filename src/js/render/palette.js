@@ -71,4 +71,11 @@ export const SURFACE_SHADER_CONFIG = {
     dropFill: '#56c4f5',
     dropBg: '#162a36',
   },
+  snowRoof: {
+    default: 0.85,
+    pavilion: 0.28,
+    greenhouse: 0.28,
+    chapel: 0.35,
+    carillon: 0.35,
+  },
 };

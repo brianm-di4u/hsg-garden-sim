@@ -189,4 +189,109 @@ export const tests = [
       if (t.viewport === 'desktop') await t.shot('w2-b06-surface-cues');
     },
   },
+  {
+    name: 'W3-P-N04: buildingSprite/snowy forward a.tint with tint in snow| cache key, and glass/spire snowRoof weights prevent bleach',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { day: yd('wi', 15), at: 'lawnEast', time: 700, weather: 'snow' });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const PA = sc.painted;
+        const u = sc.R.u;
+
+        // 1) Verify SURFACE_SHADER_CONFIG.snowRoof weights.
+        const sr = sc.SURFACE_SHADER.snowRoof;
+
+        // 2) Verify a.tint / tint forwarding in both clear (scaled) and snowy() plus distinct cache entries.
+        const brides = gm.world.buildings.find((b) => b.id === 'brides');
+        const clearPlain = PA.buildingSprite(brides, u, false);
+        const clearTint = PA.buildingSprite({ ...brides, tint: ['#5a6d7e', 0.24] }, u, false);
+        const snowPlain = PA.buildingSprite(brides, u, true);
+        const snowTint = PA.buildingSprite({ ...brides, tint: ['#5a6d7e', 0.24] }, u, true);
+
+        const avgRgb = (canvas, y0Frac = 0, y1Frac = 1) => {
+          const ctx = canvas.getContext('2d');
+          const y0 = Math.floor(canvas.height * y0Frac), y1 = Math.max(y0 + 1, Math.floor(canvas.height * y1Frac));
+          const d = ctx.getImageData(0, y0, canvas.width, y1 - y0).data;
+          let r = 0, g = 0, b = 0, n = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 128) continue;
+            r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+          }
+          return n ? { r: r / n, g: g / n, b: b / n, lum: (r * 0.3 + g * 0.59 + b * 0.11) / n } : { r: 0, g: 0, b: 0, lum: 0 };
+        };
+
+        const cp = avgRgb(clearPlain.c), ct = avgRgb(clearTint.c);
+        const sp = avgRgb(snowPlain.c), st = avgRgb(snowTint.c);
+
+        // 3) Verify glass roof (pavilion & greenhouse) and steep spire (chapel) snow lift is much lower than opaque 0.85 snow.
+        const pav = gm.world.buildings.find((b) => b.id === 'pavilion');
+        const gh = gm.world.buildings.find((b) => b.id === 'greenhouse');
+        const ch = gm.world.buildings.find((b) => b.id === 'chapel');
+        const barn = gm.world.buildings.find((b) => b.id === 'barn');
+
+        const roofLift = (b) => {
+          const base = PA.buildingSprite(b, u, false);
+          const sn = PA.buildingSprite(b, u, true);
+          return avgRgb(sn.c, 0.02, 0.32).lum - avgRgb(base.c, 0.02, 0.32).lum;
+        };
+        const pavSnowLift = roofLift(pav);
+        const ghSnowLift = roofLift(gh);
+        const chapelSnowLift = roofLift(ch);
+        const barnSnowLift = roofLift(barn);
+        const pavIfOpaqueLift = avgRgb(PA.snowy('bld-pavilion', pav.w * u, pav.w * u * (pav.h / pav.w), false, null, 0.85), 0.02, 0.32).lum
+          - avgRgb(PA.buildingSprite(pav, u, false).c, 0.02, 0.32).lum;
+
+        const wPx = Math.round(brides.w * u);
+        const hasSnowPlainKey = window.__gwArt.hasCached(`snow|bld-brides|${wPx}|0||85`);
+        const hasSnowTintKey = window.__gwArt.hasCached(`snow|bld-brides|${wPx}|0|#5a6d7e,0.24|85`);
+
+        return {
+          sr,
+          clearSameCanvas: clearPlain.c === clearTint.c,
+          snowSameCanvas: snowPlain.c === snowTint.c,
+          hasSnowPlainKey,
+          hasSnowTintKey,
+          clearCoolShift: (ct.b - ct.r) - (cp.b - cp.r),
+          snowCoolShift: (st.b - st.r) - (sp.b - sp.r),
+          pavSnowLift,
+          ghSnowLift,
+          chapelSnowLift,
+          barnSnowLift,
+          pavIfOpaqueLift,
+        };
+      });
+
+      t.equal(res.sr.default, 0.85, 'opaque snowRoof default weight is 0.85');
+      t.equal(res.sr.pavilion, 0.28, 'pavilion translucent glass snowRoof weight is 0.28');
+      t.equal(res.sr.greenhouse, 0.28, 'greenhouse translucent glass snowRoof weight is 0.28');
+      t.equal(res.sr.chapel, 0.35, 'chapel steep spire snowRoof weight is 0.35');
+      t.equal(res.sr.carillon, 0.35, 'carillon steep spire snowRoof weight is 0.35');
+
+      t.equal(res.clearSameCanvas, false, 'tinted clear buildingSprite produces distinct canvas');
+      t.equal(res.snowSameCanvas, false, 'tinted snowy buildingSprite produces distinct canvas');
+      t.equal(res.hasSnowPlainKey, true, 'snow| cache key includes tint slot for untinted sprite');
+      t.equal(res.hasSnowTintKey, true, 'snow| cache key encodes tint value for tinted sprite');
+      t.expect(res.clearCoolShift > 3, `cool-slate tint shifts clear sprite cooler (+${res.clearCoolShift.toFixed(1)} b-r)`);
+      t.expect(res.snowCoolShift > 2, `cool-slate tint survives snowy() roof pass (+${res.snowCoolShift.toFixed(1)} b-r)`);
+      t.expect(res.pavSnowLift < res.pavIfOpaqueLift * 0.55,
+        `pavilion glass roof snow lift (${res.pavSnowLift.toFixed(1)}) stays well below bleached 0.85 screen (${res.pavIfOpaqueLift.toFixed(1)})`);
+      t.expect(res.ghSnowLift < res.barnSnowLift * 0.65,
+        `greenhouse glass roof snow lift (${res.ghSnowLift.toFixed(1)}) stays well below opaque barn (${res.barnSnowLift.toFixed(1)})`);
+      t.expect(res.chapelSnowLift < res.barnSnowLift * 0.75,
+        `chapel steep roof snow lift (${res.chapelSnowLift.toFixed(1)}) stays softer than opaque barn (${res.barnSnowLift.toFixed(1)})`);
+
+      if (t.viewport === 'desktop') {
+        await t.game('act', 'goto', 'pavilionFront', 'up');
+        await t.shot('w2-b06-snow-pavilion');
+      }
+    },
+  },
 ];

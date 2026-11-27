@@ -13,6 +13,7 @@ import { noise } from '../sim/rng.js';
 
 const CHUNK = 16;
 export const SURFACE_SHADER = SURFACE_SHADER_CONFIG;
+export const painted = PA;
 export const R = { signs: [],
   canvas: null, ctx: null, dpr: 1, cssW: 0, cssH: 0, ts: 40, u: 40, cam: { x: 0, y: 0 }, chunks: new Map(),
   cu: 40, fallback: new Set(), particles: [], pops: [], night: null, useT: -1e9, artFlushT: 0, reduced: false, mobile: false, offsetY: 0, frames: 0, chunkBakes: 0, lastT: 0, hover: null,
