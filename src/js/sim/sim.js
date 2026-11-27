@@ -369,6 +369,7 @@ const f=gm.fixed[key(x,y)]||(gm.fixed[key(px,py)]?.t==='pergola'?gm.fixed[key(px
 if(f){
 const sel=selected(S);
 if(f.t==='sign')return{sign:f.k};
+if(f.t==='fingerpost')return{fingerpost:f};
 if(f.t==='feeder'){
 const fk=key(f.x,f.y);
 if(S.feederFilled&&S.feederFilled[fk]===S.day){toast(gm,'This feeder was already filled today. Chickadees and titmice are busy at it.');return{done:true};}

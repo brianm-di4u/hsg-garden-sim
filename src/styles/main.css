@@ -115,6 +115,12 @@ body.hc .h-energy .elow{background:#b31212;color:#fff;border:1.5px solid #fff;}
 .li.done{opacity:.75;}
 .fact{padding:8px 10px;border-left:4px solid var(--ui-accent);background:rgba(0,0,0,.06);border-radius:6px;margin:8px 0;}
 .fact .src{display:block;font-size:0.8rem;color:var(--ui-muted);margin-top:3px;word-break:break-word;}
+.map-wrap{display:flex;flex-direction:column;gap:8px;}
+.map-cv{width:100%;max-width:600px;height:auto;display:block;margin:0 auto;border-radius:10px;border:2px solid var(--ui-border);cursor:pointer;}
+.map-leg{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:center;color:var(--ui-muted);}
+.map-info{padding:8px 10px;border-radius:9px;border:1.5px solid var(--ui-border);background:rgba(0,0,0,.14);}
+.map-zones{display:flex;flex-wrap:wrap;gap:6px;}
+.map-zbtn{font-size:0.82rem;padding:4px 9px;}
 .tag{display:inline-block;font-size:0.72rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:1px 6px;border-radius:4px;border:1.5px solid currentColor;margin-right:4px;}
 .tulip-badge{display:inline-flex;align-items:center;gap:4px;padding:1px 6px;margin-left:6px;border-radius:6px;background:#1f3326;color:#f2efe4;border:1.5px solid #f2efe4;font-family:var(--font-sans);font-size:0.78rem;font-weight:700;line-height:1.25;vertical-align:middle;}
 .tulip-badge svg{width:12px;height:12px;flex:none;display:block;}

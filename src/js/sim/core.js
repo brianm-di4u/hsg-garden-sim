@@ -45,7 +45,7 @@ export const selected = (S) => S.inv[S.sel] || null;
 export function swapSlots(S, a, b) { const t = S.inv[a]; S.inv[a] = S.inv[b]; S.inv[b] = t; }
 export const ground = (gm, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? G.DEEP : gm.world.g[y * W + x]);
 export const zoneAt = (gm, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? ZONES[ZONES.length - 1] : ZONES[gm.world.zone[y * W + x]]);
-const BLOCK_FIXED = new Set(['sign', 'feeder', 'fairy', 'falls', 'bench']);
+const BLOCK_FIXED = new Set(['sign', 'feeder', 'fairy', 'falls', 'bench', 'fingerpost']);
 export const SOLID_DISPLAYS = new Set(['hl:rose', 'hl:cocoa', 'hl:pole', 'hl:set']);
 export function railBlocks(gm, x0, y0, x1, y1) {
 if (y0 !== y1) {

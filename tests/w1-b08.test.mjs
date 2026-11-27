@@ -427,7 +427,7 @@ export const tests = [
         };
       });
       t.equal(jInit.hasList, true, 'Journal renders role="tablist"');
-      t.equal(jInit.count, 6, 'Journal has 6 role="tab" controls');
+      t.equal(jInit.count, 7, 'Journal has 7 role="tab" controls (including Brochure Map)');
       t.equal(jInit.selected, ['orders'], 'Journal orders tab is aria-selected="true"');
       t.equal(jInit.panelLabelledBy, 'jtab-orders', 'Journal tabpanel aria-labelledby matches active tab');
 

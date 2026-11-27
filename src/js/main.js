@@ -12,12 +12,12 @@ import { ART, want, allNames, img as artImg } from './render/assets.js';
 import * as PA from './render/painted.js';
 import { terrainReady, warmTerrainStep, terrainWarmedCount } from './render/terrain.js';
 const T0=performance.now();
-const DEFAULT_KEYS={up:['ArrowUp','KeyW'],down:['ArrowDown','KeyS'],left:['ArrowLeft','KeyA'],right:['ArrowRight','KeyD'],use:['Space','KeyJ'],talk:['KeyE','KeyK'],eat:['KeyF'],prev:['KeyQ'],next:['KeyR'],inv:['KeyI','KeyB'],journal:['KeyL'],pause:['Escape']};
+const DEFAULT_KEYS={up:['ArrowUp','KeyW'],down:['ArrowDown','KeyS'],left:['ArrowLeft','KeyA'],right:['ArrowRight','KeyD'],use:['Space','KeyJ'],talk:['KeyE','KeyK'],eat:['KeyF'],prev:['KeyQ'],next:['KeyR'],inv:['KeyI','KeyB'],journal:['KeyL'],map:['KeyM'],pause:['Escape']};
 const MODIFIER_KEY_RE=/^(Shift|Control|Alt|Meta)(Left|Right)$|^CapsLock$/;
 const SAVE_LOCKED_MSG='A save from a newer version was found; this visit will not overwrite it.';
 const app={
 gm:null,settings:null,storageOK:true,saveLocked:false,paused:false,autoPaused:false,seed:null,toastLog:[],held:new Set(),queue:[],modalQueue:[],
-ui:{scene:'title',modal:null,data:null,invPick:null,jTab:'orders',hTab:'controls',rebinding:null},
+ui:{scene:'title',modal:null,data:null,invPick:null,jTab:'orders',hTab:'controls',mapZone:null,rebinding:null},
 fx:{animAt:null},pad:{x:0,y:0},loadMs:0,lastRenderTitle:false,dirty:true,
 };
 let resetTouchPad=()=>{app.pad.x=app.pad.y=0;};
@@ -147,7 +147,8 @@ ui.setPatchMode(patch);
 try{
 switch(name){
 case 'inventory':ui.inventoryScreen(gm,'items',app.ui.invPick);break;
-case 'journal':ui.journalScreen(gm,app.ui.jTab);break;
+case 'journal':ui.journalScreen(gm,app.ui.jTab,app.ui.mapZone);break;
+case 'fingerpost':ui.fingerpostScreen(gm,data);break;
 case 'board':ui.boardScreen(gm);break;
 case 'supplies':ui.suppliesScreen(gm);break;
 case 'storage':ui.storageScreen(gm);break;
@@ -256,6 +257,7 @@ if(r.supplies)return openModal('supplies');
 if(r.storage)return openModal('storage');
 if(r.shop)return openModal('shop',r.shop);
 if(r.sign)return openModal('sign',r.sign);
+if(r.fingerpost)return openModal('fingerpost',r.fingerpost);
 if(r.card)return openModal('card',r.card);
 if(r.eat){sim.eat(gm,r.eat);return;}
 if(r.fx&&t)scene.addFx(r.fx,t.x,t.y);
@@ -333,7 +335,7 @@ if(app.ui.modal==='title')return;
 if(app.ui.modal==='confirmQuit')return openModal('pause');
 return closeModal();
 }
-if((act==='inv'&&app.ui.modal==='inventory')||(act==='journal'&&app.ui.modal==='journal')){e.preventDefault();return closeModal();}
+if((act==='inv'&&app.ui.modal==='inventory')||(act==='journal'&&app.ui.modal==='journal')||(act==='map'&&app.ui.modal==='journal'&&app.ui.jTab==='map')){e.preventDefault();return closeModal();}
 return;
 }
 if(app.ui.scene !=='game')return;
@@ -349,6 +351,7 @@ case 'prev':app.gm.S.sel=(app.gm.S.sel + sim.HOTBAR - 1)%sim.HOTBAR;break;
 case 'next':app.gm.S.sel=(app.gm.S.sel + 1)%sim.HOTBAR;break;
 case 'inv':openModal('inventory');break;
 case 'journal':openModal('journal');break;
+case 'map':app.ui.jTab='map';app.ui.mapZone=null;openModal('journal');break;
 case 'pause':openModal('pause');break;
 }
 }
@@ -479,7 +482,9 @@ case 'wear':sim.wearHat(gm,arg);drainEvents();refreshModal();break;
 case 'supply':{const[id,n]=arg.split('|');sim.takeSupply(gm,id,+n);drainEvents();refreshModal();break;}
 case 'returnSupplies':sim.returnSupplies(gm);drainEvents();refreshModal();break;
 case 'storage':if(arg==='take')sim.storageTake(gm);else sim.storageReturn(gm);drainEvents();refreshModal();break;
-case 'jtab':app.ui.jTab=arg;refreshModal();break;
+case 'jtab':app.ui.jTab=arg;if(arg==='map'&&!app.ui.mapZone)app.ui.mapZone=null;refreshModal();break;
+case 'openMap':app.ui.jTab='map';app.ui.mapZone=null;openModal('journal');break;
+case 'mapZone':app.ui.mapZone=arg;refreshModal();break;
 case 'htab':app.ui.hTab=arg;refreshModal();break;
 case 'give':{const sel=sim.selected(gm.S);const r=sim.give(gm,arg,sel&&sel.id);drainEvents();if(r&&r.text){const d={...app.ui.data,giftText:r.text,hearts:sim.hearts(gm.S.npcs[arg].pts)};openModal('dialog',d);}break;}
 case 'sleep':closeModal();sim.sleep(gm,arg==='radio'?{viaRadio:true}:{});drainEvents();break;

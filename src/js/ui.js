@@ -189,7 +189,7 @@ if (!S.wedding.setup) return sim.count(S, 'kit') ? 'Set up wedding' : 'Wedding s
 if (!S.wedding.struck && S.time >= S.wedding.at + 120) return 'Strike wedding setup';
 }
 if (f.t === 'bench') return S.flags?.benchRestDay === S.day ? 'Sit on the bench' : 'Rest on the bench (+5 energy)';
-return { sign: 'Read the plaque', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
+return { sign: 'Read the plaque', fingerpost: 'Read trail fingerpost', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
 }
 const sel = sim.selected(S), id = sel && sel.id;
 const m = gm.markerMap[k];
@@ -576,7 +576,7 @@ show(`<div class="panel">${head('Help')}
 <tr><td>Talk / interact</td><td>${kb('talk')} · <b>B</b> button</td></tr>
 <tr><td>Hotbar</td><td><span class="kbd">1</span>–<span class="kbd">8</span>, ${kb('prev')} ${kb('next')}, mouse wheel, tap a slot</td></tr>
 <tr><td>Eat selected</td><td>${kb('eat')}</td></tr>
-<tr><td>Pack · Journal · Menu</td><td>${kb('inv')} · ${kb('journal')} · ${kb('pause')}</td></tr>
+<tr><td>Pack · Journal · Map · Menu</td><td>${kb('inv')} · ${kb('journal')} · ${kb('map')} · ${kb('pause')}</td></tr>
 </table>
 </section>
 <section id="hpanel-shift" role="tabpanel" aria-labelledby="htab-shift" ${active !== 'shift' ? 'hidden' : ''}>
@@ -728,10 +728,112 @@ show(`<div class="panel">${head(def.name, `<span class="muted">${money(S.money)}
 <ul class="list">${sim.shopList(S, shop).map(row).join('')}</ul>${extra}
 <p class="small muted">Game prices.</p></div>`);
 }
-export function journalScreen(gm, tab = 'orders') {
+const MAP_ZONES={
+yard:[109,68,'Yard'],parking:[106,50,'Parking'],chapel:[105,31,'Chapel'],welcome:[88,50,'Welcome'],
+cafe:[84,36,'Café & Train'],pavilion:[73,42,'Pavilion'],lawn:[59,43,'Great Lawn'],pinewind:[69,64,'Pine Wind'],
+southern:[49,60,'Southern'],children:[63,24,'Children\'s'],canopy:[45,27,'Canopy'],perry:[13,44,'Perry Point'],
+hixson:[68,12,'Hixson'],woods:[30,44,'Woodland'],
+};
+function orderPinCoord(gm,o){
+if(o.type==='wedding'||o.type==='unwed'){const v=gm.world.fixed.find((f)=>f.t==='venue'&&f.k===(o.venue||gm.S.wedding?.venue));if(v)return [v.x+0.5,v.y+0.5];}
+if(o.type==='bonsai')return [81.5,54];
+if(o.type==='koi')return [67,64.5];
+if(o.type==='track')return [80.5,34.5];
+if(o.type==='feeders')return [68,15];
+if(o.type==='fairy')return [67,21];
+if(o.zone&&MAP_ZONES[o.zone])return [MAP_ZONES[o.zone][0],MAP_ZONES[o.zone][1]];
+return null;
+}
+function drawBrochureMap(cv,gm,selZone){
+const ctx=cv.getContext('2d'),S=gm.S,w=gm.world,CW=cv.width,CH=cv.height,sx=CW/W,sy=CH/H;
+ctx.fillStyle='#245570';ctx.fillRect(0,0,CW,CH);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+const gv=w.g[y*W+x];
+if(gv===G.DEEP)continue;
+const col=gv===G.WATER?'#2f6a8a':gv===G.POND||gv===G.STREAM?'#4f8da8':gv===G.FOREST?'#d5ddc4':gv===G.LAWN?'#dfe6c9':gv===G.BED?'#dfc7a8':gv===G.PARKING||gv===G.ROAD?'#c8c0aa':gv===G.GORGE?'#948e80':gv===G.SAND||gv===G.ROCK?'#dfd4b8':gv===G.STONE||gv===G.PATH||gv===G.BRIDGE||gv===G.BOARDWALK?'#1f3326':gv===G.GRAVEL?'#7a7562':gv===G.RAIL?'#6c4b2e':'#efe8d6';
+ctx.fillStyle=col;ctx.fillRect(Math.floor(x*sx),Math.floor(y*sy),Math.ceil(sx)+0.5,Math.ceil(sy)+0.5);
+}
+ctx.strokeStyle='rgba(242,239,228,0.16)';ctx.lineWidth=1;
+for(let i=0;i<6;i++){const wy=(14+i*14)*sy;ctx.beginPath();ctx.moveTo(6,wy);ctx.lineTo(28,wy);ctx.stroke();}
+for(const b of w.buildings){
+ctx.fillStyle='#6c4b2e';ctx.fillRect(b.x*sx,b.y*sy,b.w*sx,b.h*sy);
+ctx.strokeStyle='#1f3326';ctx.lineWidth=1;ctx.strokeRect(b.x*sx,b.y*sy,b.w*sx,b.h*sy);
+}
+if(selZone&&MAP_ZONES[selZone]){
+const zDef=ZONES.find((z)=>z.id===selZone);
+if(zDef&&selZone!=='woods'){const[x0,y0,x1,y1]=zDef.r;ctx.strokeStyle='#e0b048';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.strokeRect(x0*sx,y0*sy,(x1-x0+1)*sx,(y1-y0+1)*sy);ctx.setLineDash([]);}
+}
+ctx.font='700 10px "Nunito Sans",system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+for(const z of ZONES){
+const pt=MAP_ZONES[z.id];if(!pt)continue;
+const lx=pt[0]*sx,ly=pt[1]*sy,txt=pt[2];
+ctx.lineWidth=3;ctx.strokeStyle='rgba(239,232,214,0.92)';ctx.strokeText(txt,lx,ly);
+ctx.fillStyle=selZone===z.id?'#7a3410':'#1f3326';ctx.fillText(txt,lx,ly);
+}
+const hs=sim.ruthHotspot(gm);
+if(hs&&MAP_ZONES[hs.id]){
+const[hx,hy]=MAP_ZONES[hs.id],px=hx*sx+16,py=hy*sy-10;
+ctx.fillStyle='#ff5a4a';ctx.strokeStyle='#1f3326';ctx.lineWidth=1.5;ctx.beginPath();
+for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?4:9;i?ctx.lineTo(px+Math.cos(a)*r,py+Math.sin(a)*r):ctx.moveTo(px+Math.cos(a)*r,py+Math.sin(a)*r);}
+ctx.closePath();ctx.fill();ctx.stroke();
+}
+for(const o of S.orders){
+if(o.done)continue;
+const pt=orderPinCoord(gm,o);if(!pt)continue;
+const px=pt[0]*sx-12,py=pt[1]*sy-10,r=6.5;
+ctx.fillStyle='#f4c542';ctx.strokeStyle='#1f3326';ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(px,py-r);ctx.lineTo(px+r,py);ctx.lineTo(px,py+r);ctx.lineTo(px-r,py);ctx.closePath();ctx.fill();ctx.stroke();
+}
+if(S.wedding&&!S.wedding.struck){
+const vf=w.fixed.find((f)=>f.t==='venue'&&f.k===S.wedding.venue);
+if(vf){
+const px=(vf.x+0.5)*sx,py=(vf.y+0.5)*sy-8,r=6;
+ctx.fillStyle='#f288a4';ctx.strokeStyle='#1f3326';ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(px,py+r*0.7);ctx.bezierCurveTo(px-r*1.2,py-r*0.2,px-r*0.7,py-r*1.1,px,py-r*0.3);ctx.bezierCurveTo(px+r*0.7,py-r*1.1,px+r*1.2,py-r*0.2,px,py+r*0.7);ctx.closePath();ctx.fill();ctx.stroke();
+}
+}
+for(const m of w.markers){
+if(m.show==='hl'&&S.disp[m.id]?.st==='dark'){
+const px=(m.x+0.5)*sx,py=(m.y+0.5)*sy,r=7;
+ctx.fillStyle='#ff5a4a';ctx.strokeStyle='#1f3326';ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(px,py-r);ctx.lineTo(px+r,py);ctx.lineTo(px,py+r);ctx.lineTo(px-r,py);ctx.closePath();ctx.fill();ctx.stroke();
+ctx.fillStyle='#ffffff';ctx.font='800 9px system-ui,sans-serif';ctx.fillText('!',px,py+0.5);
+}
+}
+ctx.font='700 9px system-ui,sans-serif';
+for(const[id,n]of Object.entries(S.npcs)){
+if(n.hidden)continue;
+const px=n.x*sx,py=n.y*sy;
+ctx.fillStyle='#1f3326';ctx.strokeStyle='#f2efe4';ctx.lineWidth=1.5;
+ctx.beginPath();ctx.arc(px,py,7,0,7);ctx.fill();ctx.stroke();
+ctx.fillStyle='#f2efe4';ctx.fillText(D.PEOPLE[id].name[0],px,py+0.5);
+}
+const pl=S.player,px=pl.x*sx,py=pl.y*sy,ang={right:0,down:Math.PI/2,left:Math.PI,up:-Math.PI/2}[pl.face||'down']||0;
+ctx.save();ctx.translate(px,py);ctx.rotate(ang);
+ctx.fillStyle='#e0b048';ctx.strokeStyle='#1f3326';ctx.lineWidth=2;
+ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-6.5);ctx.lineTo(-3,0);ctx.lineTo(-6,6.5);ctx.closePath();ctx.fill();ctx.stroke();
+ctx.restore();
+ctx.fillStyle='rgba(31,51,38,0.88)';ctx.fillRect(CW-52,8,44,24);ctx.strokeStyle='#e0b048';ctx.lineWidth=1;ctx.strokeRect(CW-52,8,44,24);
+ctx.fillStyle='#f2efe4';ctx.font='700 11px "Nunito Sans",system-ui,sans-serif';ctx.fillText('N ↑',CW-30,20);
+}
+export function fingerpostScreen(gm,f){
+const S=gm.S,oz=new Set(S.orders.filter((o)=>!o.done&&o.zone).map((o)=>o.zone));
+if(S.wedding&&!S.wedding.setup)oz.add(S.wedding.venue==='chapel'?'chapel':S.wedding.venue==='koi'?'pinewind':'welcome');
+const rows=(f.blades||[]).map((b)=>{
+const hasOrder=b.z&&b.z.some((z)=>oz.has(z));
+return `<li class="li"><span class="kbd" aria-hidden="true">${esc(b.a)}</span><div class="grow"><b>${esc(b.text)}</b></div>${hasOrder?'<span class="tag">◆ Order</span>':''}</li>`;
+}).join('');
+show(`<div class="panel" style="max-width:32rem">${head(f.title||'Trail fingerpost')}
+<p class="small muted">Cedar trail-junction signpost. Open the Brochure Map any time with <span class="kbd">${esc(keyName((app.settings.keys.map||['KeyM'])[0]))}</span>.</p>
+<ul class="list">${rows}</ul>
+<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" data-act="openMap" data-focus>Open Brochure Map</button></div></div>`);
+}
+export function journalScreen(gm, tab = 'orders', mapZone = null) {
 const S = gm.S;
-const tabs = ['orders', 'year', 'calendar', 'garden', 'staff', 'notes'].map((t) => `<button class="tab ${tab === t ? 'on' : ''}" id="jtab-${t}" role="tab" aria-selected="${tab === t ? 'true' : 'false'}" aria-controls="jpanel-${t}" tabindex="${tab === t ? '0' : '-1'}" data-act="jtab" data-arg="${t}">${{ orders: 'Orders', year: 'Year', calendar: 'Calendar', garden: 'Garden', staff: 'Staff', notes: 'Notes' }[t]}</button>`).join('');
+const tabs = ['orders', 'year', 'calendar', 'garden', 'map', 'staff', 'notes'].map((t) => `<button class="tab ${tab === t ? 'on' : ''}" id="jtab-${t}" role="tab" aria-selected="${tab === t ? 'true' : 'false'}" aria-controls="jpanel-${t}" tabindex="${tab === t ? '0' : '-1'}" data-act="jtab" data-arg="${t}">${{ orders: 'Orders', year: 'Year', calendar: 'Calendar', garden: 'Garden', map: 'Map', staff: 'Staff', notes: 'Notes' }[t]}</button>`).join('');
 let body = '';
+const pZone = sim.zoneAt(gm, Math.floor(S.player.x), Math.floor(S.player.y - 0.1));
+const activeMapZone = (mapZone && ZONES.some((z) => z.id === mapZone)) ? mapZone : pZone.id;
 if (tab === 'orders') {
 body = `<ul class="list">${S.orders.map((o) => `<li class="li ${o.done ? 'done' : ''}"><div class="grow"><b>${o.done ? '✓' : '◇'} ${esc(o.title)}</b></div><span class="small">${o.done ? 'Done' : esc(sim.progressText(o))}</span></li>`).join('')}</ul>
 <p class="small muted">New orders go up on the board in the maintenance barn every morning.</p>
@@ -755,6 +857,20 @@ const hs = sim.ruthHotspot(gm);
 const pinHtml = hs ? `<p class="small"><b>★ Ruth's hotspot pin:</b> ${esc(hs.name)} (${hs.score}/100${hs.issues.length ? ' — ' + esc(hs.issues.join(', ')) : ''})</p>` : '';
 body = `${pinHtml}<table class="keys"><tr><th>Area</th><th>Tidy</th><th>Bloom</th><th>To do</th></tr>${ZONES.map((Z, i) => ({ Z, s: z[i] })).filter(({ Z }) => Z.visitor && Z.id !== 'parking').map(({ Z, s }) => `<tr><td>${hs && hs.id === Z.id ? '★ ' : ''}${esc(Z.name)}</td><td>${s.tidy}</td><td>${s.bloomScore}</td><td class="small">${[s.litter && `${s.litter} litter`, s.leaves >= 1 && `leaves`, s.weeds && `weeds`, s.grass && `mowing`, s.limbs && `${s.limbs} limbs`, s.staleMulch && `mulch`, s.bedDecay && `beds`, s.dry && `${s.dry} thirsty`, s.shaggy && `${s.shaggy} to prune`, s.dark && `${s.dark} dark lights`].filter(Boolean).join(', ') || '—'}</td></tr>`).join('')}</table>
 <p class="small">Tulip beds: ${t.planted}/${t.total} tiles planted (${t.right} to the design).</p>`;
+} else if (tab === 'map') {
+const zStats = sim.zoneStats(gm), hs = sim.ruthHotspot(gm);
+const zi = ZONES.findIndex((z) => z.id === activeMapZone);
+const zDef = ZONES[zi >= 0 ? zi : 0], zs = zStats[zi >= 0 ? zi : 0];
+const zOrders = S.orders.filter((o) => !o.done && (o.zone === zDef.id || (o.type === 'wedding' && ((o.venue === 'chapel' && zDef.id === 'chapel') || (o.venue === 'koi' && zDef.id === 'pinewind') || (o.venue === 'pergola' && zDef.id === 'welcome')))));
+const zStaff = Object.entries(S.npcs).filter(([, n]) => !n.hidden && sim.zoneAt(gm, Math.floor(n.x), Math.floor(n.y - 0.1)).id === zDef.id).map(([id]) => D.PEOPLE[id].name.split(' ')[0]);
+const zDark = gm.world.markers.filter((m) => m.show === 'hl' && S.disp[m.id]?.st === 'dark' && gm.world.zoneId(m.x, m.y) === zDef.id).length;
+const chips = ZONES.map((z) => `<button class="btn sm map-zbtn${z.id === zDef.id ? ' primary' : ''}" data-act="mapZone" data-arg="${esc(z.id)}" aria-pressed="${z.id === zDef.id ? 'true' : 'false'}">${esc(MAP_ZONES[z.id]?.[2] || z.name)}</button>`).join('');
+body = `<div class="map-wrap"><canvas id="brochure-map" class="map-cv" width="600" height="420" role="img" aria-label="Illustrated brochure map of Garvan Woodland Gardens showing 14 peninsula zones, trails, player location, staff and active order pins"></canvas>
+<div class="map-leg small"><span>▲ You</span><span>● Staff</span><span>◆ Order</span><span>♥ Wedding</span><span>! Dark light</span><span>★ Ruth hotspot</span></div>
+<div class="map-info"><b>${esc(zDef.name)}</b>${pZone.id === zDef.id ? ' <span class="tag">You are here</span>' : ''}${hs && hs.id === zDef.id ? ' <span class="tag">★ Hotspot</span>' : ''}
+<div class="small muted">${zDef.visitor ? `Tidy ${zs.tidy}/100 · Bloom ${zs.bloomScore}/100` : 'Grounds operations hub'}${zStaff.length ? ` · Staff: ${esc(zStaff.join(', '))}` : ''}${zDark ? ` · ${zDark} dark light${zDark > 1 ? 's' : ''}` : ''}</div>
+<div class="small">${zOrders.length ? 'Open orders: ' + zOrders.map((o) => esc(o.title)).join(' · ') : 'No open orders pinned here. Select any zone to inspect.'}</div></div>
+<div class="map-zones" role="group" aria-label="Peninsula zones">${chips}</div></div>`;
 } else if (tab === 'staff') {
 body = `<ul class="list">${Object.entries(S.npcs).map(([id, n]) => { const p = D.PEOPLE[id], h = sim.hearts(n.pts); return `<li class="li"><canvas class="pp" data-pid="${id}" width="36" height="48" aria-hidden="true"></canvas><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${esc(p.role)}</div></div><span class="hearts" aria-label="${h} of 5 hearts">${'♥'.repeat(h)}${'♡'.repeat(5 - h)}</span></li>`; }).join('')}</ul><p class="small muted">The staff are fictional. Talk to them daily; small gifts from the café go a long way.</p>`;
 } else {
@@ -764,6 +880,19 @@ body = `<p class="small muted">${ids.length} of ${FACT.size} garden notes collec
 }
 show(`<div class="panel">${head('Journal')}<div class="tabs" role="tablist" aria-label="Journal sections">${tabs}</div><div id="jpanel-${esc(tab)}" role="tabpanel" aria-labelledby="jtab-${esc(tab)}">${body}</div></div>`);
 document.querySelectorAll('canvas.pp').forEach((c) => { const id = c.dataset.pid; drawPortrait(c.getContext('2d'), id, 36, 48, 64, (ctx) => ctx.drawImage(personSprite(id, D.PEOPLE[id].look, 'down', 0, 64), 0, 0, 36, 48)); });
+const mapCv = document.getElementById('brochure-map');
+if (mapCv) {
+drawBrochureMap(mapCv, gm, activeMapZone);
+mapCv.addEventListener('click', (ev) => {
+const r = mapCv.getBoundingClientRect();
+const tx = Math.max(0, Math.min(W - 1, Math.floor((ev.clientX - r.left) / r.width * W)));
+const ty = Math.max(0, Math.min(H - 1, Math.floor((ev.clientY - r.top) / r.height * H)));
+let best = sim.zoneAt(gm, tx, ty).id, bd = 1e9;
+for (const [zid, pt] of Object.entries(MAP_ZONES)) { const dd = Math.hypot(pt[0] - tx, pt[1] - ty); if (dd < bd && dd < 12) { bd = dd; best = zid; } }
+app.ui.mapZone = best;
+setPatchMode(true); try { journalScreen(gm, 'map', best); } finally { setPatchMode(false); }
+});
+}
 }
 export function repaintPortraits() {
 document.querySelectorAll('canvas.pp').forEach((c) => drawPortrait(c.getContext('2d'), c.dataset.pid, 36, 48, 64));
@@ -798,7 +927,7 @@ if (!f) return '';
 const site = String(f.sourceUrl || '').replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
 return `<div class="fact">${esc(f.text)}<span class="src" title="${esc(f.sourceUrl)}">Source: ${esc(f.source)} · <span class="site">${esc(site)}</span></span></div>`;
 }
-export const ACTIONS = { up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', use: 'Use tool / item', talk: 'Talk / interact', eat: 'Eat selected', prev: 'Previous hotbar slot', next: 'Next hotbar slot', inv: 'Pack', journal: 'Journal', pause: 'Menu / close' };
+export const ACTIONS = { up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', use: 'Use tool / item', talk: 'Talk / interact', eat: 'Eat selected', prev: 'Previous hotbar slot', next: 'Next hotbar slot', inv: 'Pack', journal: 'Journal', map: 'Brochure map', pause: 'Menu / close' };
 export function keyName(code) { return code.replace(/^Key/, '').replace(/^Digit/, '').replace('Arrow', '').replace('Escape', 'Esc'); }
 export function settingsScreen(waiting) {
 const s = app.settings;

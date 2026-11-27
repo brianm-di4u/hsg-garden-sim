@@ -398,10 +398,31 @@ if(sp){const bx=(x+0.5)*u,by=(y+0.9)*u;return {y:y+0.95,sil:{c:sp.c,bx,by,ox:sp.
 if(PA.PROP[o.t])noteFallback(o.t);
 return {y:y+0.95,d:()=>ctx.drawImage(objSprite(o,P,u),(x-0.3)*u,(y-0.6)*u)};
 }
+function activeOrderZones(gm){
+const S=gm.S,zs=new Set();
+for(const o of S.orders)if(!o.done&&o.zone)zs.add(o.zone);
+if(S.wedding&&!S.wedding.setup)zs.add(S.wedding.venue==='chapel'?'chapel':S.wedding.venue==='koi'?'pinewind':'welcome');
+return zs;
+}
 function fixedEntry(ctx,gm,f,P,u){
 const sp=PA.propSprite(f.t,u,f.x,f.y);
 if(sp){const bx=(f.x+0.5)*u,by=(f.y+0.9)*u;return {y:f.y+0.95,d:()=>drawSp(ctx,sp,bx,by)};}
 if(PA.PROP[f.t])noteFallback(f.t);
+if(f.t==='fingerpost'){
+const oz=activeOrderZones(gm);
+const match=(f.blades||[]).find((b)=>b.z&&b.z.some((z)=>oz.has(z)));
+return {y:f.y+0.95,sh:[f.x+0.5,f.y+0.93,0.24,0.7],d:()=>{
+ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u);
+if(match){
+const dir=(match.dir==='right'||match.dir==='ur'||match.dir==='dr')?1:-1;
+const px=(f.x+0.5+dir*0.56)*u,py=(f.y-0.18)*u,r=u*0.16;
+ctx.save();ctx.fillStyle='#1f3326';ctx.strokeStyle='#f2efe4';ctx.lineWidth=Math.max(1.2,u*0.032);
+ctx.beginPath();ctx.arc(px,py,r*1.15,0,7);ctx.fill();ctx.stroke();
+ctx.fillStyle='#f4c542';ctx.beginPath();ctx.moveTo(px+dir*r*0.72,py);ctx.lineTo(px-dir*r*0.42,py-r*0.6);ctx.lineTo(px-dir*r*0.12,py);ctx.lineTo(px-dir*r*0.42,py+r*0.6);ctx.closePath();ctx.fill();
+ctx.restore();
+}
+}};
+}
 return {y:f.y+(f.t==='venue'?0.1:f.t==='pergola'?1.05:0.95),d:()=>ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u)};
 }
 export const WEDDING_CAST=[
