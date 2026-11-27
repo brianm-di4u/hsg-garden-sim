@@ -6,7 +6,7 @@ import { hash } from './sim/rng.js';
 import * as save from './sim/save.js';
 import * as scene from './render/scene.js';
 import * as ui from './ui.js';
-import { play, unlock, setVolume, audioState } from './audio.js';
+import { play, unlock, suspend, resume, setVolume, audioState, audioContextState } from './audio.js';
 import { artCacheSize, clearArt } from './render/art.js';
 import { FONT_FAMILIES } from './render/palette.js';
 import { ART, want, allNames } from './render/assets.js';
@@ -17,10 +17,11 @@ const T0 = performance.now();
 const DEFAULT_KEYS = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'Tab'], journal: ['KeyL'], pause: ['Escape'] };
 const SAVE_LOCKED_MSG = 'A save from a newer version was found; this visit will not overwrite it.';
 const app = {
-  gm: null, settings: null, storageOK: true, saveLocked: false, paused: false, seed: null, toastLog: [], held: new Set(), queue: [], modalQueue: [],
+  gm: null, settings: null, storageOK: true, saveLocked: false, paused: false, autoPaused: false, seed: null, toastLog: [], held: new Set(), queue: [], modalQueue: [],
   ui: { scene: 'title', modal: null, data: null, invPick: null, jTab: 'orders', rebinding: null },
   fx: { animAt: null }, pad: { x: 0, y: 0 }, loadMs: 0, lastRenderTitle: false, dirty: true,
 };
+let resetTouchPad = () => { app.pad.x = app.pad.y = 0; };
 window.__gwApp = app;
 window.__gwScene = scene;
 
@@ -78,6 +79,7 @@ function layoutVisibility() {
 // ---------- game lifecycle ----------
 function startGame(gm, intro) {
   app.gm = gm;
+  app.autoPaused = false;
   app.ui.scene = 'game';
   closeModal(true);
   ui.applyTheme(); ui.resetHud();
@@ -106,6 +108,7 @@ function continueGame() {
 }
 function toTitle() {
   if (app.gm && app.ui.scene === 'game') saveGame();
+  if (app.autoPaused) { app.autoPaused = false; app.paused = false; }
   app.ui.scene = 'title';
   closeModal(true);
   ui.applyTheme();
@@ -123,7 +126,7 @@ function toTitle() {
 function openModal(name, data) {
   const gm = app.gm;
   app.ui.modal = name; app.ui.data = data ?? null;
-  app.held.clear(); app.pad.x = app.pad.y = 0;
+  app.held.clear(); resetTouchPad();
   document.getElementById('prompt').hidden = true;
   switch (name) {
     case 'inventory': ui.inventoryScreen(gm, 'items', app.ui.invPick); break;
@@ -151,6 +154,7 @@ function closeModal(all) {
   const was = app.ui.modal;
   app.ui.modal = null; app.ui.data = null; app.ui.invPick = null; app.ui.rebinding = null;
   if (!all && app.modalQueue.length) { const next = app.modalQueue.shift(); next(); return; }
+  if (app.autoPaused && !app.ui.modal && app.ui.scene === 'game') { app.autoPaused = false; app.paused = false; }
   if (!all && app.ui.scene === 'title' && was !== 'title') toTitle();
   app.dirty = true;
 }
@@ -341,7 +345,9 @@ function setupTouch() {
   };
   pad.addEventListener('pointerdown', (e) => { unlock(); id = e.pointerId; try { pad.setPointerCapture(id); } catch { /* */ } move(e); e.preventDefault(); });
   pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
-  const end = (e) => { if (e.pointerId !== id) return; id = null; app.pad.x = app.pad.y = 0; knob.style.transform = ''; };
+  const clearPad = () => { id = null; app.pad.x = app.pad.y = 0; knob.style.transform = ''; };
+  resetTouchPad = clearPad;
+  const end = (e) => { if (e.pointerId !== id) return; clearPad(); };
   pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
   document.getElementById('btn-a').addEventListener('pointerdown', (e) => { e.preventDefault(); unlock(); if (!app.ui.modal) app.queue.push({ k: 'use' }); });
   document.getElementById('btn-b').addEventListener('pointerdown', (e) => { e.preventDefault(); unlock(); if (!app.ui.modal) app.queue.push({ k: 'talk' }); });
@@ -436,7 +442,7 @@ function renderTitle() {
 // ---------- test hooks ----------
 function compact() {
   const gm = app.gm;
-  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, saveLocked: app.saveLocked, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, artCache: artCacheSize() };
+  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, saveLocked: app.saveLocked, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, audioState: audioContextState(), artCache: artCacheSize() };
   if (!gm) return base;
   const S = gm.S;
   const t = sim.target(gm);
@@ -483,8 +489,8 @@ const hooks = {
   },
   isIdle() { return ART.pending === 0 && app.fontsReady !== false; },
   step(n = 1) { app.paused = true; for (let i = 0; i < n; i++) tickOnce(); if (app.ui.scene === 'game' && app.gm) render(); return compact(); },
-  pause() { app.paused = true; return true; },
-  resume() { app.paused = false; return true; },
+  pause() { app.autoPaused = false; app.paused = true; return true; },
+  resume() { app.autoPaused = false; app.paused = false; return true; },
   scene(name) {
     if (name && typeof name === 'object') {
       const gm = sim.newGame({ seed: app.seed ?? 1, day: name.day, money: name.money });
@@ -562,6 +568,22 @@ window.__game = hooks;
 // ---------- painted art ----------
 function wantAll() { if (!app.wantedAll) { app.wantedAll = true; want(allNames().filter((n) => n.startsWith('tex-') || n.startsWith('chars-'))); setTimeout(() => want(allNames()), 1200); } }
 
+function handlePageHide() {
+  suspend();
+  app.held.clear();
+  resetTouchPad();
+  lastT = 0; acc = 0;
+  if (app.ui.scene === 'game' && app.gm && !app.ui.modal && !app.paused) {
+    app.autoPaused = true;
+    app.paused = true;
+    openModal('pause');
+  }
+}
+function handlePageShow() {
+  lastT = 0; acc = 0;
+  if (!document.hidden) resume();
+}
+
 // ---------- boot ----------
 function boot() {
   if (document.fonts && document.fonts.load) {
@@ -574,9 +596,14 @@ function boot() {
   ui.init(app, typeof FACTS !== 'undefined' ? FACTS.facts : []);
   applySettings();
   setupTouch();
+  document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+  document.addEventListener('keydown', unlock, { capture: true, passive: true });
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', () => { app.held.clear(); app.pad.x = app.pad.y = 0; });
+  window.addEventListener('blur', () => { app.held.clear(); resetTouchPad(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) handlePageHide(); else handlePageShow(); });
+  window.addEventListener('pagehide', handlePageHide);
+  window.addEventListener('pageshow', handlePageShow);
   document.getElementById('view').addEventListener('pointerdown', canvasPointer);
   document.getElementById('view').addEventListener('wheel', (e) => { if (app.gm && !app.ui.modal && app.ui.scene === 'game') { app.gm.S.sel = (app.gm.S.sel + (e.deltaY > 0 ? 1 : sim.HOTBAR - 1)) % sim.HOTBAR; e.preventDefault(); } }, { passive: false });
   document.getElementById('app').addEventListener('click', onClick);

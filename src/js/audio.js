@@ -13,8 +13,42 @@ function ensure() {
     return true;
   } catch { return false; }
 }
-export function setVolume(v, mute) { A.volume = v; A.mute = mute; if (master) master.gain.value = mute ? 0 : v * 0.35; }
-export function unlock() { if (ensure() && ac.state === 'suspended') ac.resume().catch(() => {}); }
+function setGain(target, smooth = false) {
+  if (!master || !ac) return;
+  try {
+    master.gain.cancelScheduledValues(ac.currentTime);
+    if (smooth) master.gain.setTargetAtTime(target, ac.currentTime, 0.015);
+    else master.gain.setValueAtTime(target, ac.currentTime);
+  } catch {
+    master.gain.value = target;
+  }
+}
+export function setVolume(v, mute) {
+  A.volume = v; A.mute = mute;
+  setGain(mute ? 0 : v * 0.35, false);
+  if (!mute && ac && ac.state !== 'running' && (typeof document === 'undefined' || !document.hidden)) {
+    ac.resume().catch(() => {});
+  }
+}
+export function unlock() {
+  if (!ensure()) return;
+  setGain(A.mute ? 0 : A.volume * 0.35, false);
+  if (!A.mute && ac.state !== 'running') ac.resume().catch(() => {});
+}
+export function suspend() {
+  if (!ac || ac.state !== 'running') return Promise.resolve();
+  setGain(0, true);
+  return ac.suspend().catch(() => {});
+}
+export function resume() {
+  if (!ac || A.mute) return Promise.resolve();
+  setGain(A.volume * 0.35, true);
+  if (ac.state !== 'running') return ac.resume().catch(() => {});
+  return Promise.resolve();
+}
+export function audioContextState() {
+  return ac ? ac.state : 'uninitialized';
+}
 
 function tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0) {
   const t = ac.currentTime + delay;
