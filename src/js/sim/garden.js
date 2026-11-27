@@ -1,13 +1,10 @@
-// Upkeep: plant states through the year, what piles up overnight (weeds, leaves, grass, storm limbs, stale mulch,
-// thirsty plants), the care actions that fix it, and each zone's condition score.
+// Upkeep, overnight garden changes, care actions, zone condition.
 import * as D from './data.js';
 import { W, H, G, ZONES, ZONE_INDEX, isWalkway, isWater, tulipDesign } from './world.js';
 import { stream, rnd, ri, chance, pick } from './rng.js';
 import { key, unkey, ground, zoneAt, objAt, blocked, toast, sound, emit, spend, count, addItem, canFit } from './core.js';
 import { doy, season, yearNo } from './calendar.js';
 
-// ---------- plant states ----------
-// { bloom: colour | null, leaf: colour, bare, fall } for drawing and scoring.
 export function plantLook(o, d, year) {
   const P = D.PLANTS[o.k];
   if (!P) return { leaf: '#3a6a30' };
@@ -94,44 +91,26 @@ export function zoneStats(gm) {
 }
 export const touchStats = (gm) => { gm.statsBump = ((gm.statsBump || 0) + 1) % 1000; };
 
-// ---------- overnight ----------
-// What changes in the garden between one day and the next. `r` streams are seeded by day, so the garden changes
-// the same way for the same seed.
 export function overnight(gm, sum) {
-  const S = gm.S, d = doy(S), sea = season(S), seed = S.seed, day = S.day;
-  const wx = S.weather;
-  // Weeds in beds (not in winter).
-  const rw = stream(seed, 'weeds', day);
-  const weedRate = { sp: 0.05, su: 0.06, fa: 0.03, wi: 0.004 }[sea];
-  for (const k of gm.bedTiles) {
-    if (rnd(rw) < weedRate) S.weeds[k] = Math.min(3, (S.weeds[k] || 0) + 1);
-  }
-  // Grass grows on lawns in the growing season.
+  const S = gm.S, d = doy(S), sea = season(S), seed = S.seed, day = S.day, wx = S.weather;
+  const rw = stream(seed, 'weeds', day), weedRate = { sp: 0.05, su: 0.06, fa: 0.03, wi: 0.004 }[sea];
+  for (const k of gm.bedTiles) if (rnd(rw) < weedRate) S.weeds[k] = Math.min(3, (S.weeds[k] || 0) + 1);
   if (sea === 'sp' || sea === 'su' || (sea === 'fa' && (d % 28) < 14)) {
     const rg = stream(seed, 'grass', day);
     for (const k of gm.lawnTiles) if (rnd(rg) < 0.35) S.grass[k] = Math.min(3, (S.grass[k] || 0) + 1);
   }
-  // Leaves: deciduous trees drop in fall and early winter; a few needles and twigs the rest of the year.
-  const rl = stream(seed, 'leaves', day);
-  const leafSeason = D.inWindow([D.yd('fa', 16), D.yd('wi', 14)], d);
+  const rl = stream(seed, 'leaves', day), leafSeason = D.inWindow([D.yd('fa', 16), D.yd('wi', 14)], d);
   for (const [k, o] of Object.entries(S.objs)) {
     if (o.t !== 'tree') continue;
-    const P = D.PLANTS[o.k] || {};
-    const p = leafSeason && P.drops ? 0.55 : 0.03;
+    const P = D.PLANTS[o.k] || {}, p = leafSeason && P.drops ? 0.55 : 0.03;
     if (rnd(rl) >= p) continue;
     const [x, y] = unkey(k);
     for (let i = 0; i < (leafSeason && P.drops ? 2 : 1); i++) {
-      const tx = x + ri(rl, -2, 2), ty = y + ri(rl, -1, 2);
-      const g = ground(gm, tx, ty);
-      if (g === G.DEEP || g === G.WATER || g === G.STREAM || g === G.ROCK || g === G.GORGE || gm.bmap[ty * W + tx] >= 0) continue;
-      if (g === G.FOREST) continue; // the woods keep their leaf litter
-      if (g === G.GRASS && rnd(rl) < 0.6) continue;
-      const kk = key(tx, ty);
-      S.leaves[kk] = Math.min(3, (S.leaves[kk] || 0) + 1);
+      const tx = x + ri(rl, -2, 2), ty = y + ri(rl, -1, 2), g = ground(gm, tx, ty);
+      if (g === G.DEEP || g === G.WATER || g === G.STREAM || g === G.ROCK || g === G.GORGE || gm.bmap[ty * W + tx] >= 0 || g === G.FOREST || (g === G.GRASS && rnd(rl) < 0.6)) continue;
+      const kk = key(tx, ty); S.leaves[kk] = Math.min(3, (S.leaves[kk] || 0) + 1);
     }
   }
-  // Leaves on open grass break down; volunteers and the rest of the crew handle part of the day's mess
-  // (game: the player is one of several hands on the grounds).
   const rv = stream(seed, 'crew', 'tidy', day);
   for (const [k, v] of Object.entries(S.leaves)) {
     const [x, y] = unkey(k), gg = ground(gm, x, y);
@@ -141,33 +120,24 @@ export function overnight(gm, sum) {
   for (const k of Object.keys(S.litter)) if (rnd(rv) < 0.35) delete S.litter[k];
   for (const k of Object.keys(S.weeds)) if (rnd(rv) < 0.12) delete S.weeds[k];
   for (const k of Object.keys(S.grass)) if (S.grass[k] >= 3 && rnd(rv) < 0.2) delete S.grass[k];
-  // The crew clears beds you didn't get to once their season is over.
   if (d === D.yd('sp', 28)) for (const [k, b] of Object.entries(S.beds)) if (b.p === 'tulip') { delete S.beds[k]; sum.crewBeds = (sum.crewBeds || 0) + 1; }
   if (d === D.yd('fa', 28)) for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual') { delete S.beds[k]; sum.crewBeds = (sum.crewBeds || 0) + 1; }
-  // Wind blows a little litter around even when nobody is here.
   if (wx === 'storm' || wx === 'ice') {
-    const rs = stream(seed, 'storm', day);
-    const n = ri(rs, wx === 'ice' ? 8 : 5, wx === 'ice' ? 16 : 11);
+    const rs = stream(seed, 'storm', day), n = ri(rs, wx === 'ice' ? 8 : 5, wx === 'ice' ? 16 : 11);
     const trees = Object.keys(S.objs).filter((k) => S.objs[k].t === 'tree' && zoneAt(gm, ...unkey(k)).visitor);
     let made = 0;
     for (let i = 0; i < 300 && made < n; i++) {
-      const [x, y] = unkey(pick(rs, trees));
-      const tx = x + ri(rs, -2, 2), ty = y + ri(rs, -2, 2), kk = key(tx, ty);
+      const [x, y] = unkey(pick(rs, trees)), tx = x + ri(rs, -2, 2), ty = y + ri(rs, -2, 2), kk = key(tx, ty);
       if (S.objs[kk] || gm.fixed[kk] || blocked(gm, tx, ty) || gm.markerMap[kk]) continue;
-      const g = ground(gm, tx, ty);
-      if (g === G.BED || g === G.WATER) continue;
+      const g = ground(gm, tx, ty); if (g === G.BED || g === G.WATER) continue;
       S.objs[kk] = { t: 'limb', hp: wx === 'ice' ? 3 : 2 }; made++;
     }
-    sum.storm = made;
-    gm.navVersion++;
+    sum.storm = made; gm.navVersion++;
   }
-  // Thirst: in summer heat, thirsty plants not watered (and no rain) lose health; watered ones recover.
-  const hot = sea === 'su' || (sea === 'sp' && (d % 28) > 20) || (sea === 'fa' && (d % 28) < 6);
-  const rained = wx === 'rain' || wx === 'storm';
+  const hot = sea === 'su' || (sea === 'sp' && (d % 28) > 20) || (sea === 'fa' && (d % 28) < 6), rained = wx === 'rain' || wx === 'storm';
   for (const [k, o] of Object.entries(S.objs)) {
     if (o.t !== 'plant') continue;
-    const P = D.PLANTS[o.k];
-    if (!P || P.invasive) continue;
+    const P = D.PLANTS[o.k]; if (!P || P.invasive) continue;
     const thirsty = P.thirsty && (hot || o.k === 'bonsai');
     if (S.watered[k] || rained) o.hp = Math.min(100, (o.hp ?? 80) + 8);
     else if (thirsty) { o.hp = Math.max(10, (o.hp ?? 80) - (o.k === 'bonsai' ? 9 : 6)); if (o.hp < 40) sum.wilting = (sum.wilting || 0) + 1; }
@@ -175,7 +145,6 @@ export function overnight(gm, sum) {
   }
   for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual' && hot) b.dry = !(S.watered[k] || rained);
   S.watered = {};
-  // Invasive privet creeps back along the woodland edges (about weekly).
   if (day % 6 === 0) {
     const rp = stream(seed, 'privet', day);
     for (let i = 0, tries = 0; i < 2 && tries < 200; tries++) {
@@ -185,15 +154,12 @@ export function overnight(gm, sum) {
     }
     gm.navVersion++;
   }
-  // Freeze tonight burns uncovered tulip blooms.
   if (S.freezeTonight) {
     let burnt = 0;
     for (const [k, b] of Object.entries(S.beds)) if (b.p === 'tulip' && !S.covered[k] && D.inWindow([D.yd('wi', 20), D.yd('sp', 14)], d)) { if (!b.dmg) burnt++; b.dmg = 1; }
     sum.freeze = { burnt, covered: Object.keys(S.covered).length };
   }
-  S.covered = {};
-  S.freezeTonight = false;
-  touchStats(gm);
+  S.covered = {}; S.freezeTonight = false; touchStats(gm);
 }
 
 // Pure deterministic daily weather forecast (same PRNG stream as rollWeather).
@@ -220,61 +186,33 @@ export function rollWeather(gm, first) {
   S.freezeTonight = f.freezeTonight;
 }
 
-// ---------- care actions ----------
-// Each returns { done, fx, n } or a toast-and-none. `record(type, zoneId, n)` advances matching work orders.
 export function careAt(gm, x, y, tool, record) {
-  const S = gm.S, k = key(x, y), g = ground(gm, x, y), z = zoneAt(gm, x, y), tier = S.tier || 1;
-  const o = S.objs[k];
+  const S = gm.S, k = key(x, y), g = ground(gm, x, y), z = zoneAt(gm, x, y), tier = S.tier || 1, o = S.objs[k];
   switch (tool) {
     case 'grabber': {
       if (!S.litter[k]) return null;
       if (!spend(gm, 'grabber')) return { none: true };
-      const kind = S.litter[k]; delete S.litter[k];
-      S.stats.litter++; record('litter', z.id, 1); touchStats(gm);
-      sound(gm, 'pickup');
+      const kind = S.litter[k]; delete S.litter[k]; S.stats.litter++; record('litter', z.id, 1); touchStats(gm); sound(gm, 'pickup');
       return { done: true, fx: 'pick', pop: kind === 'dog' ? null : 'litter' };
     }
     case 'trowel': {
-      if (S.weeds[k]) {
-        if (!spend(gm, 'trowel')) return { none: true };
-        delete S.weeds[k]; record('weed', z.id, 1); touchStats(gm); sound(gm, 'till');
-        return { done: true, fx: 'dirt' };
-      }
+      if (S.weeds[k]) { if (!spend(gm, 'trowel')) return { none: true }; delete S.weeds[k]; record('weed', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt' }; }
       const b = S.beds[k], L = bedLook(S, b, doy(S));
-      if (L && (L.stage === 'spent' || L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], doy(S)))) {
-        if (!spend(gm, 'trowel')) return { none: true };
-        delete S.beds[k]; record('pullBulbs', z.id, 1); touchStats(gm); sound(gm, 'till');
-        return { done: true, fx: 'dirt' };
-      }
-      if (L && (L.stage === 'tired')) {
-        if (!spend(gm, 'trowel')) return { none: true };
-        delete S.beds[k]; record('pullAnnuals', z.id, 1); touchStats(gm); sound(gm, 'till');
-        return { done: true, fx: 'dirt' };
-      }
+      if (L && (L.stage === 'spent' || L.stage === 'burnt' && D.inWindow([D.yd('sp', 15), D.yd('sp', 28)], doy(S)))) { if (!spend(gm, 'trowel')) return { none: true }; delete S.beds[k]; record('pullBulbs', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt' }; }
+      if (L && L.stage === 'tired') { if (!spend(gm, 'trowel')) return { none: true }; delete S.beds[k]; record('pullAnnuals', z.id, 1); touchStats(gm); sound(gm, 'till'); return { done: true, fx: 'dirt' }; }
       if (b && b.p === 'tulip' && D.inEvent('tulipPlanting', doy(S))) {
         const refundId = 'bulb:' + b.c;
         if (!canFit(S, refundId, 1)) { toast(gm, 'Your pack is full. Make room before lifting these bulbs.', 'warn'); return { none: true }; }
         if (!spend(gm, 'trowel')) return { none: true };
-        addItem(S, refundId, 1);
-        delete S.beds[k];
-        if (S.stats.bulbs > 0) S.stats.bulbs--;
+        addItem(S, refundId, 1); delete S.beds[k]; if (S.stats.bulbs > 0) S.stats.bulbs--;
         if (S.bulbCreditedDay && S.bulbCreditedDay[k] === S.day) {
-          const openBulbOrder = S.orders.find((oo) => oo.type === 'plantBulbs' && !oo.done && oo.prog > 0);
-          if (openBulbOrder) {
-            openBulbOrder.prog--;
-            delete S.bulbCreditedDay[k];
-            if (S.bulbCredited) delete S.bulbCredited[k];
-          }
+          const ob = S.orders.find((oo) => oo.type === 'plantBulbs' && !oo.done && oo.prog > 0);
+          if (ob) { ob.prog--; delete S.bulbCreditedDay[k]; if (S.bulbCredited) delete S.bulbCredited[k]; }
         }
-        touchStats(gm); sound(gm, 'till');
-        toast(gm, `Lifted ${D.itemName(refundId).toLowerCase()} back into your pack.`);
+        touchStats(gm); sound(gm, 'till'); toast(gm, `Lifted ${D.itemName(refundId).toLowerCase()} back into your pack.`);
         return { done: true, fx: 'dirt' };
       }
-      if (o && o.t === 'plant' && o.k === 'privet') {
-        if (count(S, 'saw')) return null;
-        toast(gm, 'Privet roots are too tough for a trowel. Use the saw.');
-        return { none: true };
-      }
+      if (o && o.t === 'plant' && o.k === 'privet') { if (count(S, 'saw')) return null; toast(gm, 'Privet roots are too tough for a trowel. Use the saw.'); return { none: true }; }
       return null;
     }
     case 'rake': {
@@ -282,15 +220,11 @@ export function careAt(gm, x, y, tool, record) {
       if (!tiles.length) return null;
       if (!spend(gm, 'rake')) return { none: true };
       for (const [tx, ty] of tiles) {
-        const kk = key(tx, ty);
-        const gg = ground(gm, tx, ty);
-        if (gg === G.POND) record('koi', 'pinewind', 1);
-        else if (gg === G.RAIL) record('track', 'cafe', 1);
-        else record('rake', zoneAt(gm, tx, ty).id, 1);
+        const kk = key(tx, ty), gg = ground(gm, tx, ty);
+        if (gg === G.POND) record('koi', 'pinewind', 1); else if (gg === G.RAIL) record('track', 'cafe', 1); else record('rake', zoneAt(gm, tx, ty).id, 1);
         delete S.leaves[kk];
       }
-      touchStats(gm); sound(gm, 'swish');
-      return { done: true, fx: 'leaf' };
+      touchStats(gm); sound(gm, 'swish'); return { done: true, fx: 'leaf' };
     }
     case 'mower': {
       if (g !== G.LAWN) return null;
@@ -298,23 +232,17 @@ export function careAt(gm, x, y, tool, record) {
       if (!tiles.length) { toast(gm, 'That lawn is already mown.'); return { none: true }; }
       if (!spend(gm, 'mower')) return { none: true };
       for (const [tx, ty] of tiles) { delete S.grass[key(tx, ty)]; record('mow', zoneAt(gm, tx, ty).id, 1); }
-      touchStats(gm); sound(gm, 'mow');
-      return { done: true, fx: 'grass' };
+      touchStats(gm); sound(gm, 'mow'); return { done: true, fx: 'grass' };
     }
     case 'can': {
       if (isWater(g)) { S.can = D.CAN_CAP[tier]; sound(gm, 'splash'); toast(gm, `${tier >= 2 ? 'Hose reel' : 'Can'} filled.`); return { done: true }; }
-      const plantHere = o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty;
-      const annual = S.beds[k] && S.beds[k].p === 'annual';
+      const plantHere = o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty, annual = S.beds[k] && S.beds[k].p === 'annual';
       if (!plantHere && !annual) return null;
       if (S.watered[k]) { toast(gm, 'Already watered today.'); return { none: true }; }
       if (S.can <= 0) { toast(gm, 'Empty. Refill at any pond, stream or the lake.', 'warn'); return { none: true }; }
       if (!spend(gm, 'can')) return { none: true };
-      S.can--; S.watered[k] = 1;
-      if (annual) S.beds[k].dry = false;
-      if (plantHere) o.hp = Math.min(100, (o.hp ?? 80) + 10);
-      record(o && o.k === 'bonsai' ? 'bonsai' : 'water', z.id, 1); touchStats(gm);
-      sound(gm, 'water');
-      return { done: true, fx: 'water' };
+      S.can--; S.watered[k] = 1; if (annual) S.beds[k].dry = false; if (plantHere) o.hp = Math.min(100, (o.hp ?? 80) + 10);
+      record(o && o.k === 'bonsai' ? 'bonsai' : 'water', z.id, 1); touchStats(gm); sound(gm, 'water'); return { done: true, fx: 'water' };
     }
     case 'pruners': {
       if (!o || (o.t !== 'plant' && !(o.t === 'tree' && o.k === 'jmaple'))) return null;
@@ -324,9 +252,7 @@ export function careAt(gm, x, y, tool, record) {
       if (!D.inWindow(P.prune, doy(S))) { toast(gm, `Not now: prune ${P.name.toLowerCase()}s ${pruneWhen(P)}.`); return { none: true }; }
       if (o.pr === yearNo(S)) { toast(gm, 'Already pruned this year.'); return { none: true }; }
       if (!spend(gm, 'pruners')) return { none: true };
-      o.pr = yearNo(S); o.pry = yearNo(S);
-      record('prune', z.id, 1); touchStats(gm); sound(gm, 'snip');
-      return { done: true, fx: 'leaf' };
+      o.pr = o.pry = yearNo(S); record('prune', z.id, 1); touchStats(gm); sound(gm, 'snip'); return { done: true, fx: 'leaf' };
     }
     case 'saw': {
       if (!o) return null;
@@ -336,10 +262,7 @@ export function careAt(gm, x, y, tool, record) {
         if (o.hp <= 0) { delete S.objs[k]; gm.navVersion++; record(o.t === 'limb' ? 'debris' : 'invasive', z.id, 1); touchStats(gm); if (o.t === 'limb') S.stats.limbs++; }
         return { done: true, fx: 'chip' };
       }
-      if (o.t === 'plant') {
-        const P = D.PLANTS[o.k];
-        if (P && ((P.thirsty && !S.watered[k] && count(S, 'can')) || (needsPrune(o, doy(S), yearNo(S)) && count(S, 'pruners')))) return null;
-      }
+      if (o.t === 'plant') { const P = D.PLANTS[o.k]; if (P && ((P.thirsty && !S.watered[k] && count(S, 'can')) || (needsPrune(o, doy(S), yearNo(S)) && count(S, 'pruners')))) return null; }
       if (o.t === 'tree' && gm.markerMap && gm.markerMap[k] && gm.markerMap[k].wrap && count(S, 'reel')) return null;
       if (o.t === 'tree' || o.t === 'plant') { toast(gm, 'The garden\'s plants stay. Only storm debris and invasive privet come out.'); return { none: true }; }
       return null;
