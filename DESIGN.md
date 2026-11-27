@@ -23,6 +23,16 @@
 | **P3** | **Five-Discipline Sanctuary Cohesion** | Does this visual, sound, UI widget, or rule reinforce the painted-woodland sanctuary—or clash as a farm-stand leftover, `#1a1612` cartoon outline, OS emoji, square-wave blip, or text-only stand-in? |
 | **P4** | **Gentle Rhythm, Living Spectacle** | Does this keep daily play effortless on phones and desktops while making Garvan's signature seasonal peaks feel visibly alive in the world? |
 
+### Five-Discipline Sanctuary Alignment Charter
+
+Every discipline speaks one warm **Ozark Botanical Field-Guide Gouache** dialect without duplicating downstream wave tickets:
+
+- **World Art & Dynamic Flora (`WF-3`)**: Static Garvan landmarks use painted WebP art (640px cedar grounds shed for `bld-barn.webp`, zero farm-stand carryovers); daily-changing flora in `src/js/render/garden.js` uses layered Canvas 2D painterly brushwork with warm-umber glaze (`#423124`, zero `#1a1612` cartoon outlines), benefiting `?art=0` Simple mode too.
+- **Characters & Wildlife (`WF-3` / `WF-4`)**: Single-tint Blender character renders and animated painted peafowl share cohesive warm lighting and grounded shadows.
+- **UI & Iconography (`WF-5`)**: Deep-forest herbarium chrome (`#1f3326` / `#f2efe4` / `#e0b048`) and botanical inline SVGs in `src/index.html` replace glossy OS emojis on HUD buttons while meeting WCAG >= 4.5:1 and non-color-only cues.
+- **Audio & Soundscape (`WF-4`)**: Subtle woodland/weather ambience, Rose Tree chimes, terrain footsteps, and warm wood/leaf UI foley (replacing retro square waves in Wave 3) with `visibilitychange` / `pagehide` suspend and zero clipping at 100% volume.
+- **Simulation & World Tone (`WF-1` / `WF-2`)**: Living ceremonies (weddings, Trash Bash volunteers, Tulip/Celebrate Fall bloom pauses, Opening Night Rose Tree switch-on), embodied fixtures (train, cart, arched bridges), and world-first navigation.
+
 ## The garden (map)
 
 `src/js/sim/world.js` builds a 120 × 90 tile map (about 11 m per tile, north up) from tables, so positions can be

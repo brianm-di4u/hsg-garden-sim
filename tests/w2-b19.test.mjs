@@ -208,4 +208,31 @@ export const tests = [
       t.equal((await t.state()).switchOn, null, 'switch-on ripple completes cleanly after 180 ticks');
     },
   },
+  {
+    name: 'W1-S1-02: Five-Discipline Sanctuary Alignment Charter codified in DESIGN.md; painterly flora (0 #1a1612), botanical inline SVG HUD buttons, and visibilitychange audio suspend wired',
+    node: true,
+    async run(t) {
+      const design = fs.readFileSync(path.join(GAME_DIR, 'DESIGN.md'), 'utf8');
+      t.expect(/Five-Discipline Sanctuary Alignment Charter/i.test(design), 'DESIGN.md codifies the Five-Discipline Sanctuary Alignment Charter');
+      t.expect(/Ozark Botanical Field-Guide Gouache/i.test(design), 'Charter locks Ozark Botanical Field-Guide Gouache dialect');
+      t.expect(/#423124/.test(design) && /#1a1612/.test(design), 'Charter specifies warm-umber glaze replacing #1a1612 outlines');
+      t.expect(/botanical inline SVGs/i.test(design), 'Charter mandates botanical inline SVGs over OS emojis');
+      t.expect(/visibilitychange/i.test(design) && /Rose Tree chimes/i.test(design), 'Charter covers WF-4 woodland ambience, Rose Tree chimes, and visibilitychange suspend');
+
+      const gardenRender = fs.readFileSync(path.join(GAME_DIR, 'src', 'js', 'render', 'garden.js'), 'utf8');
+      t.expect(!/#1a1612/i.test(gardenRender), 'render/garden.js contains zero #1a1612 cartoon outlines');
+      t.expect(/SURFACE_SHADER_CONFIG\.flora\.contour/.test(gardenRender), 'render/garden.js uses warm-umber SURFACE_SHADER_CONFIG.flora.contour glaze');
+
+      const html = fs.readFileSync(path.join(GAME_DIR, 'src', 'index.html'), 'utf8');
+      const hBtns = html.match(/<div class="h-btns">[\s\S]*?<\/div>/)?.[0] || '';
+      const svgCount = (hBtns.match(/<svg\b/g) || []).length;
+      t.equal(svgCount, 3, `src/index.html .h-btns renders 3 botanical inline SVGs (got ${svgCount})`);
+      t.expect(!/[\u{1F300}-\u{1FAFF}]/u.test(hBtns), 'src/index.html .h-btns contains zero OS emojis');
+
+      const mainJs = fs.readFileSync(path.join(GAME_DIR, 'src', 'js', 'main.js'), 'utf8');
+      const audioJs = fs.readFileSync(path.join(GAME_DIR, 'src', 'js', 'audio.js'), 'utf8');
+      t.expect(/visibilitychange/.test(mainJs) && /handlePageHide/.test(mainJs) && /export function suspend/.test(audioJs),
+        'visibilitychange/pagehide audio suspend is wired in main.js and audio.js');
+    },
+  },
 ];
