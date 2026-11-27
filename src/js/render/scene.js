@@ -185,7 +185,7 @@ const moving=v.moving&&!R.reduced,id='v'+vid,sp=PA.personSprite(id,look,v.face||
 if(sp)ctx.drawImage(sp.c,v.x*u+sp.ox,v.y*u+sp.oy);
 else ctx.drawImage(personSprite(id,look,v.face||'down',moving?(Math.floor(now/160)%2):0,u),(v.x-0.5)*u,(v.y-1.5)*u);
 if(v.dog)dog(ctx,v,u,now);
-if(v.emoteT>0&&v.emote)bubble(ctx,v.x*u+u*0.4,(v.y-1.7)*u,v.emote,u*0.85,v.emote==='…'?'#d8d0c0':'#f8e8f0');
+if(v.emoteT>0&&v.emote)bubble(ctx,v.x*u+u*0.4,(v.y-1.7)*u,v.emote,u*0.85);
 }});
 }
 for(const[id,n] of Object.entries(S.npcs)){
@@ -611,9 +611,22 @@ g.fillStyle='#4e7238';g.beginPath();g.ellipse(80.26,32.11,0.22,0.1,-0.2,0,7);g.f
 g.fillStyle='#6b944a';g.beginPath();g.ellipse(80.68,32.13,0.18,0.08,0.2,0,7);g.fill();
 g.restore();
 }
-function bubble(ctx,x,y,text,u,col){
-ctx.fillStyle=col;ctx.strokeStyle='#3a2a20';ctx.lineWidth=Math.max(1.5,u*0.04);ctx.beginPath();ctx.arc(x,y,u*0.22,0,7);ctx.fill();ctx.stroke();
-ctx.fillStyle='#2a1f16';ctx.font=`bold ${Math.round(u * 0.3)}px system-ui, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y+u*0.02);
+function bubble(ctx,x,y,text,u){
+const lw=Math.max(1.5,u*0.042);ctx.save();ctx.lineWidth=lw;
+if(text==='♥'){
+const s=u*0.34;ctx.fillStyle='#f288a4';ctx.strokeStyle='#3a2a20';
+ctx.beginPath();ctx.moveTo(x,y+s*0.58);ctx.bezierCurveTo(x-s*0.98,y-s*0.08,x-s*0.56,y-s*0.84,x,y-s*0.24);ctx.bezierCurveTo(x+s*0.56,y-s*0.84,x+s*0.98,y-s*0.08,x,y+s*0.58);ctx.closePath();ctx.fill();ctx.stroke();
+ctx.fillStyle='rgba(255,232,240,0.65)';ctx.beginPath();ctx.ellipse(x-s*0.28,y-s*0.24,s*0.14,s*0.09,-0.5,0,7);ctx.fill();
+}else if(text==='✿'){
+const r=u*0.13;ctx.fillStyle='#f288a4';ctx.strokeStyle='#3a2a20';
+for(let i=0;i<5;i++){const a=i*1.2566-1.57;ctx.beginPath();ctx.arc(x+Math.cos(a)*r*1.15,y+Math.sin(a)*r*1.15,r,0,7);ctx.fill();ctx.stroke();}
+ctx.fillStyle='#f2efe4';ctx.beginPath();ctx.arc(x,y,r*0.75,0,7);ctx.fill();
+}else {
+const w=u*0.56,h=u*0.34;ctx.fillStyle='#d8d0c0';ctx.strokeStyle='#3a2a20';rpill(ctx,x-w/2,y-h/2,w,h,h*0.48);ctx.fill();ctx.stroke();
+if(text==='…'){ctx.fillStyle='#3a2a20';for(const ox of [-0.13,0,0.13]){ctx.beginPath();ctx.arc(x+ox*u,y,u*0.036,0,7);ctx.fill();}}
+else {ctx.fillStyle='#2a1f16';ctx.font=`600 ${Math.round(u*0.24)}px system-ui, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y+u*0.01);}
+}
+ctx.restore();
 }
 function weather(ctx,S,now,dt){
 const w=R.canvas.width,h=R.canvas.height,wx=S.weather;
