@@ -35,15 +35,22 @@ export function plantSprite(o, L, u, x, y) {
         ell(g, cx - u * 0.03, by - u * 1.06, u * 0.05, u * 0.08, hi); break;
       }
       case 'bonsai': {
-        poly(g, [[cx - u * 0.29, by - u * 0.24], [cx + u * 0.29, by - u * 0.24], [cx + u * 0.22, by - u * 0.03], [cx - u * 0.22, by - u * 0.03]], '#5a4e68', gl, lw);
-        poly(g, [[cx + u * 0.02, by - u * 0.24], [cx + u * 0.29, by - u * 0.24], [cx + u * 0.22, by - u * 0.03], [cx + u * 0.02, by - u * 0.03]], rgba('#2c2436', 0.34));
-        F(g, cx - u * 0.3, by - u * 0.26, u * 0.6, u * 0.05, '#847696');
-        F(g, cx - u * 0.28, by - u * 0.26, u * 0.3, u * 0.022, rgba('#dcd4e8', 0.45));
-        ell(g, cx, by - u * 0.25, u * 0.24, u * 0.05, '#4b6834');
+        // Low weathered-cedar slat display bench under each Weyerhaeuser Bonsai pot.
+        ell(g, cx, by - u * 0.02, u * 0.44, u * 0.08, rgba('#2a2018', 0.24));
+        for (const lx of [-0.34, 0.25]) { F(g, cx + lx * u, by - u * 0.19, u * 0.09, u * 0.17, '#64462c'); F(g, cx + lx * u, by - u * 0.19, u * 0.032, u * 0.16, '#8f6944'); }
+        F(g, cx - u * 0.43, by - u * 0.27, u * 0.86, u * 0.1, '#8d6640');
+        for (let i = 0; i < 3; i++) F(g, cx - u * 0.42, by - u * (0.27 - i * 0.032), u * 0.84, u * 0.024, i === 0 ? '#b88f60' : i === 1 ? '#9d744b' : '#7a5634');
+        g.strokeStyle = gl; g.lineWidth = lw * 0.85; g.strokeRect(cx - u * 0.43, by - u * 0.27, u * 0.86, u * 0.1);
+        const py = by - u * 0.23;
+        poly(g, [[cx - u * 0.28, py - u * 0.21], [cx + u * 0.28, py - u * 0.21], [cx + u * 0.21, py - u * 0.02], [cx - u * 0.21, py - u * 0.02]], '#5a4e68', gl, lw);
+        poly(g, [[cx + u * 0.02, py - u * 0.21], [cx + u * 0.28, py - u * 0.21], [cx + u * 0.21, py - u * 0.02], [cx + u * 0.02, py - u * 0.02]], rgba('#2c2436', 0.34));
+        F(g, cx - u * 0.29, py - u * 0.23, u * 0.58, u * 0.045, '#847696');
+        F(g, cx - u * 0.27, py - u * 0.23, u * 0.29, u * 0.02, rgba('#dcd4e8', 0.45));
+        ell(g, cx, py - u * 0.22, u * 0.23, u * 0.045, '#4b6834');
         g.lineCap = 'round';
-        qc(g, cx, by - u * 0.24, cx - u * 0.2, by - u * 0.42, cx + u * 0.04, by - u * 0.58, '#4e331e', u * 0.075);
-        qc(g, cx - u * 0.02, by - u * 0.25, cx - u * 0.21, by - u * 0.43, cx + u * 0.02, by - u * 0.58, '#8b6644', u * 0.028);
-        for (const [ox, oy, rx, ry] of [[-0.17, 0.54, 0.17, 0.09], [0.14, 0.62, 0.16, 0.085], [0.01, 0.74, 0.18, 0.095]]) pad(g, cx + ox * u, by - oy * u, rx * u, ry * u, lf, lw * 0.85, gl);
+        qc(g, cx, py - u * 0.21, cx - u * 0.19, py - u * 0.39, cx + u * 0.04, py - u * 0.54, '#4e331e', u * 0.072);
+        qc(g, cx - u * 0.02, py - u * 0.22, cx - u * 0.2, py - u * 0.4, cx + u * 0.02, py - u * 0.54, '#8b6644', u * 0.026);
+        for (const [ox, oy, rx, ry] of [[-0.17, 0.5, 0.17, 0.088], [0.14, 0.58, 0.16, 0.084], [0.01, 0.7, 0.18, 0.092]]) pad(g, cx + ox * u, py - oy * u, rx * u, ry * u, lf, lw * 0.85, gl);
         break;
       }
       case 'daylily': case 'fern': case 'daffodil': case 'wildflower': {

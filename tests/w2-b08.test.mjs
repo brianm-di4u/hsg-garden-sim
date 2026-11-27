@@ -264,4 +264,186 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-S3-02: whole-environment Garvan vignettes (Yard fence/stone triangle/bales/ruts, Bonsai benches+apron, Train kiln/mill/culvert, stream-head falls, inlaid stone venues + aisle runner, Perry parapet + 2 benches)',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Maintenance Yard: internal G.STONE Barn->Greenhouse->Storage walkway triangle + split-rail fence + bales + SERVICE_WEST ruts.
+      await garden(t, { day: yd('sp', 12), at: 'board', time: 720 });
+      await t.waitForStable();
+      const v1 = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const gAt = (x, y) => gm.world.g[y * 120 + x];
+        // Stone triangle tiles connecting Barn (107,66), Greenhouse (113,66), Storage (106,72).
+        const stoneTriangle = [[107, 66], [110, 66], [113, 66], [110, 69], [106, 72]].every(([x, y]) => gAt(x, y) === 14);
+        const yardGravelKept = gAt(106, 60) === 18;
+        // Sample baked yard chunk for split-rail wood fence at (103.5, 59.15) & golden pine-straw bale at (102.9, 62.5).
+        const CHUNK = 16, u = sc.R.cu;
+        const sampleChunk = (wx, wy) => {
+          const cx = Math.floor(wx / CHUNK), cy = Math.floor(wy / CHUNK);
+          const key = [...sc.R.chunks.keys()].find((k) => k.includes(`|${cx},${cy}|`) && k.endsWith('|1|0'));
+          const ch = key ? sc.R.chunks.get(key) : null;
+          if (!ch) return null;
+          const px = Math.max(2, Math.min(ch.width - 3, Math.round((wx - cx * CHUNK) * u)));
+          const py = Math.max(2, Math.min(ch.height - 3, Math.round((wy - cy * CHUNK) * u)));
+          const d = ch.getContext('2d').getImageData(px - 2, py - 2, 5, 5).data;
+          let r = 0, g = 0, b = 0, n = d.length / 4;
+          for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+          return { r: r / n, g: g / n, b: b / n };
+        };
+        const bale = sampleChunk(102.6, 62.55);
+        const fence = sampleChunk(103.5, 59.15);
+        return { stoneTriangle, yardGravelKept, bale, fence };
+      });
+      t.equal(v1.stoneTriangle, true, 'Maintenance Yard has internal G.STONE Barn->Greenhouse->Storage walkway triangle');
+      t.equal(v1.yardGravelKept, true, 'Maintenance Yard retains surrounding G.GRAVEL');
+      t.expect(v1.bale && (v1.bale.r - v1.bale.b) > 45, `Maintenance Yard renders warm golden pine-straw bale stacks (${JSON.stringify(v1.bale)})`);
+      t.expect(v1.fence && v1.fence.r > v1.fence.b + 12, `Maintenance Yard perimeter renders cedar split-rail fence (${JSON.stringify(v1.fence)})`);
+      if (t.viewport === 'desktop') await t.shot('w2-b08-yard-vignette');
+
+      // 2) Weyerhaeuser Bonsai Garden: cedar slat display bench under bonsai pot + crushed-stone gravel apron.
+      await garden(t, { day: yd('sp', 12), at: 'gate', time: 720 });
+      await t.waitForStable();
+      const v2 = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const u = Math.max(48, sc.R.u);
+        const bonsaiCv = sc.garden.plantSprite({ t: 'plant', k: 'bonsai', c: 0, hp: 100 }, { leaf: '#3a5a2a', bloom: null, bare: false, sick: false, shaggy: false }, u, 80, 53).c;
+        // Inspect bottom 28% of bonsai sprite for warm cedar bench pixels (r > g > b + 20) and zero #1a1612 black ink.
+        const y0 = Math.floor(bonsaiCv.height * 0.72);
+        const d = bonsaiCv.getContext('2d').getImageData(0, y0, bonsaiCv.width, bonsaiCv.height - y0).data;
+        let cedarPx = 0, inkPx = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 160) continue;
+          if (d[i] > d[i + 1] + 12 && d[i + 1] > d[i + 2] + 12 && d[i] > 110) cedarPx++;
+          if (d[i + 3] >= 220 && d[i] <= 32 && d[i + 1] <= 28 && d[i + 2] <= 24) inkPx++;
+        }
+        const bonsaiCount = gm.bonsai.length;
+        let strayApronTrees = 0;
+        for (let y = 53; y <= 55; y++) for (let x = 80; x <= 83; x++) if (gm.S.objs[`${x},${y}`]?.t === 'tree') strayApronTrees++;
+        // Move camera over Bonsai Garden (81, 54) and sample gravel apron pixel.
+        gm.S.player.x = 81.5; gm.S.player.y = 54.5;
+        sc.snapCamera(gm);
+        window.__game.act('render');
+        const CHUNK = 16, cu = sc.R.cu;
+        const cx = Math.floor(81.5 / CHUNK), cy = Math.floor(54.5 / CHUNK);
+        const key = [...sc.R.chunks.keys()].find((k) => k.includes(`|${cx},${cy}|`) && k.endsWith('|1|0'));
+        const ch = key ? sc.R.chunks.get(key) : null;
+        const px = Math.round((81.5 - cx * CHUNK) * cu), py = Math.round((54.5 - cy * CHUNK) * cu);
+        const ad = ch ? ch.getContext('2d').getImageData(px - 2, py - 2, 5, 5).data : [];
+        let ar = 0, ag = 0, ab = 0, an = ad.length / 4;
+        for (let i = 0; i < ad.length; i += 4) { ar += ad[i]; ag += ad[i + 1]; ab += ad[i + 2]; }
+        return { bonsaiCount, strayApronTrees, cedarPx, inkPx, apron: an ? { r: ar / an, g: ag / an, b: ab / an } : null };
+      });
+      t.expect(v2.bonsaiCount >= 5, `Weyerhaeuser bonsai pots remain placed (${v2.bonsaiCount})`);
+      t.equal(v2.strayApronTrees, 0, 'Bonsai gravel apron stays clear of random trees');
+      t.expect(v2.cedarPx >= 40, `bonsai pots sit on low cedar slat display benches (${v2.cedarPx} cedar px)`);
+      t.equal(v2.inkPx, 0, 'bonsai cedar bench uses zero #1a1612 black ink');
+      t.expect(v2.apron && Math.abs(v2.apron.r - v2.apron.g) < 18 && v2.apron.r > 155,
+        `bonsai benches rest over neutral crushed-stone gravel apron (${JSON.stringify(v2.apron)})`);
+      if (t.viewport === 'desktop') await t.shot('w2-b08-bonsai-garden');
+
+      // 3) Sugg Model Train Garden: reserved loop interior + miniature Malvern Brick & Tile kiln + Wisconsin-Arkansas Lumber mill + stone culvert.
+      await garden(t, { day: yd('sp', 12), at: 'trainYard', time: 720 });
+      await t.waitForStable();
+      const v3 = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        let interiorObjs = 0;
+        for (let y = 33; y <= 35; y++) for (let x = 78; x <= 82; x++) if (gm.S.objs[`${x},${y}`]) interiorObjs++;
+        gm.S.player.x = 80.5; gm.S.player.y = 35.5;
+        sc.snapCamera(gm);
+        window.__game.act('render');
+        const CHUNK = 16, cu = sc.R.cu;
+        const countIn = (wx0, wy0, wx1, wy1, pred) => {
+          const cx = Math.floor(wx0 / CHUNK), cy = Math.floor(wy0 / CHUNK);
+          const key = [...sc.R.chunks.keys()].find((k) => k.includes(`|${cx},${cy}|`) && k.endsWith('|1|0'));
+          const ch = key ? sc.R.chunks.get(key) : null;
+          if (!ch) return 0;
+          const x0 = Math.max(0, Math.round((wx0 - cx * CHUNK) * cu)), y0 = Math.max(0, Math.round((wy0 - cy * CHUNK) * cu));
+          const x1 = Math.min(ch.width, Math.round((wx1 - cx * CHUNK) * cu)), y1 = Math.min(ch.height, Math.round((wy1 - cy * CHUNK) * cu));
+          const d = ch.getContext('2d').getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data;
+          let k = 0;
+          for (let i = 0; i < d.length; i += 4) if (pred(d[i], d[i + 1], d[i + 2])) k++;
+          return k;
+        };
+        const kilnBrick = countIn(78.6, 33.4, 79.95, 35.1, (r, g, b) => r > 140 && r > g + 35 && g > b + 5);
+        const millLumber = countIn(80.6, 33.5, 82.8, 35.3, (r, g, b) => r > 170 && g > 130 && b < 125 && r > b + 40);
+        return { interiorObjs, kilnBrick, millLumber };
+      });
+      t.equal(v3.interiorObjs, 0, 'Sugg Model Train loop interior (78..82, 33..35) reserved clear of random flora');
+      t.expect(v3.kilnBrick >= 40, `Sugg Train Garden renders miniature Malvern Brick & Tile kiln/chimney (${v3.kilnBrick} terracotta px)`);
+      t.expect(v3.millLumber >= 30, `Sugg Train Garden renders miniature Wisconsin-Arkansas Lumber mill & stack (${v3.millLumber} lumber px)`);
+      if (t.viewport === 'desktop') await t.shot('w2-b08-train-garden');
+
+      // 4) Waterfalls anchored directly onto stream-head ledges + inlaid stone ceremony medallions + woven cream aisle runner.
+      await garden(t, { day: yd('sp', 15), at: 'chapel', time: 720 });
+      await t.waitForStable();
+      const v4 = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const u = Math.max(48, sc.R.u);
+        const falls = gm.world.fixed.filter((f) => f.t === 'falls').map((f) => ({ x: f.x, y: f.y, g: gm.world.g[f.y * 120 + f.x] }));
+        // Verify venue sprite is an inlaid stone medallion (no stark white cafeteria table pixels r>238,g>234,b>228).
+        const venueCv = sc.art.objSprite({ t: 'venue', k: 'chapel' }, { sea: 'sp' }, u);
+        const vd = venueCv.getContext('2d').getImageData(0, 0, venueCv.width, venueCv.height).data;
+        let whiteTablePx = 0, stoneMedallionPx = 0, inkPx = 0;
+        for (let i = 0; i < vd.length; i += 4) {
+          if (vd[i + 3] < 160) continue;
+          const r = vd[i], g = vd[i + 1], b = vd[i + 2];
+          if (r > 238 && g > 234 && b > 228) whiteTablePx++;
+          if (r > 175 && r < 232 && g > 165 && g < 224 && b > 140 && b < 205) stoneMedallionPx++;
+          if (vd[i + 3] >= 220 && r <= 32 && g <= 28 && b <= 24) inkPx++;
+        }
+        // Trigger an active wedding setup at Chapel venue and verify woven cream + gold aisle runner pixels appear on canvas.
+        const chapVenue = gm.world.fixed.find((f) => f.t === 'venue' && f.k === 'chapel');
+        gm.S.wedding = { venue: 'chapel', name: 'Anthony Chapel', at: 840, setup: true, struck: false };
+        gm.S.player.x = chapVenue.x + 0.5; gm.S.player.y = chapVenue.y + 3.2;
+        sc.snapCamera(gm);
+        window.__game.act('render');
+        const c = sc.R.canvas, ctx = c.getContext('2d'), ru = sc.R.u;
+        const rx = Math.round((chapVenue.x + 0.16 - sc.R.cam.x) * ru);
+        const ry = Math.round((chapVenue.y + 0.5 - sc.R.cam.y) * ru);
+        const rd = ctx.getImageData(Math.max(0, rx), Math.max(0, ry), Math.round(ru * 0.68), Math.round(ru * 1.8)).data;
+        let creamRunner = 0, goldTrim = 0;
+        for (let i = 0; i < rd.length; i += 4) {
+          const r = rd[i], g = rd[i + 1], b = rd[i + 2];
+          if (r > 235 && g > 228 && b > 210) creamRunner++;
+          if (r > 190 && g > 150 && b < 120 && r > b + 75) goldTrim++;
+        }
+        return { falls, whiteTablePx, stoneMedallionPx, inkPx, creamRunner, goldTrim };
+      });
+      t.equal(v4.falls.length, 2, 'world has 2 waterfalls');
+      t.expect(v4.falls.every((f) => f.g === 7), `both waterfalls anchor directly onto G.STREAM heads (${JSON.stringify(v4.falls)})`);
+      t.equal(v4.whiteTablePx, 0, 'empty wedding venue replaces floating white table with zero cafeteria-table pixels');
+      t.expect(v4.stoneMedallionPx >= 80, `wedding venue renders inlaid Ouachita sandstone medallion (${v4.stoneMedallionPx} px)`);
+      t.equal(v4.inkPx, 0, 'wedding medallion uses zero #1a1612 black ink');
+      t.expect(v4.creamRunner >= 80 && v4.goldTrim >= 12, `wedding setup renders woven cream & gold-trimmed aisle runner (cream=${v4.creamRunner}, gold=${v4.goldTrim})`);
+      if (t.viewport === 'desktop') await t.shot('w2-b08-chapel-wedding-runner');
+
+      // 5) Perry Wildflower Overlook: west stone parapet (x=9, y=42..46) + 2 lake-facing benches ([10,43], [10,45]).
+      await garden(t, { day: yd('su', 20), at: 'perry', time: 900 });
+      await t.waitForStable();
+      const v5 = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const perryBenches = gm.world.fixed.filter((f) => f.t === 'bench' && f.x <= 15 && f.y >= 41 && f.y <= 47).map((f) => [f.x, f.y]);
+        const CHUNK = 16, cu = sc.R.cu;
+        const cx = Math.floor(9 / CHUNK), cy = Math.floor(44 / CHUNK);
+        const key = [...sc.R.chunks.keys()].find((k) => k.includes(`|${cx},${cy}|`) && k.endsWith('|1|0'));
+        const ch = key ? sc.R.chunks.get(key) : null;
+        let parapetStone = 0;
+        if (ch) {
+          const x0 = Math.round((8.9 - cx * CHUNK) * cu), y0 = Math.round((42 - cy * CHUNK) * cu);
+          const d = ch.getContext('2d').getImageData(x0, y0, Math.round(cu * 0.5), Math.round(cu * 4)).data;
+          for (let i = 0; i < d.length; i += 4) if (d[i] > 155 && d[i + 1] > 145 && d[i + 2] > 125 && Math.abs(d[i] - d[i + 2]) < 36) parapetStone++;
+        }
+        return { perryBenches, parapetStone };
+      });
+      t.equal(v5.perryBenches.length, 2, `Perry Overlook has 2 lake-facing benches (${JSON.stringify(v5.perryBenches)})`);
+      t.expect(v5.parapetStone >= 100, `Perry Overlook renders west Ouachita sandstone parapet (${v5.parapetStone} stone px)`);
+      if (t.viewport === 'desktop') await t.shot('w2-b08-perry-overlook');
+    },
+  },
 ];

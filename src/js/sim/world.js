@@ -109,7 +109,7 @@ const HL_SPOTS = [
   ['cocoa', 'hl:cocoa', 80, 48],
 ];
 // Trees wrapped in lights (a tree is planted on each spot at the start).
-const WRAP_SPOTS = [[58, 44], [68, 39], [57, 39], [69, 47], [78, 48], [92, 45], [80, 54], [74, 55], [62, 57], [67, 56], [86, 43], [97, 46]];
+const WRAP_SPOTS = [[58, 44], [68, 39], [57, 39], [69, 47], [78, 48], [92, 45], [77, 54], [74, 55], [62, 57], [67, 56], [86, 43], [97, 46]];
 const FALL_SPOTS = [
   ['mum0', 'fd:mums', 83, 48], ['mum1', 'fd:mums', 95, 49], ['mum2', 'fd:mums', 77, 51], ['mum3', 'fd:mums', 69, 50], ['mum4', 'fd:mums', 59, 50],
   ['mum5', 'fd:mums', 72, 45], ['mum6', 'fd:mums', 81, 43], ['mum7', 'fd:mums', 105, 38], ['mum8', 'fd:mums', 74, 59], ['mum9', 'fd:mums', 53, 58],
@@ -218,6 +218,9 @@ export function buildWorld(seed) {
   line(SHORE_TRAIL, 1, G.PATH, { bridge: G.BRIDGE });
   line(CAMELLIA_TRAIL, 1, G.PATH, { bridge: G.BRIDGE });
   line(SERVICE, 2, G.GRAVEL); line(SERVICE_WEST, 2, G.GRAVEL, { bridge: G.BRIDGE, keep: (v) => v === G.STONE || v === G.PATH });
+  // Internal Maintenance Yard stone walkway linking Barn, Greenhouse, and Lights Storage doors.
+  line([[107, 66], [113, 66]], 1, G.STONE);
+  line([[110, 66], [110, 72], [106, 72]], 1, G.STONE);
   line(ROAD_IN, 2, G.ROAD);
   // Model-train track: a G-scale loop in the train garden behind the Welcome Center.
   for (let y = 32; y <= 36; y++) for (let x = 77; x <= 83; x++) if ((y === 32 || y === 36 || x === 77 || x === 83) && onLand(get(x, y))) set(x, y, G.RAIL);
@@ -262,10 +265,12 @@ export function buildWorld(seed) {
   addFixed({ t: 'venue', k: 'koi', x: 75, y: 66 });
   addFixed({ t: 'pergola', x: 81, y: 45 }, (v) => soft(v) || v === G.BED);
   addFixed({ t: 'fairy', x: 67, y: 21 });
-  // Benches along the path west to Perry Point (a run of benches is mapped there).
+  // Benches along the path west to Perry Point (a run of benches is mapped there) and two lake-facing benches on Perry Overlook.
   for (const [x, y] of [[24, 48], [30, 50], [36, 53], [44, 57], [20, 47]]) addFixed({ t: 'bench', x, y });
-  addFixed({ t: 'falls', x: 72, y: 54 }, (v) => soft(v) || v === G.ROCK);
-  addFixed({ t: 'falls', x: 60, y: 25 }, (v) => soft(v) || v === G.ROCK);
+  for (const [x, y] of [[10, 43], [10, 45]]) addFixed({ t: 'bench', x, y }, (v) => v === G.STONE || soft(v));
+  // Anchor waterfalls directly onto their stream-head ledges (PINE_CASCADE[0] and KIDS_RUN stream head).
+  addFixed({ t: 'falls', x: 71, y: 54 }, (v) => v === G.STREAM || soft(v) || v === G.ROCK);
+  addFixed({ t: 'falls', x: 62, y: 29 }, (v) => v === G.STREAM || soft(v) || v === G.ROCK);
   // Display markers.
   const markers = [];
   const addMarker = (id, item, x, y, show, ok) => { const [mx, my] = nudge(x, y, ok); taken.add(mx + ',' + my); markers.push({ id, item, x: mx, y: my, show }); };
@@ -308,6 +313,9 @@ export function gardenPlantings(world, seed) {
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? G.DEEP : g[y * W + x]);
   const occupied = new Set();
   for (const b of world.buildings) for (let y = b.y - 1; y <= b.y + b.h; y++) for (let x = b.x - 1; x <= b.x + b.w; x++) occupied.add(x + ',' + y);
+  // Reserve Sugg Model Train loop interior (x:78..82, y:33..35) and Weyerhaeuser Bonsai gravel apron (x:80..83, y:53..55) clear of random trees.
+  for (let y = 33; y <= 35; y++) for (let x = 78; x <= 82; x++) occupied.add(x + ',' + y);
+  for (let y = 53; y <= 55; y++) for (let x = 80; x <= 83; x++) occupied.add(x + ',' + y);
   for (const f of world.fixed) occupied.add(f.x + ',' + f.y);
   for (const m of world.markers) if (!m.wrap) occupied.add(m.x + ',' + m.y);
   for (const p of Object.values(world.places)) { occupied.add(p.x + ',' + p.y); occupied.add(p.x + ',' + (p.y - 1)); }
@@ -349,7 +357,7 @@ export function gardenPlantings(world, seed) {
   for (const [x, y] of [[59, 69], [60, 68], [64, 70], [65, 71], [62, 71]]) if (at(x, y) === G.GRASS) objs[x + ',' + y] = { t: 'plant', k: 'azalea', c: 1, hp: 100, cloud: true };
   for (const [x, y] of [[62, 61], [71, 62], [69, 68], [63, 66], [75, 60], [60, 63]]) if (at(x, y) === G.GRASS && !occupied.has(x + ',' + y)) objs[x + ',' + y] = tree('jmaple');
   for (let y = 31; y <= 52; y += 2) for (const dx of [-1, 1]) { const x = Math.round(40 - (52 - y) * 0.27) + dx; if (at(x, y) === G.FOREST || at(x, y) === G.GRASS) objs[x + ',' + y] = { t: 'plant', k: 'camellia', c: (x + y) % 3, hp: 95 }; }
-  for (const [x, y] of [[80, 53], [81, 53], [82, 53], [80, 55], [81, 55], [82, 55], [83, 54]]) if (!occupied.has(x + ',' + y) && at(x, y) !== G.PATH && at(x, y) !== G.STONE) { objs[x + ',' + y] = { t: 'plant', k: 'bonsai', c: 0, hp: 90 }; }
+  for (const [x, y] of [[80, 53], [81, 53], [82, 53], [80, 55], [81, 55], [82, 55], [83, 54]]) if (!objs[x + ',' + y] && at(x, y) !== G.PATH && at(x, y) !== G.STONE) { objs[x + ',' + y] = { t: 'plant', k: 'bonsai', c: 0, hp: 90 }; }
   for (let x = 58; x <= 68; x += 2) if (at(x, 37) !== G.PATH && !occupied.has(x + ',37')) objs[x + ',37'] = { t: 'plant', k: 'conifer', c: 0, hp: 100 };
   return objs;
 }

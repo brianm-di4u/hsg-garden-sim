@@ -69,9 +69,11 @@ function chunkCanvas(gm, cx, cy, P) {
     const v = at(x, y);
     if (v === G.BRIDGE || v === G.BOARDWALK || v === G.RAIL) tileOverlay(ctx, v, x, y, u, at, gm);
   }
-  // Buildings that overlap this chunk (clipped to it).
+  // Whole-environment Garvan vignettes (clipped to chunk): Maintenance Yard fence/bales/ruts, Bonsai gravel apron,
+  // Sugg Model Train miniature brick kiln & lumber mill, and Perry Overlook west stone parapet.
   ctx.save();
   ctx.beginPath(); ctx.rect(cx * CHUNK * u, cy * CHUNK * u, CHUNK * u, CHUNK * u); ctx.clip();
+  envVignettes(ctx, cx, cy, u, snow);
   for (const b of gm.world.buildings) {
     if (b.x + b.w + 2 < cx * CHUNK || b.x - 2 > (cx + 1) * CHUNK || b.y + b.h + 1 < cy * CHUNK || b.y - 3 > (cy + 1) * CHUNK) continue;
     if (PA.buildingSprite(b, u)) footing(ctx, b, u, snow);
@@ -178,6 +180,7 @@ export function draw(gm, ui) {
     }
   }
   if (S.wedding && S.wedding.setup && !S.wedding.struck) { const f = gm.world.fixed.find((x) => x.t === 'venue' && x.k === S.wedding.venue); if (f && inView(f.x, f.y)) list.push({ y: f.y + 1.2, d: () => weddingSetup(ctx, f, u) }); }
+  if (inView(80, 32)) list.push({ y: 32.98, d: () => drawTrainCulvert(ctx, u) });
   const walkFrame = (t) => 'walk' + (Math.floor(t) % 4);
   for (const v of S.visitors) {
     if (!inView(Math.floor(v.x), Math.floor(v.y))) continue;
@@ -327,7 +330,20 @@ function fixedEntry(ctx, gm, f, P, u) {
   return { y: f.y + 0.95, d: () => ctx.drawImage(objSprite(f, P, u), (f.x - 0.3) * u, (f.y - 0.6) * u) };
 }
 function weddingSetup(ctx, f, u) {
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) { const cx = (f.x - 1 + i * 0.9) * u, cy = (f.y + 1.6 + r * 0.6) * u; ctx.fillStyle = '#f4f0ea'; ctx.fillRect(cx, cy - u * 0.3, u * 0.3, u * 0.3); ctx.fillStyle = '#c8c0b0'; ctx.fillRect(cx, cy - u * 0.42, u * 0.3, u * 0.12); }
+  // Woven cream aisle runner with warm gold trim and scattered rose petals leading to the floral ceremony arch.
+  const rx = (f.x + 0.16) * u, ry = (f.y + 0.35) * u, rw = u * 0.68, rh = u * 2.15;
+  ctx.fillStyle = 'rgba(24,20,14,0.18)'; ctx.fillRect(rx + u * 0.03, ry + u * 0.03, rw, rh);
+  ctx.fillStyle = '#f6f1e4'; ctx.fillRect(rx, ry, rw, rh);
+  ctx.fillStyle = '#d4af5e'; ctx.fillRect(rx + u * 0.05, ry, u * 0.04, rh); ctx.fillRect(rx + rw - u * 0.09, ry, u * 0.04, rh);
+  ctx.strokeStyle = 'rgba(180,164,132,0.35)'; ctx.lineWidth = Math.max(1, u * 0.015);
+  for (let i = 1; i < 9; i++) { const yy = ry + rh * i / 9; ctx.beginPath(); ctx.moveTo(rx + u * 0.09, yy); ctx.lineTo(rx + rw - u * 0.09, yy); ctx.stroke(); }
+  for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f2b8c4' : '#fffaf2'; ctx.beginPath(); ctx.ellipse(rx + rw * (0.2 + (i * 0.29) % 0.6), ry + rh * (0.12 + i * 0.11), u * 0.045, u * 0.03, i, 0, 7); ctx.fill(); }
+  // Two chair banks flanking the aisle runner.
+  for (let r = 0; r < 2; r++) for (const ox of [-0.95, -0.5, 1.15, 1.6]) {
+    const cx = (f.x + ox) * u, cy = (f.y + 1.45 + r * 0.62) * u;
+    ctx.fillStyle = '#f4f0ea'; ctx.fillRect(cx, cy - u * 0.3, u * 0.3, u * 0.3);
+    ctx.fillStyle = '#c8c0b0'; ctx.fillRect(cx, cy - u * 0.42, u * 0.3, u * 0.12);
+  }
   ctx.strokeStyle = '#f4f0ea'; ctx.lineWidth = u * 0.1; ctx.beginPath(); ctx.arc((f.x + 0.5) * u, (f.y + 0.2) * u, u * 0.6, Math.PI, 0); ctx.stroke();
   for (let i = 0; i < 7; i++) { const a = Math.PI + i / 6 * Math.PI; ctx.fillStyle = i % 2 ? '#f2c4cc' : '#ffffff'; ctx.beginPath(); ctx.arc((f.x + 0.5) * u + Math.cos(a) * u * 0.6, (f.y + 0.2) * u + Math.sin(a) * u * 0.6, u * 0.1, 0, 7); ctx.fill(); }
 }
@@ -477,6 +493,9 @@ function tileOverlay(g, v, x, y, u, at, gm) {
       g.fillStyle = cl ? '#aaa294' : '#8f8676'; g.beginPath(); g.moveTo(px, ry + rw); g.quadraticCurveTo(px + u * 0.5, ry - u * 0.05, px + u, ry + rw); g.lineTo(px + u, ry + rw + u * 0.05); g.lineTo(px, ry + rw + u * 0.05); g.closePath(); g.fill();
       g.strokeStyle = cl ? '#e6e0d2' : '#d6cfc0'; g.lineWidth = Math.max(1.5, u * 0.036); g.beginPath(); g.moveTo(px, ry + rw * 0.5); g.quadraticCurveTo(px + u * 0.5, ry - u * 0.05, px + u, ry + rw * 0.5); g.stroke();
       fr(px, ry + rw, u, u * 0.035, rgba('#423124', 0.34));
+    } else if (pw) {
+      g.fillStyle = '#6c492c'; g.beginPath(); g.moveTo(px, ry + rw); g.quadraticCurveTo(px + u * 0.5, ry - u * 0.05, px + u, ry + rw); g.lineTo(px + u, ry + rw + u * 0.04); g.lineTo(px, ry + rw + u * 0.04); g.closePath(); g.fill();
+      g.strokeStyle = '#d6b07c'; g.lineWidth = Math.max(1.5, u * 0.036); g.beginPath(); g.moveTo(px, ry + rw * 0.5); g.quadraticCurveTo(px + u * 0.5, ry - u * 0.05, px + u, ry + rw * 0.5); g.stroke();
     } else {
       fr(px, ry, u, rw, bw ? '#5c646a' : '#5e4128'); fr(px, ry, u, Math.max(1.5, u * 0.04), '#c9a67a'); fr(px, ry + rw - Math.max(1, u * 0.025), u, Math.max(1, u * 0.025), rgba('#423124', 0.42));
       if (bw) for (const ox of [0.16, 0.5, 0.84]) fr(px + ox * u - u * 0.025, ry + (top ? rw : -u * 0.04), u * 0.05, u * 0.07, '#4e555a');
@@ -484,6 +503,126 @@ function tileOverlay(g, v, x, y, u, at, gm) {
   };
   const railV = (rx) => { const rw = u * 0.11; fr(rx, py, rw, u, st ? (cl ? '#aaa294' : '#8f8676') : '#5e4128'); fr(rx, py, Math.max(1.5, u * 0.036), u, st ? (cl ? '#e6e0d2' : '#d6cfc0') : '#c9a67a'); fr(rx + rw - Math.max(1, u * 0.022), py, Math.max(1, u * 0.022), u, rgba('#423124', st ? 0.32 : 0.4)); };
   if (openN) railH(py, true); if (openS) railH(py + u * 0.88, false); if (openW) railV(px); if (openE) railV(px + u * 0.89);
+}
+function envVignettes(g, cx, cy, u, snow) {
+  const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = x0 + CHUNK, y1 = y0 + CHUNK;
+  const hit = (ax, ay, bx, by) => bx >= x0 - 1 && ax <= x1 + 1 && by >= y0 - 1 && ay <= y1 + 1;
+  const gl = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.3), lw = Math.max(1, u * 0.02);
+  const fr = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const railSpan = (ax, ay, bx, by) => {
+    const vert = ax === bx, n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay)));
+    g.strokeStyle = '#6c4b2e'; g.lineWidth = Math.max(2, u * 0.09); g.lineCap = 'round';
+    for (const off of [-0.08, 0.04]) { g.beginPath(); g.moveTo(ax * u + (vert ? off * u : 0), ay * u + (vert ? 0 : off * u)); g.lineTo(bx * u + (vert ? off * u : 0), by * u + (vert ? 0 : off * u)); g.stroke(); }
+    g.strokeStyle = '#a47d52'; g.lineWidth = Math.max(1, u * 0.032);
+    g.beginPath(); g.moveTo(ax * u, ay * u - u * 0.09); g.lineTo(bx * u, by * u - u * 0.09); g.stroke();
+    for (let i = 0; i <= n; i++) {
+      const px = (ax + (bx - ax) * i / n) * u, py = (ay + (by - ay) * i / n) * u;
+      fr(px - u * 0.07, py - u * 0.24, u * 0.14, u * 0.34, '#5a3d24'); fr(px - u * 0.07, py - u * 0.24, u * 0.05, u * 0.32, '#8b6440');
+    }
+  };
+  // 1) Maintenance Yard split-rail perimeter fencing (3-tile north/west/SE gates), pine-straw bale stacks, coiled hose & SERVICE_WEST gravel ruts.
+  if (hit(78, 56, 118, 75)) {
+    g.save();
+    // Subtle gravel cart wheel ruts exiting SERVICE_WEST.
+    const ruts = [[103.5, 67.5], [92.5, 67.5], [84.5, 63.5], [79.5, 57.5]];
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const [ox, oy, col, w] of [[0, -0.22, 'rgba(66,49,36,0.17)', 0.12], [0, 0.22, 'rgba(66,49,36,0.17)', 0.12], [0, 0, 'rgba(226,216,196,0.16)', 0.16]]) {
+      g.strokeStyle = col; g.lineWidth = u * w; g.beginPath();
+      ruts.forEach(([rx, ry], i) => (i ? g.lineTo((rx + ox) * u, (ry + oy) * u) : g.moveTo((rx + ox) * u, (ry + oy) * u)));
+      g.stroke();
+    }
+    // Split-rail fence enclosing 102..117, 59..74 with open 3-tile SERVICE (x=105..108) & SERVICE_WEST (y=66..69) gates.
+    railSpan(102.1, 59.15, 105, 59.15); railSpan(108.1, 59.15, 117.85, 59.15);
+    railSpan(102.1, 74.85, 114.5, 74.85);
+    railSpan(102.1, 59.15, 102.1, 65.85); railSpan(102.1, 69.15, 102.1, 74.85);
+    railSpan(117.85, 59.15, 117.85, 74.85);
+    // Pine-straw bale stacks & coiled hose tucked cleanly along yard perimeter.
+    for (const [bx, by] of [[102.6, 62.6], [103.25, 62.8], [102.9, 62.25], [116.5, 63.4], [116.5, 64.1]]) {
+      const px = bx * u, py = by * u;
+      fr(px - u * 0.28, py - u * 0.16, u * 0.56, u * 0.34, 'rgba(24,18,12,0.2)');
+      fr(px - u * 0.3, py - u * 0.2, u * 0.56, u * 0.32, '#c88d3e'); fr(px - u * 0.3, py - u * 0.2, u * 0.56, u * 0.09, '#dfad5e');
+      g.strokeStyle = gl; g.lineWidth = lw; g.strokeRect(px - u * 0.3, py - u * 0.2, u * 0.56, u * 0.32);
+      fr(px - u * 0.14, py - u * 0.2, u * 0.04, u * 0.32, '#6c4928'); fr(px + u * 0.1, py - u * 0.2, u * 0.04, u * 0.32, '#6c4928');
+    }
+    g.strokeStyle = '#345e3c'; g.lineWidth = Math.max(2, u * 0.065);
+    for (const r of [0.22, 0.14]) { g.beginPath(); g.ellipse(116.7 * u, 65.4 * u, u * r, u * r * 0.72, 0, 0, Math.PI * 2); g.stroke(); }
+    g.restore();
+  }
+  // 2) Weyerhaeuser Bonsai Garden crushed-stone gravel apron beneath all 7 bonsai benches.
+  if (hit(79, 52, 85, 57)) {
+    g.save();
+    const px = 79.7 * u, py = 52.8 * u, pw = 4.45 * u, ph = 3.35 * u;
+    g.fillStyle = snow ? '#d6dadf' : '#c6beae'; rpill(g, px, py, pw, ph, u * 0.22); g.fill();
+    g.strokeStyle = '#7e5a38'; g.lineWidth = Math.max(2, u * 0.09); rpill(g, px, py, pw, ph, u * 0.22); g.stroke();
+    g.strokeStyle = '#b48c5e'; g.lineWidth = Math.max(1, u * 0.03); rpill(g, px + u * 0.02, py + u * 0.02, pw - u * 0.04, ph - u * 0.04, u * 0.2); g.stroke();
+    for (let i = 0; i < 36; i++) {
+      const gx = px + (0.08 + noise(i, 41) * 0.84) * pw, gy = py + (0.08 + noise(i, 42) * 0.84) * ph;
+      fr(gx, gy, u * 0.06, u * 0.045, i % 2 ? 'rgba(92,84,72,0.28)' : 'rgba(248,244,232,0.34)');
+    }
+    g.restore();
+  }
+  // 3) Sugg Model Train Garden interior (x:78..82, y:33..35): miniature Malvern Brick & Tile kiln + Wisconsin-Arkansas Lumber mill.
+  if (hit(77, 32, 84, 37)) {
+    g.save();
+    const tx = 78.08 * u, ty = 33.08 * u, tw = 4.84 * u, th = 2.84 * u;
+    g.fillStyle = snow ? '#cfd4da' : '#b8ae9c'; rpill(g, tx, ty, tw, th, u * 0.16); g.fill();
+    g.strokeStyle = gl; g.lineWidth = lw; rpill(g, tx, ty, tw, th, u * 0.16); g.stroke();
+    for (let i = 0; i < 32; i++) fr(tx + (0.06 + noise(i, 61) * 0.88) * tw, ty + (0.06 + noise(i, 62) * 0.88) * th, u * 0.055, u * 0.04, i % 2 ? 'rgba(84,76,66,0.24)' : 'rgba(246,242,230,0.28)');
+    // Malvern Brick & Tile miniature beehive kiln, chimney & brick stack (west half).
+    const kx = 79.15 * u, ky = 34.45 * u;
+    g.fillStyle = 'rgba(24,18,12,0.22)'; g.beginPath(); g.ellipse(kx + u * 0.06, ky + u * 0.08, u * 0.54, u * 0.24, 0, 0, 7); g.fill();
+    g.fillStyle = '#a85137'; g.beginPath(); g.arc(kx, ky - u * 0.12, u * 0.44, Math.PI, 0); g.lineTo(kx + u * 0.44, ky + u * 0.08); g.lineTo(kx - u * 0.44, ky + u * 0.08); g.closePath(); g.fill();
+    g.fillStyle = '#c86c4c'; g.beginPath(); g.arc(kx - u * 0.12, ky - u * 0.18, u * 0.22, Math.PI, 0); g.fill();
+    g.fillStyle = '#3c2920'; g.beginPath(); g.arc(kx, ky + u * 0.08, u * 0.15, Math.PI, 0); g.fill();
+    // Brick smokestack & stacked bricks.
+    fr(79.72 * u, 33.32 * u, u * 0.2, u * 1.05, '#964630'); fr(79.72 * u, 33.32 * u, u * 0.07, u * 1.05, '#bc6446');
+    fr(79.68 * u, 33.26 * u, u * 0.28, u * 0.08, '#5a3a2c');
+    for (let i = 0; i < 3; i++) fr((78.32 + i * 0.16) * u, 34.92 * u, u * 0.14, u * 0.22, i % 2 ? '#b85a3a' : '#9c482e');
+    // Wisconsin-Arkansas Lumber miniature sawmill shed + golden lumber stack + felled logs (east half).
+    const mx = 80.75 * u, my = 33.58 * u;
+    fr(mx + u * 0.06, my + u * 0.65, u * 1.24, u * 0.56, 'rgba(24,18,12,0.2)');
+    fr(mx, my + u * 0.46, u * 1.24, u * 0.68, '#8a643f'); fr(mx, my + u * 0.46, u * 0.52, u * 0.68, '#a67b4f');
+    fr(mx + u * 0.36, my + u * 0.72, u * 0.36, u * 0.42, '#423022');
+    g.fillStyle = '#5a6468'; g.beginPath(); g.moveTo(mx - u * 0.08, my + u * 0.5); g.lineTo(mx + u * 0.62, my + u * 0.06); g.lineTo(mx + u * 1.32, my + u * 0.5); g.closePath(); g.fill();
+    g.fillStyle = '#758287'; g.beginPath(); g.moveTo(mx - u * 0.08, my + u * 0.5); g.lineTo(mx + u * 0.62, my + u * 0.06); g.lineTo(mx + u * 0.62, my + u * 0.5); g.closePath(); g.fill();
+    // Golden cut lumber stack & log pile.
+    for (let i = 0; i < 4; i++) { fr(82.12 * u, (34.48 + i * 0.11) * u, u * 0.56, u * 0.085, i % 2 ? '#dfb86e' : '#c69a50'); }
+    for (let i = 0; i < 3; i++) { g.fillStyle = '#6c492b'; g.beginPath(); g.ellipse((81.0 + i * 0.24) * u, 35.22 * u, u * 0.2, u * 0.075, 0, 0, 7); g.fill(); }
+    g.restore();
+  }
+  // 4) Perry Wildflower Overlook west stone parapet framing Lake Hamilton (x=9, y=41..47).
+  if (hit(8, 40, 11, 49)) {
+    g.save();
+    const px = 8.95 * u, py = 41.2 * u, pw = u * 0.36, ph = 6.6 * u;
+    fr(px + u * 0.06, py + u * 0.06, pw, ph, 'rgba(18,22,20,0.28)');
+    fr(px, py, pw, ph, '#9c9484'); fr(px, py, pw * 0.45, ph, '#bfb8a8');
+    g.strokeStyle = gl; g.lineWidth = lw;
+    for (let y = 41.2; y < 47.6; y += 0.55) {
+      fr(px + u * 0.02, y * u, pw - u * 0.04, u * 0.5, y % 1.1 < 0.55 ? '#b4ac9a' : '#a69e8c');
+      fr(px + u * 0.02, y * u, pw * 0.5, u * 0.12, '#dcd5c4');
+      g.strokeRect(px, y * u, pw, u * 0.52);
+    }
+    for (const pyy of [41.2, 44.3, 47.4]) {
+      fr(px - u * 0.06, pyy * u - u * 0.08, pw + u * 0.12, u * 0.42, '#cfc8b6');
+      fr(px - u * 0.06, pyy * u - u * 0.08, pw + u * 0.12, u * 0.12, '#e6e0d0');
+      g.strokeRect(px - u * 0.06, pyy * u - u * 0.08, pw + u * 0.12, u * 0.42);
+    }
+    g.restore();
+  }
+}
+function drawTrainCulvert(g, u) {
+  // Miniature Ouachita sandstone tunnel/culvert arching over the north Sugg Model Train track (x=79.7..81.3, y=32).
+  const cx = 80.5 * u, by = 32.86 * u, w = u * 1.46, h = u * 0.96, gl = rgba(SURFACE_SHADER_CONFIG.flora.contour, 0.34);
+  g.save();
+  g.fillStyle = 'rgba(18,16,12,0.28)'; g.fillRect(cx - w / 2, by - u * 0.08, w, u * 0.16);
+  g.fillStyle = '#8b8476'; g.beginPath();
+  g.moveTo(cx - w / 2, by); g.lineTo(cx - w / 2, by - h * 0.72); g.quadraticCurveTo(cx, by - h * 1.08, cx + w / 2, by - h * 0.72); g.lineTo(cx + w / 2, by);
+  g.lineTo(cx + w * 0.24, by); g.arc(cx, by - u * 0.14, w * 0.24, 0, Math.PI, true); g.lineTo(cx - w / 2, by); g.closePath(); g.fill();
+  g.strokeStyle = gl; g.lineWidth = Math.max(1, u * 0.022); g.stroke();
+  g.fillStyle = '#b4ac9a'; g.beginPath(); g.moveTo(cx - w * 0.44, by - h * 0.66); g.quadraticCurveTo(cx, by - h * 0.98, cx + w * 0.44, by - h * 0.66); g.lineTo(cx + w * 0.36, by - h * 0.56); g.quadraticCurveTo(cx, by - h * 0.84, cx - w * 0.36, by - h * 0.56); g.closePath(); g.fill();
+  g.fillStyle = '#4e7238'; g.beginPath(); g.ellipse(cx - u * 0.24, by - h * 0.78, u * 0.22, u * 0.1, -0.2, 0, 7); g.fill();
+  g.fillStyle = '#6b944a'; g.beginPath(); g.ellipse(cx + u * 0.18, by - h * 0.76, u * 0.18, u * 0.08, 0.2, 0, 7); g.fill();
+  g.restore();
 }
 function bubble(ctx, x, y, text, u, col) {
   ctx.fillStyle = col; ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = Math.max(1.5, u * 0.04); ctx.beginPath(); ctx.arc(x, y, u * 0.22, 0, 7); ctx.fill(); ctx.stroke();
