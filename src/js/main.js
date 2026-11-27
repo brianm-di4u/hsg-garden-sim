@@ -553,7 +553,7 @@ inv: S.inv.filter(Boolean).map((i) => ({ id: i.id, n: i.n })), invSlots: S.inv.m
 wardrobe: (S.wardrobe || []).slice(), gear: (S.gear || []).slice(), sponsors: (S.sponsors || []).slice(),
 orders: S.orders.map((o) => ({ id: o.id, type: o.type, zone: o.zone, n: o.n, prog: o.prog, done: o.done, title: o.title })),
 counts: { litter: Object.keys(S.litter).length, leaves: Object.keys(S.leaves).length, weeds: Object.keys(S.weeds).length, grass: Object.keys(S.grass).length, beds: Object.keys(S.beds).length, limbs: Object.values(S.objs).filter((o) => o.t === 'limb').length, disp: Object.keys(S.disp).length },
-visitors: S.visitors.length, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(3), y: +b.y.toFixed(3), mode: b.mode })), wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
+visitors: S.visitors.length, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(3), y: +b.y.toFixed(3), mode: b.mode, shy: !!b.shy })), wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
 npcs: Object.entries(S.npcs).map(([id, n]) => ({ id, x: +n.x.toFixed(2), y: +n.y.toFixed(2), tx: Math.floor(n.x), ty: Math.floor(n.y - 0.1), place: n.place, hidden: n.hidden, pts: n.pts, hearts: sim.hearts(n.pts) })),
 almanac: S.almanac.length, almanacIds: S.almanac, summary: S.summary, ys: S.ys,
 places: gm.world.places, buildings: gm.world.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, front: b.front, label: b.label })),
@@ -597,7 +597,7 @@ if (name && typeof name === 'object') {
 const gm = sim.newGame({ seed: app.seed ?? 1, day: name.day, money: name.money });
 startGame(gm, false);
 if (name.time != null) gm.S.time = name.time;
-if (name.weather) gm.S.weather = name.weather;
+if (name.weather) { gm.S.weather = name.weather; sim.hydrateForRain(gm); }
 if (name.at) { const p = gm.world.places[name.at]; if (p) { gm.S.player.x = p.x + 0.5; gm.S.player.y = p.y + 0.9; } }
 if (name.tx != null) { gm.S.player.x = name.tx + 0.5; gm.S.player.y = name.ty + 0.9; }
 if (name.paused !== false) app.paused = true;

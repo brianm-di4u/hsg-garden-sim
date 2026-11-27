@@ -11,7 +11,7 @@ import * as crowd from './crowd.js';
 import * as WORLD from './world.js';
 export const { key, count, matches, addItem, removeItem, selected, swapSlots, ground, objAt, blocked, placeOf, target, HOTBAR, zoneAt, markerAt, canSpend } = C;
 export const { season, dayOfSeason, yearNo, clock, clockOf, dateLabel, realDate, hours, isOpen, shopOpen, darkness, doy, eventsAround } = cal;
-export const { zoneStats, plantLook, bedLook, tulipProgress, needsPrune, forecastDay } = garden;
+export const { zoneStats, plantLook, bedLook, tulipProgress, needsPrune, forecastDay, hydrateForRain } = garden;
 export const { phase, canInstall, counts, pieceState, lit, SHOWS } = disp;
 export const { goals, progressText } = orders;
 export const { visitorLook, peafowlAt, attendance, livePulse, lowestVisitorZone } = crowd;
@@ -100,7 +100,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
 const v = w.g[y * W + x], k = key(x, y);
 if (v === G.BED) gm.bedTiles.push(k);
 else if (v === G.LAWN) gm.lawnTiles.push(k);
-else if (v === G.POND) gm.pondTiles.push(k);
+else if (v === G.POND && !(w.pools && w.pools.has(k))) gm.pondTiles.push(k);
 else if (v === G.RAIL) gm.railTiles.push(k);
 if (!groundBlocks(v)) gm.zoneSize[w.zone[y * W + x]]++;
 }
@@ -288,16 +288,21 @@ if (!viaUse && st && st.st === 'ok' && h.mode === 'lights') { toast(gm, 'The hot
 }
 return null;
 }
+export function hasTomasComp(S) {
+const n = S.npcs && S.npcs.tomas;
+return !!n && hearts(n.pts) >= 3 && (!S.flags || S.flags.tomasCompDay !== S.day);
+}
 function cocoaStandUse(gm) {
-const S = gm.S, price = 4;
+const S = gm.S, comp = hasTomasComp(S), price = comp ? 0 : 4;
 if (S.money < price) { toast(gm, 'Hot chocolate is $4 — not enough money.', 'warn'); sound(gm, 'nope'); return { done: true }; }
+const mark = () => { if (comp) { S.flags = S.flags || {}; S.flags.tomasCompDay = S.day; } };
 if (S.energy < S.maxEnergy) {
-S.money -= price; S.energy = Math.min(S.maxEnergy, S.energy + D.ITEMS.cocoa.energy);
-sound(gm, 'eat'); toast(gm, `Hot chocolate at the stand (-$${price}). +${D.ITEMS.cocoa.energy} energy.`, 'good');
+S.money -= price; mark(); S.energy = Math.min(S.maxEnergy, S.energy + D.ITEMS.cocoa.energy);
+sound(gm, 'eat'); toast(gm, comp ? `Hot chocolate on the house from Tomás! +${D.ITEMS.cocoa.energy} energy.` : `Hot chocolate at the stand (-$${price}). +${D.ITEMS.cocoa.energy} energy.`, 'good');
 return { done: true };
 }
 if (addItem(S, 'cocoa', 1) === 0) {
-S.money -= price; sound(gm, 'coin'); toast(gm, `Picked up a hot chocolate to go (-$${price}).`, 'good');
+S.money -= price; mark(); sound(gm, 'coin'); toast(gm, comp ? 'Hot chocolate to go — on the house from Tomás!' : `Picked up a hot chocolate to go (-$${price}).`, 'good');
 return { done: true };
 }
 toast(gm, 'You\'re already rested and your pack is full.', 'warn');
@@ -659,11 +664,14 @@ S.player.hat = def.hat; S.player.hatColor = def.hatColor;
 sound(gm, 'coin'); toast(gm, `Bought ${def.name} (stored in Wardrobe).`, 'good');
 return true;
 }
-const cost = e.price * n;
+const comp = shop === 'cafe' && (id === 'sandwich' || id === 'cocoa') && hasTomasComp(S);
+const cost = e.price * Math.max(0, n - (comp ? 1 : 0));
 if (S.money < cost) { toast(gm, 'Not enough money.', 'warn'); sound(gm, 'nope'); return false; }
 const left = addItem(S, id, n), got = n - left;
 if (!got) { toast(gm, 'Your pack is full.', 'warn'); return false; }
-S.money -= e.price * got; sound(gm, 'coin');
+S.money -= e.price * Math.max(0, got - (comp ? 1 : 0));
+if (comp) { S.flags = S.flags || {}; S.flags.tomasCompDay = S.day; toast(gm, `On the house from Tomás: ${def.name} (don't tell Ruth).`, 'good'); }
+sound(gm, 'coin');
 return true;
 }
 export function talk(gm, id) {
@@ -928,6 +936,7 @@ const S = gm.S;
 S.time = D.DAY_START; S.tick = 0; S.autoPath = null; S.autoAct = null;
 S.energy = S.maxEnergy;
 garden.rollWeather(gm, first);
+garden.hydrateForRain(gm);
 S.daystats = {}; S.rate = { sum: 0, n: 0 }; S.rateBonus = 0;
 S.visitors = []; S.peafowlInBeds = {};
 for (const b of S.peafowl) { const h = placeOf(gm, b.home); b.mode = 'peck'; b.x = h.x + 0.5; b.y = h.y + 0.9; b.t = 10; }

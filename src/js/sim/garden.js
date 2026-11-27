@@ -164,6 +164,17 @@ else if (sea === 'su' && rnd(r) < 0.35) wx = 'heat';
 const freezeTonight = D.inWindow([D.yd('wi', 20), D.yd('sp', 10)], d) && rnd(r) < 0.14;
 return { weather: wx, freezeTonight };
 }
+export function hydrateForRain(gm) {
+const S = gm.S;
+if (S.weather !== 'rain' && S.weather !== 'storm') return;
+for (const [k, o] of Object.entries(S.objs)) {
+if (o.t !== 'plant' || o.k === 'bonsai') continue;
+const P = D.PLANTS[o.k]; if (!P || !P.thirsty) continue;
+S.watered[k] = 1; o.hp = Math.min(100, Math.max(60, (o.hp ?? 80) + 8));
+}
+for (const [k, b] of Object.entries(S.beds)) if (b.p === 'annual') { b.dry = false; S.watered[k] = 1; }
+touchStats(gm);
+}
 export function rollWeather(gm, first) {
 const S = gm.S;
 if (first) { S.weather = 'clear'; S.freezeTonight = false; return; }
@@ -207,7 +218,7 @@ if (!tiles.length) return null;
 if (!spend(gm, 'rake')) return { none: true };
 for (const [tx, ty] of tiles) {
 const kk = key(tx, ty), gg = ground(gm, tx, ty);
-if (gg === G.POND) record('koi', 'pinewind', 1); else if (gg === G.RAIL) record('track', 'cafe', 1); else record('rake', zoneAt(gm, tx, ty).id, 1);
+if (gg === G.POND && !(gm.world.pools && gm.world.pools.has(kk))) record('koi', 'pinewind', 1); else if (gg === G.RAIL) record('track', 'cafe', 1); else record('rake', zoneAt(gm, tx, ty).id, 1);
 delete S.leaves[kk];
 }
 touchStats(gm); sound(gm, 'swish'); return { done: true, fx: 'leaf' };

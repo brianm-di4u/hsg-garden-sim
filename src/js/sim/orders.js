@@ -79,7 +79,7 @@ export function generate(gm) {
   const limbs = Object.values(S.objs).filter((o) => o.t === 'limb').length; if (limbs) urgent.push(order('debris', null, Math.min(10, limbs), { title: 'Clear storm debris from the grounds' }));
   const privet = Object.values(S.objs).filter((o) => o.t === 'plant' && o.k === 'privet').length;
   if (privet >= 3 && (sea === 'wi' || rnd(r) < 0.3)) upkeep.push(order('invasive', null, Math.min(3, privet), { title: 'Cut out invasive privet in the woods' }));
-  if (sea === 'su' || (sea === 'sp' && (d % 28) > 20)) {
+  if ((sea === 'su' || (sea === 'sp' && (d % 28) > 20)) && S.weather !== 'rain' && S.weather !== 'storm') {
     const thirsty = per((s) => (s.dry > 0 && s.waterable > 0 ? s.dry : 0));
     if (thirsty.length) { const ask = Math.min(6, thirsty[0].v + 2, z[gm.zoneIdx[thirsty[0].id]].waterable); if (ask > 0) upkeep.push(order('water', thirsty[0].id, ask)); }
   }

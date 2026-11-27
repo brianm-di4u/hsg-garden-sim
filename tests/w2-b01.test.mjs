@@ -133,8 +133,8 @@ export const tests = [
       });
       t.equal(freshStats.hasMulchOrder, false, 'freshly mulched zones with spent beds do NOT generate an unsolvable mulch order');
 
-      // 2) Water order clamping: in Summer, if a zone has 1 dry thirsty plant and only 1 total waterable non-bonsai plant/annual, order n clamps to 1 (not 3).
-      await garden(t, { seed: 7, day: yd('su', 5), at: 'gate', time: 600 });
+      // 2) Water order clamping: in Summer (non-rain day su 4), if a zone has 1 dry thirsty plant and only 1 total waterable non-bonsai plant/annual, order n clamps to 1 (not 3).
+      await garden(t, { seed: 7, day: yd('su', 3), at: 'gate', time: 600 });
       const waterRes = await t.page.evaluate(() => {
         const gm = window.__gwApp.gm;
         const S = gm.S;

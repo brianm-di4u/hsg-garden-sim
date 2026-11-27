@@ -125,7 +125,21 @@ export function peafowlTick(gm) {
     if (night) { toRoost(gm, b); continue; }
     if (b.mode === 'roost') { b.mode = 'peck'; b.t = 30; b.x = b.rx + 0.5; b.y = b.ry + 1.85; }
     if (b.flee) { b.flee = false; const h = placeOf(gm, b.home); b.tx = h.x + 0.5; b.ty = h.y + 0.9; b.mode = 'walk'; }
-    if (b.mode === 'walk') { if (walk(gm, b, 0.05)) { b.mode = 'peck'; b.t = ri(S.crs, 40, 160); } continue; }
+    if (b.sex === 'f') {
+      const pl = S.player, pdx = b.x - pl.x, pdy = b.y - pl.y, pdist = Math.hypot(pdx, pdy);
+      if (pl.moving && pdist < 1.5) {
+        const len = pdist || 0.01, ux = pdx / len, uy = pdy / len;
+        for (const [vx, vy] of [[ux, uy], [-uy, ux], [uy, -ux]]) {
+          let found = false;
+          for (const dist of [2.5, 1.8, 1.2]) {
+            const tx = Math.floor(b.x + vx * dist), ty = Math.floor(b.y + vy * dist);
+            if (!blocked(gm, tx, ty) && !isWater(ground(gm, tx, ty))) { b.tx = tx + 0.5; b.ty = ty + 0.9; b.mode = 'walk'; b.shy = true; b.t = 0; found = true; break; }
+          }
+          if (found) break;
+        }
+      }
+    }
+    if (b.mode === 'walk') { if (walk(gm, b, b.shy ? 0.08 : 0.05)) { b.mode = 'peck'; b.shy = false; b.t = ri(S.crs, 40, 160); } continue; }
     if (b.t > 0) continue;
     const n = rnd(S.crs), sea = season(S);
     if (b.sex === 'm' && (sea === 'sp' || sea === 'su') && n < 0.14 && nearVisitors(S, b)) { b.mode = 'fan'; b.t = ri(S.crs, 90, 200); if (rnd(S.crs) < 0.5) emit(gm, 'sound', { id: 'peacock', x: b.x, y: b.y }); continue; }

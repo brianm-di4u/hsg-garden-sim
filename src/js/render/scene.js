@@ -590,7 +590,7 @@ for (let y = Math.max(0, sy0); y <= Math.min(H - 1, sy1); y++) for (let x = Math
 const v = g[y * W + x]; if (v !== G.WATER && v !== G.DEEP && v !== G.POND && v !== G.STREAM) continue;
 const n = noise(x, y, 77);
 if (v === G.STREAM && !R.reduced) { const ph = (now / 1200 + n) % 1; ctx.globalAlpha = 0.35 * Math.sin(ph * Math.PI); ctx.fillStyle = '#e8f6f2'; ctx.fillRect((x + 0.15 + noise(x, y, 78) * 0.6) * u, (y + ph) * u, Math.max(1, u * 0.04), u * 0.26); }
-if (v === G.POND && n < 0.18) { const t = R.reduced ? 0 : now / 3000 + n * 30; ctx.globalAlpha = 0.85; ctx.fillStyle = n < 0.06 ? '#f4f0ea' : n < 0.12 ? '#e8702a' : '#f0b030'; ctx.beginPath(); ctx.ellipse((x + 0.5 + Math.cos(t) * 0.3) * u, (y + 0.5 + Math.sin(t * 1.3) * 0.25) * u, u * 0.12, u * 0.045, t + Math.PI / 2, 0, 7); ctx.fill(); continue; }
+if (v === G.POND && !(gm.world.pools && gm.world.pools.has(x + ',' + y)) && n < 0.18) { const t = R.reduced ? 0 : now / 3000 + n * 30; ctx.globalAlpha = 0.85; ctx.fillStyle = n < 0.06 ? '#f4f0ea' : n < 0.12 ? '#e8702a' : '#f0b030'; ctx.beginPath(); ctx.ellipse((x + 0.5 + Math.cos(t) * 0.3) * u, (y + 0.5 + Math.sin(t * 1.3) * 0.25) * u, u * 0.12, u * 0.045, t + Math.PI / 2, 0, 7); ctx.fill(); continue; }
 if (n < 0.45) {
 const tw = R.reduced ? 0.5 : Math.max(0, Math.sin(now / 520 + n * 40)); if (tw < 0.05) continue;
 ctx.globalAlpha = 0.75 * tw * tw; ctx.fillStyle = '#ffffff';

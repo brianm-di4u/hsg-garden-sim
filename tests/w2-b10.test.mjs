@@ -141,4 +141,124 @@ export const tests = [
       t.expect(s.toasts.some((x) => /Needs the watering can to refill water/i.test(x)), 'wrong tool on water tile with smartAuto off emits watering can refill hint');
     },
   },
+  {
+    name: 'W1-S5-03: Tomas 3-heart free sandwich/cocoa, shy peahens, rainstorm auto-hydration + water suppression (bonsai kept), and wading pools excluded from koi',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Tomas 3-heart free daily sandwich/cocoa at Chipmunk Cafe (works even at $0, once per day, resets next day).
+      await garden(t, { seed: 7, day: yd('fa', 26), at: 'cafeDoor', time: 660, money: 0 });
+      await t.game('setState', { npcs: { tomas: { pts: 60 } } }); // 3 hearts
+      await t.game('act', 'interact');
+      let s = await t.state();
+      t.equal(s.modal, 'shop', 'Cafe opens at 3 hearts');
+      const cafeTxt = await t.page.textContent('#screen');
+      t.expect(/on the house/i.test(cafeTxt) && /Free/.test(cafeTxt), 'Cafe UI advertises Tomas 3-heart free daily sandwich/cocoa');
+      await t.game('act', 'closeAll');
+
+      t.equal(await t.game('act', 'buy', 'cafe', 'sandwich', 1), true, 'Tomas 3-heart grants 1 free sandwich even with $0');
+      s = await t.state();
+      t.equal(s.money, 0, 'free sandwich charges $0');
+      t.expect(s.inv.some((i) => i.id === 'sandwich'), 'free sandwich added to Pack');
+      // Second sandwich same day is NOT free (fails at $0).
+      t.equal(await t.game('act', 'buy', 'cafe', 'sandwich', 1), false, 'second sandwich same day is not free');
+      // Sleep to next open day (fa 28, since fa 27 is Thanksgiving) -> comp resets and works on cocoa!
+      await t.game('act', 'sleepSkip');
+      await t.game('act', 'sleepSkip');
+      await t.game('setState', { time: 660, money: 0 });
+      t.equal(await t.game('act', 'buy', 'cafe', 'cocoa', 1), true, 'next open day resets Tomas 3-heart comp for cocoa');
+      t.expect((await t.state()).inv.some((i) => i.id === 'cocoa'), 'free cocoa added to Pack');
+
+      // 2) Shy peahens (hen1/hen2): step back when player moves within 1.5 tiles; walk calmly past when player is stationary.
+      await garden(t, { seed: 7, day: 5, tx: 84, ty: 41, time: 620 });
+      const shyCheck = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const hen = gm.S.peafowl.find((b) => b.id === 'hen1');
+        // Place stationary player at (84.5, 41.9) and hen1 1.0 tile east walking west toward player.
+        gm.S.player.x = 84.5; gm.S.player.y = 41.9; gm.S.player.moving = false;
+        hen.x = 85.5; hen.y = 41.9; hen.tx = 83.5; hen.ty = 41.9; hen.mode = 'walk'; hen.shy = false; hen.t = 0;
+        return { x0: hen.x };
+      });
+      await t.game('step', 9);
+      const calmState = await t.page.evaluate(() => {
+        const hen = window.__gwApp.gm.S.peafowl.find((b) => b.id === 'hen1');
+        return { x: hen.x, shy: !!hen.shy };
+      });
+      t.equal(calmState.shy, false, 'stationary player does not startle peahen');
+      t.expect(calmState.x < shyCheck.x0, `peahen walks calmly past stationary player (${shyCheck.x0} -> ${calmState.x.toFixed(2)})`);
+
+      // Now move the player while within 1.5 tiles -> peahen gets shy and steps away!
+      const moveStart = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const hen = gm.S.peafowl.find((b) => b.id === 'hen1');
+        gm.S.player.x = 84.5; gm.S.player.y = 41.9;
+        hen.x = 85.4; hen.y = 41.9; hen.mode = 'peck'; hen.shy = false; hen.t = 200;
+        return hen.x;
+      });
+      await t.page.keyboard.down('ArrowRight');
+      await t.game('step', 12);
+      await t.page.keyboard.up('ArrowRight');
+      const startled = await t.page.evaluate(() => {
+        const hen = window.__gwApp.gm.S.peafowl.find((b) => b.id === 'hen1');
+        return { x: hen.x, tx: hen.tx, shy: !!hen.shy, mode: hen.mode };
+      });
+      t.equal(startled.shy, true, 'moving player within 1.5 tiles triggers peahen shyness');
+      t.expect(startled.x > moveStart || startled.tx > moveStart + 0.5, `startled peahen steps back away from moving player (${moveStart} -> x=${startled.x.toFixed(2)}, tx=${startled.tx.toFixed(2)})`);
+
+      // 3) Rainstorm auto-hydrates outdoor beds/shrubs and suppresses outdoor watering orders while keeping sheltered bonsai active.
+      // Seed 7, day yd('su', 5) -> sleepSkip -> yd('su', 6) rolls weather: 'rain'!
+      await garden(t, { seed: 7, day: yd('su', 5), at: 'gate', time: 600 });
+      await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const S = gm.S;
+        // Make an outdoor hydrangea dry + an annual bed dry, keep bonsai dry too.
+        for (const [k, o] of Object.entries(S.objs)) {
+          if (o.t === 'plant' && (o.k === 'hydrangea' || o.k === 'bonsai')) o.hp = 30;
+        }
+        const tk = gm.tulipTiles[0];
+        S.beds[tk] = { p: 'annual', c: 0, dry: true };
+      });
+      await t.game('act', 'sleepSkip');
+      s = await t.state();
+      t.equal(s.weather, 'rain', 'seed 7 Summer 6 rolls natural rain');
+      const rainRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const S = gm.S;
+        const hyds = Object.entries(S.objs).filter(([, o]) => o.t === 'plant' && o.k === 'hydrangea');
+        const allHydWatered = hyds.length > 0 && hyds.every(([k, o]) => !!S.watered[k] && o.hp >= 60);
+        const tk = gm.tulipTiles[0];
+        const annualHydrated = !!S.watered[tk] && !S.beds[tk].dry;
+        const bonsaiStillUnwatered = gm.bonsai.length > 0 && gm.bonsai.every((k) => !S.watered[k]);
+        return { allHydWatered, annualHydrated, bonsaiStillUnwatered };
+      });
+      t.equal(rainRes.allHydWatered, true, 'rain auto-hydrates outdoor thirsty shrubs (watered + hp >= 60)');
+      t.equal(rainRes.annualHydrated, true, 'rain auto-hydrates outdoor annual beds');
+      t.equal(rainRes.bonsaiStillUnwatered, true, 'sheltered bonsai remain unwatered during rain');
+      t.equal(s.orders.some((o) => o.type === 'water'), false, 'outdoor watering orders are suppressed during rain');
+      t.equal(s.orders.some((o) => o.type === 'bonsai'), true, 'sheltered bonsai watering order remains active during rain');
+
+      // 4) Children's Adventure Garden wading pools (gm.world.pools) excluded from gm.pondTiles, koi recording, and koi rendering.
+      await garden(t, { seed: 7, day: 5, tx: 62, ty: 31, time: 620 });
+      const poolAudit = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const pools = [...gm.world.pools];
+        const overlap = pools.filter((k) => gm.pondTiles.includes(k));
+        return { pools, overlap, pondCount: gm.pondTiles.length };
+      });
+      t.equal(poolAudit.overlap, [], 'gm.pondTiles excludes every Children\'s wading pool in gm.world.pools');
+      t.expect(poolAudit.pondCount > 10, `Pine Wind koi pond still has ${poolAudit.pondCount} pondTiles`);
+
+      // Raking leaves on Children's wading pool (62, 30) credits children 'rake' order, NOT Pine Wind 'koi' order!
+      await t.game('setState', {
+        leaves: { '62,30': 2 },
+        orders: [
+          { id: 'koi:pinewind', type: 'koi', zone: 'pinewind', n: 2, prog: 0, done: false, pay: 8, title: 'Skim koi pond', unit: 'tiles' },
+          { id: 'rake:children', type: 'rake', zone: 'children', n: 2, prog: 0, done: false, pay: 8, title: 'Rake children', unit: 'tiles' },
+        ],
+      });
+      await useOn(t, 'rake', 62, 30);
+      s = await t.state();
+      t.equal(s.orders.find((o) => o.type === 'koi').prog, 0, 'raking leaves off Children\'s wading pool does NOT credit Pine Wind koi order');
+      t.equal(s.orders.find((o) => o.type === 'rake').prog, 1, 'raking leaves off Children\'s wading pool credits children rake order');
+    },
+  },
 ];

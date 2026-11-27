@@ -209,7 +209,7 @@ return `Needs ${D.itemName(m.item).toLowerCase()} (Lights Storage)`;
 if (ph === 'strike') return id === 'reel' ? 'Take it down' : `Take down (${toolLbl('reel')})`;
 if (st.st === 'set') return id === 'reel' ? 'Test the lights' : `Test the lights (${toolLbl('reel')})`;
 if (st.st === 'dark') return id === 'reel' ? 'Fix the dead strand' : `Fix dead strand (${toolLbl('reel')})`;
-if (m.item === 'hl:cocoa' && st.st === 'ok' && sim.hours(S).mode === 'lights' && S.time >= 1020 && S.time < 1290) return 'Buy hot chocolate ($4)';
+if (m.item === 'hl:cocoa' && st.st === 'ok' && sim.hours(S).mode === 'lights' && S.time >= 1020 && S.time < 1290) return sim.hasTomasComp(S) ? 'Buy hot chocolate (free from Tomás)' : 'Buy hot chocolate ($4)';
 if (st.st === 'ok' && id === 'reel') return 'Working';
 }
 }
@@ -683,15 +683,17 @@ show(`<div class="panel">${head('Lights Storage', `<span class="muted">Pack: ${u
 }
 export function shopScreen(gm, shop) {
 const S = gm.S, def = D.SHOPS[shop], ward = S.wardrobe || [], gear = S.gear || [], sponsors = S.sponsors || [];
+const tomasComp = shop === 'cafe' && sim.hasTomasComp(S);
 const row = (e) => {
 const it = D.ITEMS[e.id];
 const owned = it && it.kind === 'wear' && ward.includes(e.id);
 const wearing = owned && S.player.hat === it.hat && S.player.hatColor === it.hatColor;
+const isFree = tomasComp && (e.id === 'sandwich' || e.id === 'cocoa');
 const btn = owned
 ? `<button class="btn sm" data-act="wear" data-arg="${e.id}" ${wearing ? 'disabled' : ''}>${wearing ? 'Wearing' : 'Wear'}</button>`
-: `<button class="btn sm" data-act="buy" data-arg="${shop}|${e.id}|1" ${S.money >= e.price ? '' : 'disabled'}>Buy</button>`;
+: `<button class="btn sm" data-act="buy" data-arg="${shop}|${e.id}|1" ${isFree || S.money >= e.price ? '' : 'disabled'}>${isFree ? 'Free' : 'Buy'}</button>`;
 return `<li class="li">${icon(e.id)}<div class="grow"><b>${esc(D.itemName(e.id))}</b>${it.energy ? `<div class="small muted">+${it.energy} energy</div>` : it.kind === 'wear' ? '<div class="small muted">Wardrobe (no Pack slot)</div>' : ''}</div>
-<span class="price">${owned ? 'Owned' : money(e.price)}</span>${btn}</li>`;
+<span class="price">${owned ? 'Owned' : isFree ? 'Free' : money(e.price)}</span>${btn}</li>`;
 };
 let extra = '';
 if (shop === 'gift') {
@@ -708,7 +710,8 @@ return `<li class="li"><div class="grow"><b>${esc(sp.name)}</b><div class="small
 <span class="price">${own ? 'Dedicated' : money(sp.price)}</span><button class="btn sm" data-act="buySponsor" data-arg="${sp.id}" ${own || S.money < sp.price ? 'disabled' : ''}>${own ? 'Dedicated ✓' : 'Dedicate'}</button></li>`;
 }).join('')}</ul>`;
 }
-show(`<div class="panel">${head(def.name, `<span class="muted">${money(S.money)}</span>`)}
+const compNote = tomasComp ? '<p class="small muted">Tomás waves from the grill: today\'s first sandwich or hot chocolate is on the house.</p>' : '';
+show(`<div class="panel">${head(def.name, `<span class="muted">${money(S.money)}</span>`)}${compNote}
 <ul class="list">${sim.shopList(S, shop).map(row).join('')}</ul>${extra}
 <p class="small muted">Game prices.</p></div>`);
 }
