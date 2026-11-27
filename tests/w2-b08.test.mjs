@@ -173,4 +173,95 @@ export const tests = [
       if (t.viewport === 'desktop') await t.shot('w2-b08-welcome-cafe-signs');
     },
   },
+  {
+    name: 'W3-S3-01: canonical 1H=1.50u scale table (peafowl, 0.95u copper bollard, bench, trees, carillon 1.55x7.10u, restroom 3.5u, 640px cedar bld-barn)',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { day: yd('sp', 8), at: 'board', time: 720 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 20000 });
+
+      const res = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        const sc = window.__gwScene;
+        const PA = sc.painted;
+        const GA = sc.garden;
+        const u = Math.max(48, sc.R.u);
+
+        const carillon = gm.world.buildings.find((b) => b.id === 'carillon');
+        const restroom = gm.world.buildings.find((b) => b.id === 'restroom');
+        const barn = gm.world.buildings.find((b) => b.id === 'barn');
+        const carBB = PA.buildingBounds(carillon, u);
+        const restBB = PA.buildingBounds(restroom, u);
+        const barnSp = PA.buildingSprite(barn, u, false);
+
+        // Verify replacement bld-barn.webp has zero red carnival awning pixels in the bottom-left quadrant.
+        const bd = barnSp.c.getContext('2d').getImageData(0, Math.floor(barnSp.c.height * 0.55), Math.floor(barnSp.c.width * 0.35), Math.floor(barnSp.c.height * 0.4)).data;
+        let redCarnival = 0;
+        for (let i = 0; i < bd.length; i += 4) if (bd[i + 3] >= 180 && bd[i] > 180 && bd[i + 1] < 70 && bd[i + 2] < 65) redCarnival++;
+
+        // Verify procedural 0.95u Ozark copper path bollard (Decision 110; lamp-led.webp pruned).
+        const bolDay = GA.bollardSprite(u, false);
+        const bolNight = GA.bollardSprite(u, true);
+        const countInk = (cv) => {
+          const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+          let k = 0;
+          for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 220 && d[i] <= 32 && d[i + 1] <= 28 && d[i + 2] <= 24) k++;
+          return k;
+        };
+
+        // Verify ?art=0 peafowl scale matches painted ANIMAL_W.
+        const pfWalk = GA.peafowlSprite({ sex: 'm', mode: 'walk', face: 'right' }, u, 0);
+        const pfFan = GA.peafowlSprite({ sex: 'm', mode: 'fan', face: 'right' }, u, 0);
+        const pfHen = GA.peafowlSprite({ sex: 'f', mode: 'walk', face: 'right' }, u, 0);
+
+        return {
+          animalW: PA.ANIMAL_W,
+          prop: PA.PROP,
+          tree: Object.fromEntries(Object.entries(PA.TREE).map(([k, v]) => [k, v.w])),
+          bldVisual: PA.BLD_VISUAL,
+          hasLampLed: PA.hasArt('lamp-led'),
+          bollardH: bolDay.hUnits,
+          bollardInk: countInk(bolDay.c) + countInk(bolNight.c),
+          carW: +(carBB.w / u).toFixed(2),
+          carH: +(carBB.h / u).toFixed(2),
+          carCenterOff: +((carBB.x + carBB.w / 2) / u - (carillon.x + carillon.w / 2)).toFixed(3),
+          restW: +(restBB.w / u).toFixed(2),
+          restCenterOff: +((restBB.x + restBB.w / 2) / u - (restroom.x + restroom.w / 2)).toFixed(3),
+          barnAspect: +(barnSp.h / barnSp.w).toFixed(3),
+          redCarnival,
+          pfWalkU: +(pfWalk.c.width / u).toFixed(2),
+          pfFanU: +(pfFan.c.width / u).toFixed(2),
+          pfHenU: +(pfHen.c.width / u).toFixed(2),
+        };
+      });
+
+      t.equal(res.animalW, { peacock: 1.0, 'peacock-fan': 1.45, peahen: 0.78 }, 'ANIMAL_W matches canonical 1H=1.50u table');
+      t.expect(Math.abs(res.pfWalkU - 1.0) <= 0.03, `?art=0 peacock walk width matches 1.00u (got ${res.pfWalkU})`);
+      t.expect(Math.abs(res.pfFanU - 1.45) <= 0.03, `?art=0 peacock fan width matches 1.45u (got ${res.pfFanU})`);
+      t.expect(Math.abs(res.pfHenU - 0.78) <= 0.03, `?art=0 peahen width matches 0.78u (got ${res.pfHenU})`);
+      t.equal(res.prop.bench, 1.25, 'PROP.bench locked at 1.25u');
+      t.equal(res.tree, { pine: 2.15, oak: 2.55, hickory: 2.45, cypress: 1.85, magnolia: 2.1, dogwood: 1.85, redbud: 1.85, jmaple: 1.75 }, 'TREE widths match canonical 1H=1.50u scale table');
+      t.equal(res.hasLampLed, false, 'lamp-led.webp pruned per Owner Decision 110');
+      t.equal(res.bollardH, 0.95, 'procedural Ozark copper path bollard locked at 0.95u');
+      t.equal(res.bollardInk, 0, 'copper path bollard uses zero #1a1612 black ink');
+      t.equal(res.carW, 1.55, 'bld-carillon visual width locked at 1.55u');
+      t.expect(res.carH >= 7.05 && res.carH <= 7.15, `bld-carillon visual height is ~7.10u (got ${res.carH}u)`);
+      t.equal(res.carCenterOff, 0, 'bld-carillon stays centered on its 1x3 footprint');
+      t.equal(res.restW, 3.5, 'bld-restroom visual width locked at 3.5u');
+      t.equal(res.restCenterOff, 0, 'bld-restroom stays centered on its 3x2 footprint');
+      t.expect(res.barnAspect >= 0.67, `replacement cedar bld-barn.webp aspect >= 0.67 (got ${res.barnAspect})`);
+      t.equal(res.redCarnival, 0, 'replacement bld-barn.webp has zero red carnival awning pixels (CD-WF2-01)');
+
+      if (t.viewport === 'desktop') {
+        await t.shot('w2-b08-cedar-grounds-shed');
+        await t.game('act', 'goto', 'chapel', 'up');
+        await t.waitForStable();
+        await t.shot('w2-b08-chapel-carillon-scale');
+      }
+    },
+  },
 ];

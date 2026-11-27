@@ -282,9 +282,32 @@ export function drawWrap(g, x, y, u, lit, dark, t) {
   }
 }
 
+// Procedural 0.95u Ozark oxidized-copper path bollard matching vista-garvan.webp (Decision 110; lamp-led.webp pruned).
+export function bollardSprite(u, lit = false) {
+  const w = Math.max(8, Math.round(u * 0.62)), h = Math.max(12, Math.round(u * 0.99));
+  const c = cached(`bl|${lit ? 1 : 0}|${u}`, w, h, (g) => {
+    const cx = w / 2, by = h - u * 0.04, gl = glz(0.3), lw = Math.max(1, u * 0.02);
+    ell(g, cx, by - u * 0.03, u * 0.13, u * 0.055, '#594c40', gl, lw * 0.8);
+    F(g, cx - u * 0.045, by - u * 0.64, u * 0.09, u * 0.61, '#634733');
+    F(g, cx - u * 0.045, by - u * 0.64, u * 0.032, u * 0.6, '#967250');
+    F(g, cx + u * 0.02, by - u * 0.64, u * 0.025, u * 0.6, '#433022');
+    if (lit) ell(g, cx, by - u * 0.66, u * 0.2, u * 0.12, rgba('#ffe39c', 0.36));
+    F(g, cx - u * 0.07, by - u * 0.72, u * 0.14, u * 0.11, lit ? '#fff0b8' : '#b7c4ba');
+    F(g, cx - u * 0.07, by - u * 0.72, u * 0.05, u * 0.11, lit ? '#ffffff' : '#dce6df');
+    g.strokeStyle = gl; g.lineWidth = lw * 0.8; g.strokeRect(cx - u * 0.07, by - u * 0.72, u * 0.14, u * 0.11);
+    poly(g, [[cx - u * 0.24, by - u * 0.72], [cx, by - u * 0.94], [cx + u * 0.24, by - u * 0.72]], '#7d5638', gl, lw);
+    poly(g, [[cx - u * 0.24, by - u * 0.72], [cx, by - u * 0.94], [cx, by - u * 0.72]], '#b28255');
+    poly(g, [[cx + u * 0.04, by - u * 0.88], [cx + u * 0.2, by - u * 0.74], [cx + u * 0.09, by - u * 0.74]], rgba('#5f7d67', 0.55));
+    ell(g, cx, by - u * 0.94, u * 0.04, u * 0.03, '#b88a5a', gl, lw * 0.7);
+  });
+  return { c, ox: -w / 2, oy: -h + u * 0.04, hUnits: 0.95 };
+}
+
 export function peafowlSprite(b, u, frame) {
-  const fan = b.mode === 'fan', male = b.sex === 'm', w = u * (fan ? 2.2 : 1.6), h = u * (fan ? 1.9 : 1.2);
+  const fan = b.mode === 'fan', male = b.sex === 'm', s = u * (fan ? 1.45 / 2.2 : male ? 1.0 / 1.6 : 0.78 / 1.6);
+  const w = s * (fan ? 2.2 : 1.6), h = s * (fan ? 1.9 : 1.2);
   const c = cached(`pf|${b.sex}|${fan ? 1 : 0}|${b.face}|${frame}|${u}`, w, h, (g) => {
+    const u = s;
     if (b.face === 'left') { g.translate(w, 0); g.scale(-1, 1); }
     const by = h - u * 0.05, bx = w * (fan ? 0.5 : 0.55), gl = glz(0.3), lw = Math.max(1, u * 0.024);
     if (male && fan) {

@@ -19,9 +19,9 @@
  },
  "bld-barn": {
   "file": "bld-barn.webp",
-  "w": 1280,
-  "h": 613,
-  "bytes": 118902
+  "w": 640,
+  "h": 482,
+  "bytes": 34032
  },
  "bld-brides": {
   "file": "bld-brides.webp",
@@ -106,12 +106,6 @@
   "w": 2688,
   "h": 960,
   "bytes": 128172
- },
- "lamp-led": {
-  "file": "lamp-led.webp",
-  "w": 96,
-  "h": 421,
-  "bytes": 7996
  },
  "rock": {
   "file": "rock.webp",

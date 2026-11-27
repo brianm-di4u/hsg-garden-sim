@@ -300,7 +300,7 @@ export function objSprite(o, P, u) {
         break;
       }
       case 'bench': R(ctx, cx - u * 0.45, by - u * 0.42, u * 0.9, u * 0.12, '#8a6a42'); R(ctx, cx - u * 0.45, by - u * 0.62, u * 0.9, u * 0.1, '#7a5a38'); for (const s of [-0.38, 0.32]) R(ctx, cx + s * u, by - u * 0.42, u * 0.07, u * 0.38, '#3a3a3a'); break;
-      case 'lamp': R(ctx, cx - u * 0.04, by - u * 1.0, u * 0.08, u * 0.95, '#2a2a2a'); ell(ctx, cx, by - u * 1.02, u * 0.1, u * 0.08, '#f4e8b0'); break;
+      case 'lamp': ell(ctx, cx, by - u * 0.04, u * 0.12, u * 0.05, '#594c40'); R(ctx, cx - u * 0.045, by - u * 0.64, u * 0.09, u * 0.6, '#634733'); R(ctx, cx - u * 0.065, by - u * 0.72, u * 0.13, u * 0.1, '#f4e8b0'); poly(ctx, [[cx - u * 0.22, by - u * 0.72], [cx, by - u * 0.94], [cx + u * 0.22, by - u * 0.72]], '#8d623e', gl, lw); break;
     }
   });
 }

@@ -4,7 +4,7 @@
   {
    "name": "bld-barn",
    "src": "bld-barn.png",
-   "w": 1280,
+   "w": 640,
    "keyWhite": 28,
    "trim": true,
    "quality": 0.8
@@ -63,13 +63,6 @@
    "name": "sign",
    "src": "sign.png",
    "w": 160,
-   "keyWhite": 28,
-   "trim": true
-  },
-  {
-   "name": "lamp-led",
-   "src": "lamp-led.png",
-   "w": 96,
    "keyWhite": 28,
    "trim": true
   },

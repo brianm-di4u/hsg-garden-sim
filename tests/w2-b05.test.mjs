@@ -37,13 +37,13 @@ export const tests = [
       t.equal(caRepo.status, 0, `check-assets.mjs passes on repo (${(caRepo.stdout || caRepo.stderr).trim()})`);
       t.expect(/PASS\s+check-assets/.test(caRepo.stdout), `check-assets prints PASS (${caRepo.stdout.trim()})`);
 
-      // 4) pack-art --verify-only stays green for W2-B04 compatibility, while --strict catches pre-W2-B16 defects.
+      // 4) pack-art --verify-only stays green for W2-B04 compatibility, while --strict catches remaining pre-W2-B16 duplicate src (bld-barn width & aspect fixed in W2-B08).
       const vRepo = spawnSync(process.execPath, [packScript, '--verify-only'], { encoding: 'utf8' });
       t.equal(vRepo.status, 0, `pack-art --verify-only exits 0 (${(vRepo.stdout || vRepo.stderr).trim()})`);
       const vStrict = spawnSync(process.execPath, [packScript, '--verify-only', '--strict'], { encoding: 'utf8' });
-      t.equal(vStrict.status, 1, 'pack-art --verify-only --strict rejects pre-W2-B16 duplicate src & bld-barn defects');
+      t.equal(vStrict.status, 1, 'pack-art --verify-only --strict still rejects pre-W2-B16 duplicate bld-brides.png');
       t.expect(/duplicate src PNG/.test(vStrict.stderr), 'strict audit flags duplicate bld-brides.png');
-      t.expect(/bld-barn width/.test(vStrict.stderr) && /bld-barn aspect/.test(vStrict.stderr), 'strict audit flags bld-barn width & aspect');
+      t.expect(!/bld-barn width/.test(vStrict.stderr) && !/bld-barn aspect/.test(vStrict.stderr), 'W2-B08 replacement bld-barn passes strict width & aspect rules');
 
       // 5) Isolated temp checkouts verify each pack-art.mjs and check-assets.mjs rule independently.
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'w2-b05-hygiene-'));

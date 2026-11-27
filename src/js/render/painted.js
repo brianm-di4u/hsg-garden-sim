@@ -14,8 +14,9 @@ export const SIGN_ANCHOR = {
   cafe: { fx: 0.724, fy: 0.593, fw: 0.22, fs: 0.24, fg: '#2c1d12', bg: null, rot: 0.24 },
   storage: { fx: 0.428, fy: 0.476, fw: 0.255, fs: 0.26, fg: '#2c1d12', bg: null, rot: 0.11 },
   greenhouse: { fx: 0.5, fy: 0.34, fw: 0.44, fs: 0.28, fg: '#f2efe4', bg: '#1f3326', border: '#c8a66a', rot: 0 },
-  barn: { fx: 0.5, fy: 0.48, fw: 0.38, fs: 0.28, fg: '#f2efe4', bg: '#1f3326', border: '#c8a66a', rot: 0 },
+  barn: { fx: 0.5, fy: 0.45, fw: 0.36, fs: 0.28, fg: '#f2efe4', bg: '#1f3326', border: '#c8a66a', rot: 0 },
 };
+export const BLD_VISUAL = { carillon: 1.55, restroom: 3.5 };
 
 export function scaled(name, w, h, flip = false, tint = null) {
   const im = img(name);
@@ -41,8 +42,9 @@ const aspect = (name) => { const im = img(name); return im ? im.naturalHeight / 
 export function buildingBounds(b, u) {
   const a = buildingArt(b);
   if (!a || !img(a.name)) return null;
-  const w = b.w * u, h = w * aspect(a.name);
-  return { a, x: b.x * u, y: (b.y + b.h) * u - h, w, h };
+  const vw = BLD_VISUAL[b.id] || b.w;
+  const w = vw * u, h = w * aspect(a.name);
+  return { a, x: (b.x + (b.w - vw) / 2) * u, y: (b.y + b.h) * u - h, w, h };
 }
 export function buildingSprite(b, u, snow = false) {
   const bb = buildingBounds(b, u);
@@ -69,7 +71,8 @@ export function snowy(name, w, h, flip = false, tint = null, roofAlpha = SURFACE
   });
 }
 
-const TREE = { oak: { w: 2.3 }, hickory: { w: 2.2 }, pine: { w: 1.75 }, magnolia: { w: 1.9 }, jmaple: { w: 1.6 }, dogwood: { w: 1.7 }, redbud: { w: 1.7 }, cypress: { w: 1.5 } };
+export const TREE = { pine: { w: 2.15 }, oak: { w: 2.55 }, hickory: { w: 2.45 }, cypress: { w: 1.85 }, magnolia: { w: 2.1 }, dogwood: { w: 1.85 }, redbud: { w: 1.85 }, jmaple: { w: 1.75 } };
+const TREE_VARY = [0.88, 0.94, 1.0, 1.06, 1.12];
 export function treeArt(kind, sea) {
   if (kind === 'oak' || kind === 'hickory') return 'tree-oak-' + (sea || 'su');
   if (kind === 'pine') return 'tree-pine';
@@ -80,14 +83,14 @@ export function treeArt(kind, sea) {
 export function treeSprite(kind, sea, u, x = 0, y = 0) {
   const name = treeArt(kind, sea);
   if (!name || !img(name)) return null;
-  const vary = 0.88 + ((x * 7 + y * 13) % 9) / 36;
+  const vary = TREE_VARY[(x * 7 + y * 13) % TREE_VARY.length];
   const w = (TREE[kind] || TREE.oak).w * u * vary, h = w * aspect(name);
   const flip = (x * 5 + y * 3) % 2 === 1;
   const tint = name === 'tree-oak-su' ? ['#3f7a2a', 0.38] : name === 'tree-oak-sp' ? ['#7cc048', 0.45] : null;
   return { c: scaled(name, w, h, flip, tint), ox: -w / 2, oy: -h };
 }
 const PROP_IMG = { bench: 'street-bench' };
-const PROP = { rock: 0.95, sign: 1.0, bench: 1.1 };
+export const PROP = { rock: 0.95, sign: 0.95, bench: 1.25 };
 export function propSprite(t, u, x = 0, y = 0) {
   const w0 = PROP[t], name = PROP_IMG[t] || t;
   if (!w0 || !img(name)) return null;
@@ -96,20 +99,14 @@ export function propSprite(t, u, x = 0, y = 0) {
   return { c: scaled(name, w, h, flip), ox: -w / 2, oy: -h };
 }
 
-const ANIMAL_W = { peacock: 1.6, 'peacock-fan': 2.2, peahen: 1.2 };
+export const ANIMAL_W = { peacock: 1.0, 'peacock-fan': 1.45, peahen: 0.78 };
 export function animalSprite(kind, face, u) {
   const name = 'animal-' + kind;
   if (!img(name)) return null;
   const w = (ANIMAL_W[kind] || 1) * u, h = w * aspect(name);
   return { c: scaled(name, w, h, face === 'left'), ox: -w / 2, oy: -h };
 }
-const LAMP = { led: ['lamp-led', 0.5] };
-export function lampSprite(kind, u) {
-  const e = LAMP[kind];
-  if (!e || !img(e[0])) return null;
-  const w = e[1] * u, h = w * aspect(e[0]);
-  return { c: scaled(e[0], w, h), ox: -w / 2, oy: -h };
-}
+export function lampSprite() { return null; }
 
 export function iconHtml() { return null; }
 

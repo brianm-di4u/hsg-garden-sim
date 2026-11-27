@@ -153,8 +153,8 @@ export function draw(gm, ui) {
   for (const [k, o] of Object.entries(S.objs)) { const [x, y] = k.split(',').map(Number); if (inView(x, y)) list.push(objEntry(ctx, gm, o, x, y, P, u, pl, d, yr, now, night, beacons)); }
   for (const f of gm.world.fixed) if (inView(f.x, f.y)) list.push(fixedEntry(ctx, gm, f, P, u));
   for (const l of gm.world.lamps) if (l.post && inView(Math.floor(l.x), Math.floor(l.y))) {
-    const sp = PA.lampSprite('led', u);
-    list.push(sp ? { y: l.y + 0.05, d: () => ctx.drawImage(sp.c, l.x * u + sp.ox, (l.y + 0.05) * u + sp.oy) } : { y: l.y, d: () => ctx.drawImage(objSprite({ t: 'lamp' }, P, u), (l.x - 0.8) * u, (l.y - 1.55) * u) });
+    const sp = GA.bollardSprite(u, night);
+    list.push({ y: l.y + 0.05, sh: [l.x, l.y + 0.04, 0.16, 0.7], d: () => ctx.drawImage(sp.c, l.x * u + sp.ox, (l.y + 0.05) * u + sp.oy) });
   }
   for (const m of gm.world.markers) {
     if (!inView(m.x, m.y) || m.wrap) continue;
@@ -203,7 +203,7 @@ export function draw(gm, ui) {
     if (!inView(Math.floor(b.x), Math.floor(b.y))) continue;
     if (b.mode === 'roost') { list.push({ y: b.ry + 1.2, d: () => { const sp = GA.peafowlSprite({ ...b, mode: 'peck' }, u * 0.8, 0); ctx.drawImage(sp.c, (b.rx + 0.5) * u + sp.ox, (b.ry - 0.7) * u + sp.oy); } }); continue; }
     const frame = R.reduced ? 0 : Math.floor(now / (b.mode === 'peck' ? 380 : 180)) % 2;
-    if (S.peafowlInBeds && S.peafowlInBeds[b.id]) beacons.push({ kind: 'peafowl', wx: b.x + 0.3, wy: b.y - 1.25, cutX: b.x, cutY: b.y - 0.5 });
+    if (S.peafowlInBeds && S.peafowlInBeds[b.id]) beacons.push({ kind: 'peafowl', wx: b.x + 0.3, wy: b.y - 1.05, cutX: b.x, cutY: b.y - 0.45 });
     list.push({ y: b.y, sh: [b.x, b.y, b.mode === 'fan' ? 0.6 : 0.3], d: () => {
       const art = PA.animalSprite(b.sex === 'm' ? (b.mode === 'fan' ? 'peacock-fan' : 'peacock') : 'peahen', b.face, u);
       if (art) ctx.drawImage(art.c, b.x * u + art.ox, b.y * u + art.oy);
@@ -246,7 +246,7 @@ export function draw(gm, ui) {
     tags.push({ x, y, w, h }); ctx.fillStyle = 'rgba(16,14,12,0.82)'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#ffffff'; ctx.fillText(name, x + w / 2, y + h / 2 + u * 0.01);
   };
   for (const [id, n] of Object.entries(S.npcs)) if (!n.hidden && Math.hypot(n.x - pl.x, n.y - pl.y) < 3.2) tag(PEOPLE[id].name.split(' ')[0], n.x * u, (n.y - 2.38) * u);
-  for (const b of S.peafowl) if (b.id === 'george' && b.mode !== 'roost' && Math.hypot(b.x - pl.x, b.y - pl.y) < 3) tag('George', b.x * u, (b.y - 1.6) * u);
+  for (const b of S.peafowl) if (b.id === 'george' && b.mode !== 'roost' && Math.hypot(b.x - pl.x, b.y - pl.y) < 3) tag('George', b.x * u, (b.y - 1.15) * u);
   drawParticles(ctx, u, dt);
   R.pops = R.pops.filter((p) => (p.t += dt) < 50);
   for (const p of R.pops) { ctx.globalAlpha = Math.min(1, (50 - p.t) / 15); ctx.drawImage(iconCanvas(p.item, Math.round(u * 0.6)), (p.x - 0.3) * u, (p.y - 1.2 - (R.reduced ? 0.5 : 0.45 + p.t * 0.012)) * u); ctx.globalAlpha = 1; }
@@ -608,7 +608,7 @@ function nightPass(ctx, gm, P, cam, now, lit, beacons) {
     };
     for (const l of gm.world.lamps) {
       const L = LIGHT.led;
-      if (l.post) { cut(l.x, l.y + 0.15, L.r * 0.8, L.r * 0.5, L.col, 0.34); cut(l.x, l.y - 0.9, 0.45, 0.45, L.col, 0.52); }
+      if (l.post) { cut(l.x, l.y + 0.1, L.r * 0.78, L.r * 0.48, L.col, 0.34); cut(l.x, l.y - 0.58, 0.42, 0.42, L.col, 0.52); }
       else cut(l.x, l.y + 0.5, L.r * 0.7, L.r * 0.45, L.col, 0.3);
     }
     const [d0, d1] = LIGHTING_CONFIG.dawnWindow, isDawn = S.time >= d0 && S.time <= d1;

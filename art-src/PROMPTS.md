@@ -427,3 +427,14 @@ PANORAMA:
 ```
 
 Follow-up (same session): `tree-dogwood.png` came back with flowers; it was regenerated with: "Regenerate art-src/tree-dogwood.png (portrait 768x1024): EDIT of art-src/tree-dogwood-sp.png — identical tree, trunk, branch structure and silhouette, but in SUMMER: NO flowers at all, the crown fully covered in soft mid-green oval dogwood leaves. Same painted style, same white #FFFFFF background, base of trunk at bottom-centre, no ground, no shadow, no text."
+
+## 16. Wave 2 Grounds Operations Shed replacement (2026-11-27)
+
+Replaced legacy 1950s red carnival-awning `bld-barn.webp` (Owner Decision 107 / `W3-S3-01` / `W3-S3-02`) using Gemini's image generation model (`image-generator`), then packed with `tools/pack-art.mjs` (`w: 640`, `keyWhite: 28`, `trim: true`, `quality: 0.8` → `640×482`, `aspect = 0.753`, `33.2 KB`).
+
+```text
+Style reference: match the hand-painted gouache storybook art style, ~55-degree high-angle orthographic three-quarter top-down camera angle, soft sunlight from the upper left, warm dark-brown outlines (not black), and Ozark stone-and-timber palette of assets/bld-welcome.webp and assets/bld-restroom.webp.
+
+Subject: A contemporary Ozark Botanical Garden Grounds Operations Shed (weathered Arkansas cedar vertical board-and-batten siding with a low Ouachita fieldstone foundation base, and a tall pitched dark charcoal-bronze standing-seam metal gable roof with ridge running left-to-right, deep timber eaves with exposed rafter tails, and a modest matching cedar ridge louver vent).
+South-facing front facade: centered tall double carriage/service bay doors made of sturdy stained timber with dark iron strap hinges (~35-40% of total building height); two warm wooden four-pane windows flanking the double doors with subtle warm interior glow; neat wooden work door on the far right corner with a dark bronze gooseneck wall lamp above it; clean timber eave/fascia space above the central bay doors. Strictly NO red paint, NO red barn, NO gambrel roof, NO striped awning, NO carnival flags or bunting, NO ground, NO cast shadow, NO people, NO text, NO lettering, NO logos. Pure flat solid white background (#FFFFFF).
+```

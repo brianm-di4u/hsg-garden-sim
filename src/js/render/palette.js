@@ -62,7 +62,7 @@ export const LIGHTING_CONFIG = {
   beacons: { faultFill: '#ff5a4a', inspectFill: '#f4c542', plateFill: '#1f3326', plateBorder: '#f2efe4' },
 };
 export const WINDOW_ANCHORS = {
-  barn: { dawn: true, col: '#ffcf7a', pts: [[0.29, 0.78, 0.55, 0.45], [0.71, 0.78, 0.55, 0.45]] },
+  barn: { dawn: true, col: '#ffcf7a', pts: [[0.2, 0.75, 0.55, 0.45], [0.73, 0.75, 0.55, 0.45]] },
   greenhouse: { dawn: true, col: '#ffdc8a', pts: [[0.23, 0.68, 0.75, 0.58], [0.5, 0.52, 0.72, 0.54], [0.77, 0.68, 0.75, 0.58]] },
   welcome: { dawn: false, col: '#ffcf7a', pts: [[0.17, 0.69, 0.62, 0.46], [0.3, 0.69, 0.62, 0.46], [0.5, 0.73, 0.68, 0.48], [0.7, 0.69, 0.62, 0.46], [0.83, 0.69, 0.62, 0.46]] },
   cafe: { dawn: false, col: '#ffd27d', pts: [[0.41, 0.27, 0.48, 0.38], [0.38, 0.56, 0.62, 0.48], [0.73, 0.68, 0.72, 0.52]] },
