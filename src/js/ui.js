@@ -181,14 +181,18 @@ export function describeTarget(gm) {
   const f = gm.fixed[k];
   if (f) return { sign: 'Read the plaque', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
   const sel = sim.selected(S), id = sel && sel.id;
+  const inPackOffHotbar = (itemId) => S.inv.slice(sim.HOTBAR).some((it) => it && it.id === itemId);
   const m = gm.markerMap[k];
+  const d = sim.doy(S), tulipWindow = D.inEvent('tulipPlanting', d), bed = gm.bedMap[k];
   if (m && (id === 'reel' || (id && id === m.item))) {
     const st = S.disp[m.id];
     if (!st) return m.wrap ? 'Wrap this tree in lights' : `Place ${D.itemName(m.item).toLowerCase()}`;
-    return { set: 'Test the lights', dark: 'Fix the dead strand', ok: sim.phase(m.show, sim.doy(S)) === 'strike' ? 'Take it down' : 'Working' }[st.st];
+    return { set: 'Test the lights', dark: 'Fix the dead strand', ok: sim.phase(m.show, d) === 'strike' ? 'Take it down' : 'Working' }[st.st];
+  }
+  if (m && !S.disp[m.id] && !m.wrap && sim.canInstall(S, m.show, d) && inPackOffHotbar(m.item)) {
+    return `Place ${D.itemName(m.item)} [in Pack — press I]`;
   }
   if (S.litter[k]) return 'Pick up litter';
-  const d = sim.doy(S), tulipWindow = D.inEvent('tulipPlanting', d), bed = gm.bedMap[k];
   const o = S.objs[k];
   if (sel) {
     switch (id) {
@@ -217,7 +221,19 @@ export function describeTarget(gm) {
   }
   if (tulipWindow && bed && !S.beds[k]) {
     const want = sim.tulipDesign(bed, t.x, t.y, sim.yearNo(S)), wb = D.TULIP_BADGES[want];
-    if (wb) return `Tulip design: ${wb.name} (${wb.code})`;
+    if (wb) {
+      if (inPackOffHotbar('bulb:' + want)) return `Plant ${wb.name} (${wb.code}) tulips [in Pack — press I]`;
+      return `Tulip design: ${wb.name} (${wb.code})`;
+    }
+  }
+  if (S.freezeTonight && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k] && id !== 'cloth' && inPackOffHotbar('cloth')) {
+    return 'Cover with Frost cloth [in Pack — press I]';
+  }
+  if (D.inWindow([D.yd('sp', 15), D.yd('su', 20)], d) && bed && !S.beds[k] && id !== 'annuals' && inPackOffHotbar('annuals')) {
+    return 'Plant summer annuals [in Pack — press I]';
+  }
+  if (gm.world.g[t.y * W + t.x] === 15 && sim.season(S) !== 'wi' && (S.day - (S.mulch[k] ?? -999) > 60) && id !== 'straw' && inPackOffHotbar('straw')) {
+    return 'Mulch with Pine straw [in Pack — press I]';
   }
   if (sel && o && o.t === 'plant' && D.PLANTS[o.k]) { const L = sim.plantLook(o, d, sim.yearNo(S)); return `${D.PLANTS[o.k].name}${L.bloom ? ' (in bloom)' : ''}`; }
   return '';
@@ -577,16 +593,17 @@ export function inventoryScreen(gm, tab = 'items', pick = null) {
   const slots = S.inv.map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}${i === pick ? ' pick' : ''}" data-act="slot" data-arg="${i}" aria-pressed="${i === activeIdx ? 'true' : 'false'}" tabindex="${i === activeIdx ? '0' : '-1'}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + ' ×' + it.n : 'empty'}">
     ${i < sim.HOTBAR ? `<span class="k">${i + 1}</span>` : ''}${it ? `${icon(it.id)}${slotTulipBadge(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}</button>`).join('');
   const it = pick != null ? S.inv[pick] : sim.selected(S);
-  const det = it ? itemDetail(gm, it) : '<span class="muted">Select an item. Click two slots to swap them; slots 1–8 are the hotbar.</span>';
-  show(`<div class="panel">${head('Pack', `<span class="muted">${money(S.money)}</span>`)}<div class="grid" role="group" aria-label="Pack slots">${slots}</div><div class="detail">${det}</div></div>`);
+  const det = it ? itemDetail(gm, it, activeIdx) : '<span class="muted">Empty slot. Select another slot to swap an item here.</span>';
+  show(`<div class="panel">${head('Pack', `<span class="muted">${money(S.money)}</span>`)}<div class="grid" role="group" aria-label="Pack slots">${slots}</div><div class="detail">${det}</div><p class="pack-hint small muted">Tap two slots to swap · Top row = hotbar</p></div>`);
 }
-function itemDetail(gm, it) {
+function itemDetail(gm, it, slotIdx = 0) {
   const S = gm.S, def = D.ITEMS[it.id];
   const kind = { tool: 'Tool', material: 'Supplies', display: 'Display piece', food: 'Food', wear: 'Hat' }[def.kind] || def.kind;
   const badge = it.id.startsWith('bulb:') ? tulipBadgeHtml(it.id.slice(5)) : '';
+  const moveBtn = slotIdx >= sim.HOTBAR ? `<button class="btn sm primary" data-act="tohotbar" data-arg="${slotIdx}">Move to hotbar</button>` : '';
   return `<div class="row">${icon(it.id, 'big')}<div class="grow"><b>${esc(nameOf(S, it.id))}</b>${badge} ×${it.n}
     <div class="small muted">${esc(kind)}${def.energy ? ` · +${def.energy} energy` : ''}${it.id === 'can' ? ` · ${S.can} water` : ''}${def.desc ? ' · ' + esc(def.desc) : ''}</div></div>
-    ${def.energy ? `<button class="btn sm" data-act="eat" data-arg="${it.id}">Eat</button>` : ''}</div>`;
+    ${def.energy ? `<button class="btn sm" data-act="eat" data-arg="${it.id}">Eat</button>` : ''}${moveBtn}</div>`;
 }
 
 // ---------- buildings ----------

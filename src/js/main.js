@@ -437,6 +437,16 @@ function onClick(e) {
       else { app.ui.invPick = app.ui.invPick === i ? null : i; if (i < sim.HOTBAR) gm.S.sel = i; }
       refreshModal(); break;
     }
+    case 'tohotbar': {
+      const from = +arg;
+      const moved = gm.S.inv[from];
+      const dst = sim.moveToHotbar(gm.S, from);
+      if (dst >= 0 && moved) {
+        app.ui.invPick = dst;
+        ui.toast(`Moved ${D.itemName(moved.id)} to hotbar slot ${dst + 1}.`, 'good');
+      }
+      refreshModal(); break;
+    }
     case 'eat': sim.eat(gm, arg); drainEvents(); refreshModal(); break;
     case 'buy': { const [shop, id, n] = arg.split('|'); sim.buy(gm, shop, id, +n); drainEvents(); refreshModal(); break; }
     case 'supply': { const [id, n] = arg.split('|'); sim.takeSupply(gm, id, +n); drainEvents(); refreshModal(); break; }

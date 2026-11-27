@@ -20,6 +20,14 @@ export const addItem = C.addItem;
 export const removeItem = C.removeItem;
 export const selected = C.selected;
 export const swapSlots = C.swapSlots;
+export function moveToHotbar(S, fromIdx) {
+  if (fromIdx < C.HOTBAR || fromIdx >= S.inv.length || !S.inv[fromIdx]) return -1;
+  let dst = S.inv.slice(0, C.HOTBAR).findIndex((it) => !it);
+  if (dst < 0) dst = Math.max(0, Math.min(C.HOTBAR - 1, S.sel || 0));
+  swapSlots(S, fromIdx, dst);
+  S.sel = dst;
+  return dst;
+}
 export const ground = C.ground;
 export const objAt = C.objAt;
 export const blocked = C.blocked;
@@ -449,6 +457,19 @@ export function supplyList(gm) {
   if (S.wedding && !S.wedding.setup && !count(S, 'kit')) out.push({ id: 'kit', max: 1, note: `Today: ${S.wedding.name}` });
   return out;
 }
+function hintOffHotbar(gm, ids) {
+  const S = gm.S;
+  S.flags = S.flags || {};
+  if (S.flags.packHintSeen) return;
+  const landedInPack = ids.some((id) => {
+    const idx = S.inv.findIndex((it) => it && it.id === id);
+    return idx >= C.HOTBAR;
+  });
+  if (landedInPack) {
+    S.flags.packHintSeen = true;
+    toast(gm, 'Added to Pack — press I or tap Pack to move to hotbar.');
+  }
+}
 export function takeSupply(gm, id, n) {
   const S = gm.S, e = supplyList(gm).find((x) => x.id === id);
   if (!e) return false;
@@ -457,12 +478,17 @@ export function takeSupply(gm, id, n) {
   const left = addItem(S, id, k);
   if (left === k) { toast(gm, 'Your pack is full.', 'warn'); return false; }
   sound(gm, 'pickup');
+  hintOffHotbar(gm, [id]);
   return true;
 }
 export function storageTake(gm) {
   const n = disp.takeFromStorage(gm);
   toast(gm, n ? `Loaded ${n} display piece${n > 1 ? 's' : ''}. Place them on their marked stakes.` : 'Nothing to take out right now.', n ? 'good' : 'info');
-  if (n) sound(gm, 'pickup');
+  if (n) {
+    sound(gm, 'pickup');
+    const dispIds = gm.S.inv.filter((it) => it && D.ITEMS[it.id] && D.ITEMS[it.id].kind === 'display').map((it) => it.id);
+    hintOffHotbar(gm, dispIds);
+  }
   return n;
 }
 export function storageReturn(gm) {
