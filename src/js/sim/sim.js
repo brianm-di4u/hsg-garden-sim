@@ -280,7 +280,28 @@ if (f.t === 'venue') return venueUse(gm, f, sel);
 if (f.t === 'pergola') { toast(gm, 'Dooley Pergola.'); return { done: true }; }
 if (f.t === 'falls') { toast(gm, 'The waterfall.'); return { done: true }; }
 }
+const m = gm.markerMap[key(x, y)];
+if (m && m.item === 'hl:cocoa') {
+const st = S.disp[m.id], h = cal.hours(S);
+if (st && st.st === 'ok' && h.mode === 'lights' && S.time >= 1020 && S.time < 1290) return cocoaStandUse(gm);
+if (!viaUse && st && st.st === 'ok' && h.mode === 'lights') { toast(gm, 'The hot chocolate stand pours once Holiday Lights opens at 5:00 PM.'); return { done: true }; }
+}
 return null;
+}
+function cocoaStandUse(gm) {
+const S = gm.S, price = 4;
+if (S.money < price) { toast(gm, 'Hot chocolate is $4 — not enough money.', 'warn'); sound(gm, 'nope'); return { done: true }; }
+if (S.energy < S.maxEnergy) {
+S.money -= price; S.energy = Math.min(S.maxEnergy, S.energy + D.ITEMS.cocoa.energy);
+sound(gm, 'eat'); toast(gm, `Hot chocolate at the stand (-$${price}). +${D.ITEMS.cocoa.energy} energy.`, 'good');
+return { done: true };
+}
+if (addItem(S, 'cocoa', 1) === 0) {
+S.money -= price; sound(gm, 'coin'); toast(gm, `Picked up a hot chocolate to go (-$${price}).`, 'good');
+return { done: true };
+}
+toast(gm, 'You\'re already rested and your pack is full.', 'warn');
+return { done: true };
 }
 function reelHasJob(gm, m) {
 const S = gm.S, d = cal.doy(S), ph = disp.phase(m.show, d), st = S.disp[m.id];
@@ -372,7 +393,7 @@ export function isActionableAt(gm, x, y) {
 if (x < 0 || y < 0 || x >= W || y >= H) return false;
 const S = gm.S, k = key(x, y), d = cal.doy(S), g = ground(gm, x, y), o = S.objs[k], m = gm.markerMap[k];
 if (npcAt(gm, x, y) || crowd.peafowlAt(gm, x, y) || gm.bmap[y * W + x] >= 0 || gm.fixed[k]) return true;
-if (m && (reelHasJob(gm, m) || (!S.disp[m.id] && !m.wrap && disp.canInstall(S, m.show, d)))) return true;
+if (m && (reelHasJob(gm, m) || (!S.disp[m.id] && !m.wrap && disp.canInstall(S, m.show, d)) || (m.item === 'hl:cocoa' && S.disp[m.id]?.st === 'ok' && cal.hours(S).mode === 'lights' && S.time >= 1020 && S.time < 1290))) return true;
 if (S.litter[k] || S.weeds[k] || S.leaves[k] || (g === G.LAWN && S.grass[k])) return true;
 if (o && (o.t === 'limb' || (o.t === 'plant' && (o.k === 'privet' || (D.PLANTS[o.k]?.thirsty && !S.watered[k]) || garden.needsPrune(o, d, cal.yearNo(S)))) || (o.t === 'tree' && o.k === 'jmaple' && garden.needsPrune(o, d, cal.yearNo(S))))) return true;
 const b = S.beds[k], L = garden.bedLook(S, b, d), sel = selected(S);

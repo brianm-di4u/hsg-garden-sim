@@ -517,7 +517,7 @@ if (app.ui.modal && app.portraitArt !== ART.loaded && PA.peopleReady()) { app.po
 if (!app.ui.modal || app.dirty || ART.dirty) render();
 if (app.ui.modal || scene.R.bakedFrame !== scene.R.frames) warmTerrainStep(scene.R.cu, app.ui.modal ? 2 : 1);
 }
-const TALKISH = /^(Talk|Open|Read|Admire|Shoo|Bird|Fairy|Wedding|Dooley|Waterfall)/;
+const TALKISH = /^(Talk|Open|Read|Admire|Shoo|Bird|Fairy|Wedding|Dooley|Waterfall|Buy)/;
 function render() {
 const gm = app.gm;
 if (!app.wantedAll) wantAll();

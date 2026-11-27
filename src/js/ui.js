@@ -201,6 +201,7 @@ return `Needs ${D.itemName(m.item).toLowerCase()} (Lights Storage)`;
 if (ph === 'strike') return id === 'reel' ? 'Take it down' : `Take down (${toolLbl('reel')})`;
 if (st.st === 'set') return id === 'reel' ? 'Test the lights' : `Test the lights (${toolLbl('reel')})`;
 if (st.st === 'dark') return id === 'reel' ? 'Fix the dead strand' : `Fix dead strand (${toolLbl('reel')})`;
+if (m.item === 'hl:cocoa' && st.st === 'ok' && sim.hours(S).mode === 'lights' && S.time >= 1020 && S.time < 1290) return 'Buy hot chocolate ($4)';
 if (st.st === 'ok' && id === 'reel') return 'Working';
 }
 }

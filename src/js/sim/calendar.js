@@ -33,7 +33,10 @@ export function hours(S) {
 export function isOpen(S) { const h = hours(S); return h.mode !== 'closed' && S.time >= h.open && S.time < h.close; }
 export function shopOpen(S, id) {
   const h = hours(S);
-  if (id === 'cafe') return h.mode === 'lights' ? S.time >= 1000 && S.time < 1290 : h.mode === 'day' && S.time >= D.SHOPS.cafe.open[0] && S.time < D.SHOPS.cafe.open[1];
+  if (id === 'cafe') {
+    const grill = S.time >= D.SHOPS.cafe.open[0] && S.time < D.SHOPS.cafe.open[1];
+    return h.mode === 'lights' ? (grill || (S.time >= 1000 && S.time < 1290)) : h.mode === 'day' && grill;
+  }
   return h.mode !== 'closed' && S.time >= (h.mode === 'lights' ? 1000 : D.SHOPS.gift.open[0]) && S.time < (h.mode === 'lights' ? 1290 : D.SHOPS.gift.open[1]);
 }
 // 0 = full daylight … 1 = full night (game curve; dedicated early twilight during Holiday Lights fa 26..wi 10).
