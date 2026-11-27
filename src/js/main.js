@@ -9,7 +9,7 @@ import * as ui from './ui.js';
 import { play, unlock, suspend, resume, setVolume, audioState, audioContextState } from './audio.js';
 import { artCacheSize, clearArt } from './render/art.js';
 import { FONT_FAMILIES } from './render/palette.js';
-import { ART, want, allNames } from './render/assets.js';
+import { ART, want, allNames, img as artImg } from './render/assets.js';
 import * as PA from './render/painted.js';
 import { terrainReady } from './render/terrain.js';
 
@@ -541,7 +541,7 @@ function compact() {
     almanac: S.almanac.length, almanacIds: S.almanac, summary: S.summary, ys: S.ys,
     places: gm.world.places, buildings: gm.world.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, front: b.front, label: b.label })),
     chunkBakes: scene.R.chunkBakes, bakeMs: +(scene.R.bakeMs || 0).toFixed(1), bakeLog: (scene.R.bakeLog || []).slice(), artLoaded: ART.loaded, artPending: ART.pending, artFailed: ART.failed.slice(), artTotal: allNames().length, vectorFallback: [...scene.R.fallback],
-    painted: { terrain: terrainReady(), people: PA.peopleReady() }, frames: scene.R.frames, particles: scene.R.particles.length, frameMs: +(app.frameMs || 0).toFixed(2), srText: document.getElementById('sr').textContent, cam: { ...scene.R.cam }, autoPath: S.autoPath ? S.autoPath.length : 0,
+    painted: { terrain: terrainReady(), people: PA.peopleReady(), buildings: [...PA.buildingNames()].filter((n) => !!artImg(n)).length }, frames: scene.R.frames, particles: scene.R.particles.length, frameMs: +(app.frameMs || 0).toFixed(2), srText: document.getElementById('sr').textContent, cam: { ...scene.R.cam }, autoPath: S.autoPath ? S.autoPath.length : 0,
   };
 }
 function deepMerge(t, p) {

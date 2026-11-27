@@ -92,4 +92,75 @@ export const tests = [
       if (t.viewport === 'desktop') await t.shot('w2-b04-signs');
     },
   },
+  {
+    name: 'W3-S5-03: file:// gate, pruned legacy fonts (~-160 KB), painted.buildings hook, and Outfit 600 / Garden table alignment',
+    viewports: ['desktop', 'mobile'],
+    fileUrl: true,
+    async run(t) {
+      await garden(t, { day: 5, at: 'gate', time: 700 });
+      await t.waitForStable();
+      await t.page.waitForFunction(() => {
+        const s = window.__game.getState();
+        return s.artPending === 0 && s.artLoaded >= s.artTotal;
+      }, null, { timeout: 25000 });
+      const s = await t.state();
+      t.equal(s.artFailed.length, 0, `no failed art over file:// (${s.artFailed.join(', ')})`);
+      t.expect(s.painted.terrain && s.painted.people, 'painted terrain and people ready over file://');
+      t.expect(typeof s.painted.buildings === 'number' && s.painted.buildings >= 11,
+        `compact().painted.buildings exposed and loaded (${s.painted.buildings})`);
+
+      const fontAudit = await t.page.evaluate(() => {
+        const expected = [
+          [700, 'Playfair Display'],
+          [700, 'Josefin Sans'],
+          [600, 'Outfit'],
+          [400, 'Nunito Sans'],
+          [700, 'Nunito Sans'],
+        ];
+        const ok = expected.filter(([w, f]) => document.fonts.check(`${w} 20px "${f}"`)).length;
+        const styles = [...document.querySelectorAll('style')].map((el) => el.textContent).join('\n');
+        const legacy = ['IM Fell English', 'Righteous', 'Alegreya'].filter((f) => styles.includes(f));
+        const bytes = document.documentElement.outerHTML.length;
+        const hDate = getComputedStyle(document.getElementById('h-date'));
+        const hMoney = getComputedStyle(document.getElementById('h-money'));
+        return {
+          ok,
+          total: expected.length,
+          legacy,
+          bytes,
+          hDateWeight: hDate.fontWeight,
+          hDateFamily: hDate.fontFamily,
+          hMoneyWeight: hMoney.fontWeight,
+          hMoneyFamily: hMoney.fontFamily,
+        };
+      });
+      t.equal(fontAudit.ok, fontAudit.total, `all ${fontAudit.total} active font faces available over file://`);
+      t.equal(fontAudit.legacy.length, 0, `legacy farm-sim fonts pruned from bundle (${fontAudit.legacy.join(', ')})`);
+      t.expect(fontAudit.bytes < 600 * 1024, `index.html pruned to ${(fontAudit.bytes / 1024).toFixed(1)} KB (< 600 KB)`);
+      t.equal(fontAudit.hDateWeight, '600', 'HUD .h-date uses Outfit weight 600 (not faux-bold 700)');
+      t.expect(/Outfit/.test(fontAudit.hDateFamily), `HUD .h-date uses display font Outfit (${fontAudit.hDateFamily})`);
+      t.equal(fontAudit.hMoneyWeight, '600', 'HUD .h-money uses Outfit weight 600');
+      t.expect(/Outfit/.test(fontAudit.hMoneyFamily), `HUD .h-money uses display font Outfit (${fontAudit.hMoneyFamily})`);
+
+      // Verify Journal -> Garden modal h2 weight 600 and table.keys th alignment (W5-S2-03 overlap).
+      await t.game('scene', 'journal');
+      await t.page.click('[data-act="jtab"][data-arg="garden"]');
+      await t.waitFrames(2);
+      const gardenUi = await t.page.evaluate(() => {
+        const h2 = document.querySelector('#screen .panel h2');
+        const ths = [...document.querySelectorAll('#screen table.keys th')];
+        return {
+          h2Weight: h2 ? getComputedStyle(h2).fontWeight : '',
+          thAligns: ths.map((el) => getComputedStyle(el).textAlign),
+        };
+      });
+      t.equal(gardenUi.h2Weight, '600', 'modal h2 uses Outfit weight 600 (no faux-bold)');
+      t.equal(gardenUi.thAligns[0], 'left', 'Garden table Area header is left-aligned');
+      t.equal(gardenUi.thAligns[1], 'right', 'Garden table Tidy header is right-aligned');
+      t.equal(gardenUi.thAligns[2], 'right', 'Garden table Bloom header is right-aligned');
+      t.equal(gardenUi.thAligns[3], 'left', 'Garden table To do header is left-aligned');
+      if (t.viewport === 'desktop') await t.shot('w2-b04-garden-table');
+      await t.game('act', 'closeAll');
+    },
+  },
 ];
