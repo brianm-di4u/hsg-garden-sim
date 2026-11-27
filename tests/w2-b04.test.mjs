@@ -236,4 +236,128 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-S5-04: no 1200ms wantAll race, incremental texCanvas pre-warm, Two-Tier 768-LRU cache, v.id%24 visitors, and 160-particle cap',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) On Title, waitForStable() must wait deterministically for fonts + vista-garvan + wantAll() with zero 1200ms race.
+      await t.waitForStable();
+      await t.waitFrames(10);
+      const titleState = await t.state();
+      t.equal(titleState.scene, 'title', 'starts on title screen');
+      t.equal(titleState.artPending, 0, 'all manifest art finished decoding on title');
+      t.equal(titleState.artLoaded, titleState.artTotal, `wantAll() streamed all ${titleState.artTotal} assets on title (${titleState.artLoaded}/${titleState.artTotal})`);
+      t.expect(titleState.terrainWarmed >= 12, `incremental warmTerrainStep() pre-warmed terrain textures on idle title frames (${titleState.terrainWarmed})`);
+
+      // Verify isIdle() returns false if wantedAll is unset while ART.on is true.
+      const idleGuard = await t.page.evaluate(() => {
+        const prev = window.__gwApp.wantedAll;
+        window.__gwApp.wantedAll = false;
+        const blocked = window.__game.isIdle();
+        window.__gwApp.wantedAll = prev;
+        return blocked;
+      });
+      t.equal(idleGuard, false, 'isIdle() stays false until wantAll() has been triggered');
+
+      // 2) Entering gameplay after title pre-warm uses already-warmed pinned terrain patterns.
+      await garden(t, { day: 5, at: 'gate', time: 700 });
+      await t.waitForStable();
+      const gameState = await t.state();
+      t.expect(gameState.painted.terrain, 'painted terrain active on first gameplay frame');
+      t.expect(gameState.terrainWarmed >= 12, `terrain textures stay pinned after entering gameplay (${gameState.terrainWarmed})`);
+      t.log(`cold first chunk bake after title pre-warm: ${gameState.bakeLog[0]} ms (max ${gameState.bakeMs} ms, warmed ${gameState.terrainWarmed})`);
+
+      // 3) Two-Tier art.js cache: pinned keys never evicted, dynamic LRU capped at 768 with touch-on-get, clearArt clears urlCache too.
+      const cacheRes = await t.page.evaluate(() => {
+        const A = window.__gwArt;
+        A.clearArt();
+        const empty = A.artCacheStats();
+        const pinKeys = ['tex|test-pin|64', 'img|bld-test-pin|64', 'snow|bld-test-pin|64', 'i|test-pin|32', 'lbl|test-pin|32'];
+        for (const k of pinKeys) A.cached(k, 8, 8, () => {});
+        const afterPin = A.artCacheStats();
+        for (let i = 0; i < A.DYNAMIC_CACHE_CAP; i++) A.cached(`pp|dyn|${i}`, 4, 4, () => {});
+        // Touch key 0 so LRU moves it to most-recently-used before overflowing the cap.
+        A.cached('pp|dyn|0', 4, 4, () => {});
+        for (let i = A.DYNAMIC_CACHE_CAP; i < A.DYNAMIC_CACHE_CAP + 80; i++) A.cached(`pp|dyn|${i}`, 4, 4, () => {});
+        const afterOverflow = A.artCacheStats();
+        const pinsAlive = pinKeys.every((k) => A.hasCached(k));
+        const touchedAlive = A.hasCached('pp|dyn|0');
+        const oldestEvicted = !A.hasCached('pp|dyn|1');
+        const newestAlive = A.hasCached(`pp|dyn|${A.DYNAMIC_CACHE_CAP + 79}`);
+        A.iconURL('trowel');
+        const withUrl = A.artCacheStats();
+        A.clearArt();
+        const afterClear = A.artCacheStats();
+        return { empty, afterPin, afterOverflow, pinsAlive, touchedAlive, oldestEvicted, newestAlive, withUrl, afterClear, cap: A.DYNAMIC_CACHE_CAP };
+      });
+      t.equal(cacheRes.cap, 768, 'DYNAMIC_CACHE_CAP is 768');
+      t.equal(cacheRes.empty.total, 0, 'clearArt() starts with empty cache');
+      t.equal(cacheRes.afterPin.pinned, 5, 'all 5 pinned key prefixes land in pinned tier');
+      t.equal(cacheRes.afterPin.dynamic, 0, 'pinned keys do not enter dynamic LRU tier');
+      t.equal(cacheRes.afterOverflow.dynamic, 768, `dynamic LRU capped at 768 after 848 inserts (got ${cacheRes.afterOverflow.dynamic})`);
+      t.equal(cacheRes.afterOverflow.pinned, 5, 'pinned tier size unchanged under dynamic eviction');
+      t.equal(cacheRes.pinsAlive, true, 'all 5 pinned entries survive dynamic LRU eviction');
+      t.equal(cacheRes.touchedAlive, true, 'LRU touch-on-get keeps touched dynamic entry alive');
+      t.equal(cacheRes.oldestEvicted, true, 'oldest untouched dynamic entry evicted beyond 768');
+      t.equal(cacheRes.newestAlive, true, 'newest dynamic entry retained');
+      t.expect(cacheRes.withUrl.urls >= 1, `iconURL populates urlCache (${cacheRes.withUrl.urls})`);
+      t.equal(cacheRes.afterClear.total, 0, 'clearArt() empties pinned + dynamic');
+      t.equal(cacheRes.afterClear.urls, 0, 'clearArt() also clears urlCache');
+
+      // 4) Visitor cache key & look unified at v.id % 24 (24 distinct buckets, 0 extra entries for IDs 24..47).
+      const visRes = await t.page.evaluate(() => {
+        const A = window.__gwArt;
+        const gm = window.__gwApp.gm;
+        const px = gm.S.player.x, py = gm.S.player.y;
+        const mkVisitors = (n) => Array.from({ length: n }, (_, i) => ({
+          id: i, x: px + ((i % 6) - 2.5) * 0.4, y: py + (Math.floor(i / 6) - 1) * 0.4,
+          face: 'down', moving: false, dog: false, emoteT: 0, emote: '',
+        }));
+        const saved = gm.S.visitors;
+        try {
+          A.clearArt();
+          gm.S.visitors = mkVisitors(16);
+          window.__game.act('render');
+          const d16 = A.artCacheStats().dynamic;
+
+          gm.S.visitors = mkVisitors(24);
+          window.__game.act('render');
+          const d24 = A.artCacheStats().dynamic;
+
+          gm.S.visitors = mkVisitors(48);
+          window.__game.act('render');
+          const d48 = A.artCacheStats().dynamic;
+          return { d16, d24, d48 };
+        } finally {
+          gm.S.visitors = saved;
+          window.__game.act('render');
+        }
+      });
+      t.expect(visRes.d24 > visRes.d16, `visitors use 24 distinct buckets rather than collapsing at %16 (d16=${visRes.d16}, d24=${visRes.d24})`);
+      t.equal(visRes.d48, visRes.d24, `visitor IDs 24..47 reuse the 24 modulo buckets with 0 extra cache growth (d24=${visRes.d24}, d48=${visRes.d48})`);
+
+      // 5) Particle pool hard-capped at 160 with FIFO eviction.
+      const partRes = await t.page.evaluate(() => {
+        const sc = window.__gwScene;
+        const prevReduced = sc.R.reduced;
+        sc.R.reduced = false;
+        sc.R.particles.length = 0;
+        const p = window.__gwApp.gm.S.player;
+        for (let i = 0; i < 30; i++) sc.addFx('water', Math.floor(p.x), Math.floor(p.y));
+        const afterWater = sc.R.particles.length;
+        for (let i = 0; i < 10; i++) sc.addHearts(p.x, p.y);
+        const afterHearts = sc.R.particles.length;
+        const tailIsHeart = !!sc.R.particles[sc.R.particles.length - 1]?.heart;
+        const stateCount = window.__game.getState().particles;
+        sc.R.particles.length = 0;
+        sc.R.reduced = prevReduced;
+        return { cap: sc.PARTICLE_CAP, afterWater, afterHearts, tailIsHeart, stateCount };
+      });
+      t.equal(partRes.cap, 160, 'PARTICLE_CAP exported as 160');
+      t.equal(partRes.afterWater, 160, `addFx water burst capped at 160 (got ${partRes.afterWater})`);
+      t.equal(partRes.afterHearts, 160, `addHearts respects 160 particle cap (got ${partRes.afterHearts})`);
+      t.equal(partRes.tailIsHeart, true, 'FIFO eviction keeps newest particles when cap is reached');
+      t.equal(partRes.stateCount, 160, 'compact().particles reports capped count 160');
+    },
+  },
 ];

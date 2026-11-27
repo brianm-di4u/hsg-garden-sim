@@ -7,11 +7,11 @@ import * as save from './sim/save.js';
 import * as scene from './render/scene.js';
 import * as ui from './ui.js';
 import { play, unlock, suspend, resume, setVolume, audioState, audioContextState } from './audio.js';
-import { artCacheSize, clearArt } from './render/art.js';
+import { artCacheSize, artCacheStats, clearArt, cached, hasCached, iconURL, DYNAMIC_CACHE_CAP } from './render/art.js';
 import { FONT_FAMILIES } from './render/palette.js';
 import { ART, want, allNames, img as artImg } from './render/assets.js';
 import * as PA from './render/painted.js';
-import { terrainReady } from './render/terrain.js';
+import { terrainReady, warmTerrainStep, terrainWarmedCount } from './render/terrain.js';
 
 const T0 = performance.now();
 const DEFAULT_KEYS = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'KeyB'], journal: ['KeyL'], pause: ['Escape'] };
@@ -25,6 +25,7 @@ const app = {
 let resetTouchPad = () => { app.pad.x = app.pad.y = 0; };
 window.__gwApp = app;
 window.__gwScene = scene;
+window.__gwArt = { cached, hasCached, clearArt, artCacheSize, artCacheStats, iconURL, DYNAMIC_CACHE_CAP };
 
 // ---------- storage ----------
 function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch { return false; } }
@@ -97,6 +98,7 @@ function startGame(gm, intro) {
   app.gm = gm;
   app.autoPaused = false;
   app.ui.scene = 'game';
+  wantAll();
   closeModal(true);
   ui.applyTheme(); ui.resetHud();
   scene.invalidateChunks(); scene.snapCamera(gm);
@@ -488,7 +490,12 @@ function frame(now) {
 }
 function frameBody(now) {
   const dt = Math.min(0.25, lastT ? (now - lastT) / 1000 : 0); lastT = now;
-  if (app.ui.scene === 'title') { if (!app.lastRenderTitle || app.titleArt !== ART.loaded) renderTitle(); return; }
+  if (app.ui.scene === 'title') {
+    const vistaReady = !!artImg('vista-garvan');
+    if (!app.lastRenderTitle || app.titleArt !== vistaReady) renderTitle();
+    warmTerrainStep(scene.R.cu, 2);
+    return;
+  }
   if (!app.gm) return;
   if (!app.paused && !app.ui.modal) {
     acc += dt;
@@ -498,6 +505,7 @@ function frameBody(now) {
   } else { acc = 0; if (app.queue.length && !app.ui.modal) tickOnce(); }
   if (app.ui.modal && app.portraitArt !== ART.loaded && PA.peopleReady()) { app.portraitArt = ART.loaded; ui.repaintPortraits(); }
   if (!app.ui.modal || app.dirty || ART.dirty) render();
+  if (app.ui.modal || scene.R.bakedFrame !== scene.R.frames) warmTerrainStep(scene.R.cu, app.ui.modal ? 2 : 1);
 }
 const TALKISH = /^(Talk|Open|Read|Admire|Shoo|Bird|Fairy|Wedding|Dooley|Waterfall)/;
 function render() {
@@ -514,15 +522,15 @@ function render() {
 function renderTitle() {
   const c = scene.R.canvas, ctx = scene.R.ctx;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  want(['vista-garvan']);
+  want(['vista-garvan']).then(() => wantAll());
   scene.vista(ctx, c.width, c.height);
-  app.lastRenderTitle = true; app.titleArt = ART.loaded;
+  app.lastRenderTitle = true; app.titleArt = !!artImg('vista-garvan');
 }
 
 // ---------- test hooks ----------
 function compact() {
   const gm = app.gm;
-  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, ticksPerMin: D.TICKS_PER_MIN, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, saveLocked: app.saveLocked, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, audioState: audioContextState(), artCache: artCacheSize() };
+  const base = { scene: app.ui.scene, modal: app.ui.modal, paused: app.paused, reduced: scene.R.reduced, loadMs: app.loadMs, ticksPerMin: D.TICKS_PER_MIN, settings: { ...app.settings, keys: app.settings.keys }, storageOK: app.storageOK, saveLocked: app.saveLocked, toasts: app.toastLog.slice(-8), ts: scene.R.ts, touch: touchWanted(), audioPlayed: audioState.played, audioState: audioContextState(), artCache: artCacheSize(), artCacheDetail: artCacheStats(), artLoaded: ART.loaded, artPending: ART.pending, artTotal: allNames().length, terrainWarmed: terrainWarmedCount(scene.R.cu) };
   if (!gm) return base;
   const S = gm.S;
   const t = sim.target(gm);
@@ -567,7 +575,11 @@ const hooks = {
     scene.snapCamera(gm); ui.resetHud(); app.dirty = true; render();
     return compact();
   },
-  isIdle() { return ART.pending === 0 && app.fontsReady !== false; },
+  isIdle() {
+    if (app.fontsReady === false) return false;
+    if (ART.on && !app.wantedAll) return false;
+    return ART.pending === 0;
+  },
   step(n = 1) { app.paused = true; for (let i = 0; i < n; i++) tickOnce(); if (app.ui.scene === 'game' && app.gm) render(); return compact(); },
   pause() { app.autoPaused = false; app.paused = true; return true; },
   resume() { app.autoPaused = false; app.paused = false; return true; },
@@ -647,7 +659,15 @@ const hooks = {
 window.__game = hooks;
 
 // ---------- painted art ----------
-function wantAll() { if (!app.wantedAll) { app.wantedAll = true; want(allNames().filter((n) => n.startsWith('tex-') || n.startsWith('chars-'))); setTimeout(() => want(allNames()), 1200); } }
+const YARD_BUILDINGS = new Set(['bld-barn', 'bld-greenhouse', 'bld-storage', 'bld-welcome']);
+function wantAll() {
+  if (app.wantedAll) return;
+  app.wantedAll = true;
+  const names = allNames();
+  const priority = names.filter((n) => n.startsWith('tex-') || n.startsWith('chars-') || YARD_BUILDINGS.has(n));
+  const rest = names.filter((n) => !priority.includes(n));
+  want([...priority, ...rest]);
+}
 
 function handlePageHide() {
   suspend();

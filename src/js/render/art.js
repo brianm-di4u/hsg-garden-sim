@@ -5,19 +5,42 @@ import { noise } from '../sim/rng.js';
 import { mix, shade, rgba } from './palette.js';
 import { SKINS, ITEMS, TULIP_BADGES } from '../sim/data.js';
 
-const cache = new Map();
+const pinned = new Map();
+const dynamic = new Map();
 const urlCache = new Map();
-export function clearArt() { cache.clear(); urlCache.clear(); }
+export const DYNAMIC_CACHE_CAP = 768;
+const isPinnedKey = (k) => k.startsWith('tex|') || k.startsWith('img|bld-') || k.startsWith('snow|') || k.startsWith('i|') || k.startsWith('lbl|');
+
+export function clearArt() { pinned.clear(); dynamic.clear(); urlCache.clear(); }
+export function hasCached(k) { return pinned.has(k) || dynamic.has(k); }
 export function cached(k, w, h, draw) {
-  let c = cache.get(k);
-  if (c) return c;
+  if (isPinnedKey(k)) {
+    let c = pinned.get(k);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+    draw(c.getContext('2d'));
+    pinned.set(k, c);
+    return c;
+  }
+  let c = dynamic.get(k);
+  if (c) {
+    dynamic.delete(k);
+    dynamic.set(k, c);
+    return c;
+  }
   c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
   draw(c.getContext('2d'));
-  cache.set(k, c);
+  dynamic.set(k, c);
+  while (dynamic.size > DYNAMIC_CACHE_CAP) {
+    const oldest = dynamic.keys().next().value;
+    dynamic.delete(oldest);
+  }
   return c;
 }
-export const artCacheSize = () => cache.size;
+export const artCacheSize = () => pinned.size + dynamic.size;
+export const artCacheStats = () => ({ total: pinned.size + dynamic.size, pinned: pinned.size, dynamic: dynamic.size, cap: DYNAMIC_CACHE_CAP, urls: urlCache.size });
 
 const R = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }

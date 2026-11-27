@@ -96,12 +96,18 @@ export function screenToTile(sx, sy) { return { x: Math.floor(R.cam.x + sx / R.t
 export function tileToScreen(x, y) { return { x: (x - R.cam.x) * R.ts, y: (y - R.cam.y) * R.ts }; }
 
 // ---------- particles ----------
+export const PARTICLE_CAP = 160;
+function pushParticle(p) {
+  const P = R.particles;
+  if (P.length >= PARTICLE_CAP) P.splice(0, P.length - PARTICLE_CAP + 1);
+  P.push(p);
+}
 export function addPop(x, y, item, n) { R.pops.push({ x: x + 0.5, y: y + 0.2, item, n, t: 0 }); }
 // Tool feedback: soil for the trowel, splashes for the can, chips for the saw, leaves for the rake and pruners,
 // sparks for the lights. Reduced motion keeps a single short ring and no flying particles.
 export function addFx(kind, x, y) {
-  const cx = x + 0.5, cy = y + 0.62, P = R.particles;
-  if (kind === 'water' || kind === 'dirt') P.push({ ring: true, x: cx, y: cy, life: 22, max: 22, col: kind === 'water' ? '#d8f0ff' : '#c8a87a' });
+  const cx = x + 0.5, cy = y + 0.62;
+  if (kind === 'water' || kind === 'dirt') pushParticle({ ring: true, x: cx, y: cy, life: 22, max: 22, col: kind === 'water' ? '#d8f0ff' : '#c8a87a' });
   if (R.reduced) return;
   const spec = { dirt: [['#6a4a2e', '#8a6a48', '#4a3422'], 9, 0.07, 0.065], water: [['#bfe4fa', '#8cc8ec', '#ffffff'], 10, 0.05, 0.07], chip: [['#d8b07a', '#a87a48', '#f0d8a8'], 8, 0.08, 0.07],
     spark: [['#ffffff', '#ffe6a0', '#ff8ae0'], 9, 0.06, 0.09], leaf: [['#c8642a', '#d8a040', '#5a8a3a'], 8, 0.08, 0.06], grass: [['#6aa84a', '#8ac85a', '#4a8a3a'], 10, 0.06, 0.06],
@@ -109,12 +115,12 @@ export function addFx(kind, x, y) {
   const [cols, n, s, v] = spec;
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, sp = v * (0.4 + Math.random() * 0.8);
-    P.push({ x: cx, y: cy - 0.1, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 26 + Math.random() * 10, col: cols[i % cols.length], s: s * (0.6 + Math.random() * 0.8), round: kind !== 'chip' && kind !== 'straw', ground: cy + 0.1 + Math.random() * 0.2, spark: kind === 'spark' });
+    pushParticle({ x: cx, y: cy - 0.1, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 26 + Math.random() * 10, col: cols[i % cols.length], s: s * (0.6 + Math.random() * 0.8), round: kind !== 'chip' && kind !== 'straw', ground: cy + 0.1 + Math.random() * 0.2, spark: kind === 'spark' });
   }
 }
 export function addHearts(x, y) {
   const n = R.reduced ? 1 : 5;
-  for (let i = 0; i < n; i++) R.particles.push({ x: x + (Math.random() - 0.5) * 0.5, y: y - 1.6, vx: (Math.random() - 0.5) * 0.01, vy: -0.016 - Math.random() * 0.01, life: 60 + i * 6, max: 60 + i * 6, heart: true, s: 0.2 + Math.random() * 0.08 });
+  for (let i = 0; i < n; i++) pushParticle({ x: x + (Math.random() - 0.5) * 0.5, y: y - 1.6, vx: (Math.random() - 0.5) * 0.01, vy: -0.016 - Math.random() * 0.01, life: 60 + i * 6, max: 60 + i * 6, heart: true, s: 0.2 + Math.random() * 0.08 });
 }
 
 // ---------- the frame ----------
@@ -175,10 +181,11 @@ export function draw(gm, ui) {
   // Visitors.
   for (const v of S.visitors) {
     if (!inView(Math.floor(v.x), Math.floor(v.y))) continue;
-    const look = sim.visitorLook(v.id);
+    const vid = v.id % 24;
+    const look = sim.visitorLook(vid);
     list.push({ y: v.y, sh: [v.x, v.y, 0.28], d: () => {
       const moving = v.moving && !R.reduced;
-      const id = 'v' + (v.id % 40);
+      const id = 'v' + vid;
       const sp = PA.personSprite(id, look, v.face || 'down', moving ? walkFrame(now / 150 + v.id) : 'idle', u);
       if (sp) ctx.drawImage(sp.c, v.x * u + sp.ox, v.y * u + sp.oy);
       else ctx.drawImage(personSprite(id, look, v.face || 'down', moving ? (Math.floor(now / 160) % 2) : 0, u), (v.x - 0.5) * u, (v.y - 1.5) * u);

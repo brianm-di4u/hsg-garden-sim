@@ -8,7 +8,7 @@ import { W, H, G } from '../sim/world.js';
 import { noise } from '../sim/rng.js';
 import { img } from './assets.js';
 import { rgba, mix, shade } from './palette.js';
-import { cached } from './art.js';
+import { cached, hasCached } from './art.js';
 
 const STEP = 1 / 3;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -45,6 +45,30 @@ export function texCanvas(name, u) {
     }
     g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, px, px);
   });
+}
+
+// Incrementally pre-warm terrain pattern canvases (1-2 per idle frame on title/intro) so the first chunk bake never stalls.
+export function warmTerrainStep(u, budget = 2) {
+  if (!(u > 0)) return 0;
+  let done = 0;
+  for (const name of TERRAIN_TEX) {
+    if (done >= budget) break;
+    if (!img(name)) continue;
+    const px = Math.max(8, Math.round((REPEAT[name] || 4) * u));
+    if (hasCached(`tex|${name}|${px}`)) continue;
+    texCanvas(name, u);
+    done++;
+  }
+  return done;
+}
+export function terrainWarmedCount(u) {
+  if (!(u > 0)) return 0;
+  let n = 0;
+  for (const name of TERRAIN_TEX) {
+    const px = Math.max(8, Math.round((REPEAT[name] || 4) * u));
+    if (hasCached(`tex|${name}|${px}`)) n++;
+  }
+  return n;
 }
 
 const patterns = new WeakMap();
