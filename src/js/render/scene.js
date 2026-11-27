@@ -470,10 +470,15 @@ function nightPass(ctx, gm, P, cam, now, lit, beacons) {
   const S = gm.S, d = sim.darkness(S), ls = inEvent('lights', sim.doy(S));
   const fog = S.weather === 'fog' && S.time < 720 ? Math.min(1, (720 - S.time) / 200) : 0;
   const W2 = R.canvas.width, H2 = R.canvas.height, u = R.u, w = Math.ceil(W2 / NS), h = Math.ceil(H2 / NS);
-  if (!R.nightBuf) R.nightBuf = document.createElement('canvas');
-  if (R.nightBuf.width !== w || R.nightBuf.height !== h) { R.nightBuf.width = w; R.nightBuf.height = h; }
-  if (R.nightEl && (R.nightEl.width !== 1 || R.nightEl.height !== 1)) { R.nightEl.width = R.nightEl.height = 1; R.nightEl.getContext('2d').clearRect(0, 0, 1, 1); }
-  const n = R.nightBuf.getContext('2d');
+  const darkPass = d > 0.01;
+  let target = R.nightEl;
+  if (darkPass) {
+    if (!R.nightBuf) R.nightBuf = document.createElement('canvas');
+    target = R.nightBuf;
+    if (R.nightEl && (R.nightEl.width !== 1 || R.nightEl.height !== 1)) { R.nightEl.width = R.nightEl.height = 1; R.nightEl.getContext('2d').clearRect(0, 0, 1, 1); }
+  }
+  if (target.width !== w || target.height !== h) { target.width = w; target.height = h; }
+  const n = target.getContext('2d');
   n.globalCompositeOperation = 'source-over'; n.globalAlpha = 1; n.clearRect(0, 0, w, h); R.nightOn = true;
   const tt = todTint(S.time, ls);
   if (tt) { n.fillStyle = rgba(tt[0], tt[1]); n.fillRect(0, 0, w, h); }
@@ -491,7 +496,7 @@ function nightPass(ctx, gm, P, cam, now, lit, beacons) {
   }
   const glows = [];
   let windowLights = 0, beaconCutouts = 0, hlGlows = 0;
-  if (d > 0.01) {
+  if (darkPass) {
     n.fillStyle = rgba(NIGHT, S.time < 480 ? d * 0.55 : d); n.fillRect(0, 0, w, h);
     n.globalCompositeOperation = 'destination-out';
     const hole = gradSprite('hole');
@@ -527,15 +532,15 @@ function nightPass(ctx, gm, P, cam, now, lit, beacons) {
     const cr = LIGHTING_CONFIG.beaconCutoutTiles;
     for (const bc of beacons) if (cut(bc.cutX, bc.cutY, cr, cr, null, 0) | cut(bc.wx, bc.wy, cr, cr, null, 0)) beaconCutouts++;
     if (d > 0.45) cut(S.player.x, S.player.y - 0.4, 1.9, 1.4, '#ffd8a0', 0.14);
+    ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(target, 0, 0, W2, H2);
+    if (glows.length) {
+      ctx.globalCompositeOperation = 'screen';
+      const ds = Math.max(0.4, d);
+      for (const [sx, sy, rx, ry, col, ga] of glows) { ctx.globalAlpha = Math.min(1, ga * ds); ctx.drawImage(gradSprite(col), sx - rx * u * 0.85, sy - ry * u * 0.85, 1.7 * rx * u, 1.7 * ry * u); }
+    }
+    ctx.restore();
   }
-  ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(R.nightBuf, 0, 0, W2, H2);
-  if (glows.length) {
-    ctx.globalCompositeOperation = 'screen';
-    const ds = Math.max(0.4, d);
-    for (const [sx, sy, rx, ry, col, ga] of glows) { ctx.globalAlpha = Math.min(1, ga * ds); ctx.drawImage(gradSprite(col), sx - rx * u * 0.85, sy - ry * u * 0.85, 1.7 * rx * u, 1.7 * ry * u); }
-  }
-  ctx.restore();
   R.lastNight = { darkness: +d.toFixed(3), lit, glows: glows.length, hlGlows, windowLights, beaconCutouts, beacons: beacons.length, compositeMode: 'screen' };
 }
 function drawUrgentBeacons(ctx, beacons, cam, u) {
