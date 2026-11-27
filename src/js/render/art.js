@@ -105,7 +105,9 @@ function windows(ctx, x, y, w, rows, cols, u, glass, frame, skipX) {
 export function signText(ctx, text, cx, cy, maxW, u, fg, bg, style) {
   if (!text) return;
   const fs = Math.round(u * 0.36);
-  ctx.font = `bold ${fs}px ${style === 'deco' ? '"Century Gothic", Futura, "Trebuchet MS", sans-serif' : style === 'neon' ? '"Arial Black", Impact, sans-serif' : style || 'Georgia, "Times New Roman", serif'}`;
+  const face = style === 'deco' ? '"Century Gothic", Futura, "Trebuchet MS", sans-serif' : style === 'neon' ? '"Arial Black", Impact, sans-serif' : style || 'Georgia, "Times New Roman", serif';
+  const weight = /\bOutfit\b/.test(face) ? 600 : 'bold';
+  ctx.font = `${weight} ${fs}px ${face}`;
   let tw = ctx.measureText(text).width;
   const scale = Math.min(1, (maxW - u * 0.3) / tw);
   const bw = tw * scale + u * 0.3, bh = fs * 1.35;

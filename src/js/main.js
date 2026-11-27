@@ -669,7 +669,7 @@ function handlePageShow() {
 function boot() {
   if (document.fonts && document.fonts.load) {
     app.fontsReady = false;
-    Promise.all(FONT_FAMILIES.map((f) => document.fonts.load(`700 20px "${f}"`).catch(() => null))).then(() => { app.fontsReady = true; clearArt(); app.lastRenderTitle = false; app.dirty = true; });
+    Promise.all(FONT_FAMILIES.map(([w, f]) => document.fonts.load(`${w} 20px "${f}"`).catch(() => null))).then(() => { app.fontsReady = true; clearArt(); app.lastRenderTitle = false; app.dirty = true; });
   }
   app.storageOK = probeStorage();
   app.settings = loadSettings();

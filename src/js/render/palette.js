@@ -39,7 +39,13 @@ export const UI_THEME = { bg: '#1f3326', fg: '#f2efe4', accent: '#e0b048', accen
 
 // Canvas sign face (loaded from assets/fonts.css).
 export const SIGN_FONT = 'Outfit, system-ui, sans-serif';
-export const FONT_FAMILIES = ['Outfit', 'Nunito Sans', 'Alegreya'];
+export const FONT_FAMILIES = [
+  [700, 'Playfair Display'],
+  [700, 'Josefin Sans'],
+  [600, 'Outfit'],
+  [400, 'Nunito Sans'],
+  [700, 'Nunito Sans'],
+];
 
 export const LIGHT = { led: { col: '#ffe6b8', r: 2.8 }, warm: { col: '#ffd8a0', r: 3.0 } };
 export const NIGHT = '#0a1a30';
