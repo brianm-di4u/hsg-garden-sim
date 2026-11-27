@@ -128,7 +128,9 @@ line(CHAPEL_WALK,2,G.STONE);line(CELEBRATION_WALK,1,G.STONE);line(GROOMS_WALK,1,
 line(TREEHOUSE_WALK,2,G.PATH,{bridge:G.BRIDGE});line(KOI_WALK,1,G.STONE,{bridge:G.BRIDGE});line([[86,40],[86,41]],1,G.STONE);
 line(BIRDSONG,1,G.PATH,{bridge:G.BRIDGE});line(SHORE_TRAIL,1,G.PATH,{bridge:G.BRIDGE});line(CAMELLIA_TRAIL,1,G.PATH,{bridge:G.BRIDGE});
 line(SERVICE,2,G.GRAVEL);line(SERVICE_WEST,2,G.GRAVEL,{bridge:G.BRIDGE,keep:(v)=>v===G.STONE||v===G.PATH});
-line([[107,66],[113,66]],1,G.STONE);line([[110,66],[110,72],[106,72]],1,G.STONE);line(ROAD_IN,2,G.ROAD);
+line([[107,66],[113,66]],1,G.STONE);line([[110,66],[110,72],[106,72]],1,G.STONE);
+line([[106,66],[102,66]],1,G.STONE);line([[106,72],[103,72],[103,68],[102,68]],1,G.STONE);line([[110,65],[110,61],[107,61],[107,59]],1,G.STONE);
+line(ROAD_IN,2,G.ROAD);
 for(let y=32;y<=36;y++)for(let x=77;x<=83;x++)if((y===32||y===36||x===77||x===83)&&onLand(get(x,y)))set(x,y,G.RAIL);
 const r0=stream(seed,'boulders');
 for(let i=0;i < 26;i++){const x=60 + Math.floor(rnd(r0)* 20),y=55 + Math.floor(rnd(r0)* 16);if(get(x,y)===G.GRASS)set(x,y,G.ROCK);}

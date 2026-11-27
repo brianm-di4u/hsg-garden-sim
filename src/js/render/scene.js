@@ -1,6 +1,6 @@
 import {W,H,G,isWalkway,isPaved} from '../sim/world.js';
 import * as sim from '../sim/sim.js';
-import {PEOPLE,ITEMS,PLANTS,inEvent,yd} from '../sim/data.js';
+import {PEOPLE,ITEMS,PLANTS,SIGNS,inEvent,yd} from '../sim/data.js';
 import {palette,LIGHT,NIGHT,SIGN_FONT,rgba,mix,shade,SURFACE_SHADER_CONFIG,LIGHTING_CONFIG,WINDOW_ANCHORS} from './palette.js';
 import {cached,drawGround,drawBuilding,signText,personSprite,treeSprite,objSprite,iconCanvas,clearArt,tulipTagCanvas} from './art.js';
 import {ART,img as artImg} from './assets.js';
@@ -155,8 +155,9 @@ const night=dark>LIGHTING_CONFIG.litDarkness||(hrs.mode==='lights'&&S.time>=LIGH
 const sw=gm.switchOn,swRad=sw?(R.reduced?999:(sw.t/sw.max)*28):999;
 const swLit=(x,y)=>!sw||Math.hypot(x+0.5-sw.x,y+0.5-sw.y)<=swRad;
 const list=[],beacons=[],pl=S.player;
+R.unreadSigns=[];
 for(const[k,o] of Object.entries(S.objs)){const[x,y]=k.split(',').map(Number);if(inView(x,y))list.push(objEntry(ctx,gm,o,x,y,P,u,pl,d,yr,now,night,beacons,swLit));}
-for(const f of gm.world.fixed)if(inView(f.x,f.y))list.push(fixedEntry(ctx,gm,f,P,u));
+for(const f of gm.world.fixed)if(inView(f.x,f.y))list.push(fixedEntry(ctx,gm,f,P,u,now));
 for(const l of gm.world.lamps)if(l.post&&inView(Math.floor(l.x),Math.floor(l.y))){
 const sp=GA.bollardSprite(u,night);
 list.push({y:l.y+0.05,sh:[l.x,l.y+0.04,0.16,0.7],d:()=>ctx.drawImage(sp.c,l.x*u+sp.ox,(l.y+0.05)*u+sp.oy)});
@@ -404,8 +405,27 @@ for(const o of S.orders)if(!o.done&&o.zone)zs.add(o.zone);
 if(S.wedding&&!S.wedding.setup)zs.add(S.wedding.venue==='chapel'?'chapel':S.wedding.venue==='koi'?'pinewind':'welcome');
 return zs;
 }
-function fixedEntry(ctx,gm,f,P,u){
+function fixedEntry(ctx,gm,f,P,u,now=0){
 const sp=PA.propSprite(f.t,u,f.x,f.y);
+if(f.t==='sign'){
+const def=SIGNS[f.k],unread=!!(def&&def.facts.some((fid)=>!gm.S.almanac.includes(fid)));
+if(unread)R.unreadSigns.push(f.k);
+if(!sp&&PA.PROP[f.t])noteFallback(f.t);
+return {y:f.y+0.95,d:()=>{
+if(sp)drawSp(ctx,sp,(f.x+0.5)*u,(f.y+0.9)*u);
+else ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u);
+if(unread){
+const sc=R.reduced?1:(0.92+0.1*Math.sin(now/650+f.x));
+const gx=(f.x+0.84)*u,gy=(f.y-0.12)*u,r=u*0.24*sc;
+ctx.save();
+ctx.fillStyle='#1f3326';ctx.strokeStyle='#f2efe4';ctx.lineWidth=Math.max(1.2,u*0.03);
+ctx.beginPath();ctx.arc(gx,gy,r*0.95,0,7);ctx.fill();ctx.stroke();
+ctx.fillStyle='#f4c542';
+ctx.beginPath();ctx.moveTo(gx,gy-r*0.72);ctx.lineTo(gx+r*0.32,gy-r*0.22);ctx.lineTo(gx+r*0.72,gy);ctx.lineTo(gx+r*0.32,gy+r*0.22);ctx.lineTo(gx,gy+r*0.72);ctx.lineTo(gx-r*0.32,gy+r*0.22);ctx.lineTo(gx-r*0.72,gy);ctx.lineTo(gx-r*0.32,gy-r*0.22);ctx.closePath();ctx.fill();
+ctx.restore();
+}
+}};
+}
 if(sp){const bx=(f.x+0.5)*u,by=(f.y+0.9)*u;return {y:f.y+0.95,d:()=>drawSp(ctx,sp,bx,by)};}
 if(PA.PROP[f.t])noteFallback(f.t);
 if(f.t==='fingerpost'){
@@ -804,6 +824,22 @@ if(hit(117,1,120,89)){
 rail(118.88,1.5,118.88,47.85);rail(118.88,50.15,118.88,87.5);
 for(const gy of [47.85,50.15]){fr(118.68,gy-0.34,0.4,0.46,'#8d8576');fr(118.68,gy-0.34,0.16,0.44,'#beb7a6');fr(118.62,gy-0.4,0.52,0.1,'#d4cdbc');}
 fr(118.8,48.05,0.14,1.9,'#6c4b2e');fr(118.8,48.05,0.05,1.9,'#b89262');fr(118.78,48.88,0.18,0.24,'#e0b048');
+}
+const kerb=(kx,ky,c1='#9e9684',c2='#c9c1ae')=>{g.fillStyle='rgba(24,20,14,0.22)';g.beginPath();g.ellipse(kx+0.04,ky+0.06,0.24,0.14,0,0,7);g.fill();g.fillStyle=c1;g.beginPath();g.ellipse(kx,ky,0.22,0.13,0,0,7);g.fill();g.fillStyle=c2;g.beginPath();g.ellipse(kx-0.05,ky-0.03,0.12,0.06,0,0,7);g.fill();};
+if(hit(58,20,68,31)){
+for(const[kx,ky] of [[58.85,29.55],[61.9,29.55]]){kerb(kx,ky);g.fillStyle='#4b7537';g.beginPath();g.ellipse(kx,ky+0.14,0.18,0.08,0,0,7);g.fill();}
+for(const[sx,sy] of [[61.6,22.3],[62.9,22.0],[64.2,21.7],[65.5,21.4]]){kerb(sx,sy,'#948b78','#c2b8a3');g.fillStyle='#c85a3a';g.beginPath();g.arc(sx+0.18,sy-0.1,0.065,0,7);g.fill();g.fillStyle='#f2efe4';g.beginPath();g.arc(sx+0.16,sy-0.11,0.02,0,7);g.fill();}
+}
+if(hit(69,56,75,61)){
+for(const[kx,ky] of [[73.3,57.15],[70.4,59.65]]){kerb(kx,ky,'#7d786e','#ada799');g.fillStyle='#4f763a';g.beginPath();g.ellipse(kx-0.06,ky-0.08,0.14,0.07,-0.2,0,7);g.fill();}
+for(const[lx,ly] of [[72.6,57.6],[71.8,58.2],[71.1,58.8]]){g.fillStyle='#c4522a';g.beginPath();g.ellipse(lx,ly,0.07,0.04,0.4,0,7);g.fill();}
+}
+if(hit(37,48,42,53)){
+for(const[kx,ky] of [[38.5,51.25],[40.6,50.55]])kerb(kx,ky,'#7c5a38','#a67f54');
+for(const[px,py,c] of [[38.9,50.8,'#e26b7c'],[39.8,50.2,'#f2c4cc'],[38.4,49.6,'#f4f0ea']]){g.fillStyle=c;g.beginPath();g.arc(px,py,0.06,0,7);g.fill();}
+}
+if(hit(58,70,62,73)||hit(13,45,16,48)){
+for(const[kx,ky] of [[59.2,71.4],[60.8,71.4],[13.5,46.6],[15.2,46.6]])kerb(kx,ky,'#8d8678','#bdb6a6');
 }
 g.restore();
 }

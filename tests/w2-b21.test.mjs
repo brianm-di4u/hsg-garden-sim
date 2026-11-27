@@ -125,4 +125,95 @@ export const tests = [
       t.equal((await t.state()).modal, null, 'pressing M again toggles Brochure Map closed');
     },
   },
+  {
+    name: 'W2-S5-02: Maintenance Yard exit walkway triangle, Day-1 west breadcrumb arc & Ruth/George cues, off-loop trailhead framing, and unread plaque quill glint',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Frame 1 on Day 1: Maintenance Yard walkway triangle reaches both west & north framed exits;
+      //    3-item starter breadcrumb arc pulls west along SERVICE_WEST; George spawns on Welcome Plaza east edge (92,50); Ruth cues west exit.
+      const s0 = await garden(t, { seed: 3, day: 0, at: 'board', time: 360 });
+      await t.waitForStable();
+      const yardCheck = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, w = gm.world, gAt = (x, y) => w.g[y * 120 + x];
+        const westExitPath = [[106, 66], [104, 66], [102, 66]].every(([x, y]) => gAt(x, y) === 14);
+        const storageWestPath = [[106, 72], [103, 72], [103, 68], [102, 68]].every(([x, y]) => gAt(x, y) === 14);
+        const northExitPath = [[110, 65], [110, 61], [107, 61], [107, 59]].every(([x, y]) => gAt(x, y) === 14);
+        const keepGravel = gAt(103, 67) === 18 && gAt(106, 60) === 18;
+        const crumbs = [[104, 67], [100, 67], [95, 67]].map(([x, y]) => !!gm.S.litter[`${x},${y}`]);
+        const sc = window.__gwScene;
+        const viewX0 = sc.R.cam.x, viewX1 = sc.R.cam.x + sc.R.cssW / sc.R.ts;
+        const crumb0InFrame1 = 104.5 >= viewX0 && 104.5 <= viewX1;
+        const george = gm.S.peafowl.find((b) => b.id === 'george');
+        return { westExitPath, storageWestPath, northExitPath, keepGravel, crumbs, crumb0InFrame1, george: george ? [Math.floor(george.x), Math.floor(george.y - 0.1)] : null };
+      });
+      t.equal(yardCheck.westExitPath, true, 'Barn walkway connects west to framed split-rail West Gate');
+      t.equal(yardCheck.storageWestPath, true, 'Lights Storage walkway connects to framed split-rail West Gate');
+      t.equal(yardCheck.northExitPath, true, 'Barn/Greenhouse walkway connects north to framed split-rail North Gate');
+      t.equal(yardCheck.keepGravel, true, 'surrounding yard gravel tiles (103,67) & (106,60) stay intact');
+      t.equal(yardCheck.crumbs, [true, true, true], 'Day-1 spawns 3-item starter breadcrumb arc west along SERVICE_WEST');
+      t.equal(yardCheck.crumb0InFrame1, true, 'first west breadcrumb sits immediately inside Frame 1');
+      t.equal(yardCheck.george, [92, 50], 'George spawns on Welcome Plaza east edge (92,50) on Day 1');
+      if (t.viewport === 'desktop') await t.shot('w2-b21-yard-frame1');
+
+      // Ruth's Day-1 dialogue explicitly directs player west past fingerpost and signs north for Parking & Chapel.
+      const rTalk = await t.game('act', 'talk', 'ruth');
+      t.expect(rTalk.lines.some((l) => /west gate.*fingerpost.*Welcome Center.*Parking and Anthony Chapel/i.test(l)),
+        `Ruth Day-1 dialogue orients west exit & north exit (${rTalk.lines.join(' | ')})`);
+      await t.game('act', 'closeAll');
+
+      // 2) Off-loop trailhead framing pixels baked cleanly at TREEHOUSE_WALK / Fairy fork (64.2,21.7) and Camellia (38.9,50.8).
+      const thCheck = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene;
+        const sample = (wx, wy, pred) => {
+          gm.S.player.x = wx; gm.S.player.y = wy; sc.snapCamera(gm); window.__game.act('render');
+          const CHUNK = 16, u = sc.R.cu, cx = Math.floor(wx / CHUNK), cy = Math.floor(wy / CHUNK);
+          const key = [...sc.R.chunks.keys()].find((k) => k.includes(`|${cx},${cy}|`) && k.endsWith('|1|0'));
+          const ch = key ? sc.R.chunks.get(key) : null;
+          if (!ch) return 0;
+          const x0 = Math.max(0, Math.round((wx - 0.35 - cx * CHUNK) * u)), y0 = Math.max(0, Math.round((wy - 0.35 - cy * CHUNK) * u));
+          const d = ch.getContext('2d').getImageData(x0, y0, Math.round(u * 0.7), Math.round(u * 0.7)).data;
+          let hits = 0;
+          for (let i = 0; i < d.length; i += 4) if (pred(d[i], d[i + 1], d[i + 2])) hits++;
+          return hits;
+        };
+        const fairyAccent = sample(64.2, 21.7, (r, g, b) => r > 170 && r > g + 50 && g > b + 10);
+        const camelliaPetal = sample(38.9, 50.8, (r, g, b) => r > 195 && b > 105 && r > g + 40);
+        return { fairyAccent, camelliaPetal };
+      });
+      t.expect(thCheck.fairyAccent >= 4, `Fairy Village fork stepping-stone & toadstool framing renders (${thCheck.fairyAccent} px)`);
+      t.expect(thCheck.camelliaPetal >= 3, `Camellia Trailhead petal & timber kerb framing renders (${thCheck.camelliaPetal} px)`);
+
+      // 3) Unread landmark plaque renders parchment-quill glint and clears once logged to S.almanac!
+      await garden(t, { seed: 3, day: 0, at: 'gate', time: 700 });
+      await t.waitForStable();
+      const glintCheck = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene;
+        const sign = gm.world.fixed.find((f) => f.t === 'sign' && f.k === 'bonsai');
+        gm.S.almanac = [];
+        gm.S.player.x = sign.x + 0.5; gm.S.player.y = sign.y + 1.9; gm.S.player.face = 'up';
+        sc.snapCamera(gm);
+        const countGold = () => {
+          window.__game.act('render');
+          const c = sc.R.canvas, ctx = c.getContext('2d'), u = sc.R.u;
+          const sx = Math.round((sign.x + 0.84 - sc.R.cam.x) * u), sy = Math.round((sign.y - 0.12 - sc.R.cam.y) * u), r = Math.max(6, Math.round(u * 0.3));
+          const d = ctx.getImageData(Math.max(0, sx - r), Math.max(0, sy - r), r * 2, r * 2).data;
+          let gold = 0;
+          for (let i = 0; i < d.length; i += 4) if (d[i] > 215 && d[i + 1] > 170 && d[i + 2] < 110) gold++;
+          return gold;
+        };
+        const goldBefore = countGold();
+        const unreadBefore = (sc.R.unreadSigns || []).includes('bonsai');
+        window.__game.act('useAt', sign.x, sign.y); // reads plaque -> logs g-bonsai to S.almanac
+        window.__game.act('closeAll');
+        const goldAfter = countGold();
+        const unreadAfter = (sc.R.unreadSigns || []).includes('bonsai');
+        return { goldBefore, unreadBefore, goldAfter, unreadAfter, hasFact: gm.S.almanac.includes('g-bonsai') };
+      });
+      t.equal(glintCheck.unreadBefore, true, 'unread bonsai plaque flagged in R.unreadSigns');
+      t.expect(glintCheck.goldBefore >= 8, `unread plaque renders warm gold/parchment quill glint (${glintCheck.goldBefore} px)`);
+      t.equal(glintCheck.hasFact, true, 'reading plaque logs g-bonsai to S.almanac');
+      t.equal(glintCheck.unreadAfter, false, 'read plaque clears from R.unreadSigns');
+      t.expect(glintCheck.goldAfter < glintCheck.goldBefore, `quill glint clears once plaque is read (${glintCheck.goldBefore} -> ${glintCheck.goldAfter})`);
+    },
+  },
 ];

@@ -83,6 +83,7 @@ if(S.day % D.YEAR_DAYS < D.yd('sp',14))S.beds[k]={p:'tulip',c:tulipDesignFor(gm,
 for(const k of gm.bedTiles)S.mulch[k]=-Math.floor(rnd(r)* 70);
 for(const k of gm.lawnTiles)if(rnd(r)< 0.4)S.grass[k]=1;
 for(const k of gm.bedTiles)if(rnd(r)< 0.06)S.weeds[k]=1;
+if(S.day===0)for(const[bx,by]of[[104,67],[100,67],[95,67]])if(!S.litter[key(bx,by)])S.litter[key(bx,by)]='litter';
 }
 const tulipDesignFor=(gm,bed,x,y,year)=>WORLD.tulipDesign(bed,x,y,year);
 export function attach(S){
@@ -854,6 +855,7 @@ const h=hearts(n.pts),sea=cal.season(S);
 if(id==='ruth'){
 const open=S.orders.filter((o)=>!o.done);
 out.lines.push(open.length?`${open.length} order${open.length > 1 ? 's' : ''} still open on the board. ${open[0].title}.`:'Board\'s clear. Take a walk and look for anything I missed.');
+if(S.day===0)out.lines.push('Head out the west gate past the cedar fingerpost for the Welcome Center tulips, Bonsai Garden, and George — the north gate runs to Parking and Anthony Chapel.');
 const hs=ruthHotspot(gm);
 if(hs)out.lines.push(`Hotspot pin: ${hs.name} (${hs.score}/100${hs.issues.length ? ' — ' + hs.issues.join(', ') : ''}).`);
 }
@@ -1117,7 +1119,7 @@ garden.hydrateForRain(gm);
 garden.signatureDaySetup(gm);
 S.daystats={};S.rate={sum:0,n:0};S.rateBonus=0;
 S.visitors=[];S.peafowlInBeds={};gm.volunteers=[];gm.switchOn=null;
-for(const b of S.peafowl){const h=placeOf(gm,b.home);b.mode='peck';b.x=h.x + 0.5;b.y=h.y + 0.9;b.t=10;}
+for(const b of S.peafowl){const h=placeOf(gm,b.home);b.mode='peck';b.x=h.x + 0.5;b.y=h.y + 0.9;b.t=10;if(S.day===0&&b.id==='george'){b.x=92.5;b.y=50.9;b.tx=92.5;b.ty=50.9;b.face='right';}}
 S.attend=crowd.attendance(S);
 S.wedding=first?null:weddingForDay(S.seed,S.day);
 if(S.wedding)S.ys.weddings++;
