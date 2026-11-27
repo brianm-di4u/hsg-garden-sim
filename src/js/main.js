@@ -6,7 +6,7 @@ import { hash } from './sim/rng.js';
 import * as save from './sim/save.js';
 import * as scene from './render/scene.js';
 import * as ui from './ui.js';
-import { play, unlock, suspend, resume, setVolume, audioState, audioContextState } from './audio.js';
+import { play, unlock, suspend, resume, setVolume, audioState, audioContextState, audioList, audioRender } from './audio.js';
 import { artCacheSize, artCacheStats, clearArt, cached, hasCached, iconURL, DYNAMIC_CACHE_CAP } from './render/art.js';
 import { FONT_FAMILIES } from './render/palette.js';
 import { ART, want, allNames, img as artImg } from './render/assets.js';
@@ -53,7 +53,12 @@ function loadSettings() {
   return { text: s.text || 1, motion: s.motion || 'auto', touch: s.touch || 'auto', mute: !!s.mute, volume: s.volume ?? 0.5, contrast: !!s.contrast, gfx: s.gfx === 'simple' ? 'simple' : 'painted', keys };
 }
 function saveSettings() { store(save.SETTINGS_KEY, JSON.stringify(app.settings)); }
-function saveGame() { if (!app.gm || app.saveLocked) return false; return store(save.SAVE_KEY, save.serialize(app.gm.S)); }
+function saveGame() {
+  if (!app.gm || app.saveLocked) return false;
+  const ok = store(save.SAVE_KEY, save.serialize(app.gm.S));
+  if (ok) app.lastSaveAt = Date.now();
+  return ok;
+}
 function readSave() {
   const t = load(save.SAVE_KEY);
   if (!t) return null;
@@ -655,6 +660,8 @@ const hooks = {
     drainEvents(); if (app.ui.scene === 'game' && app.gm) render();
     return r && typeof r === 'object' ? JSON.parse(JSON.stringify(r)) : r;
   },
+  audioList,
+  audioRender,
 };
 window.__game = hooks;
 
@@ -705,6 +712,12 @@ function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) handlePageHide(); else handlePageShow(); });
   window.addEventListener('pagehide', handlePageHide);
   window.addEventListener('pageshow', handlePageShow);
+  window.addEventListener('storage', (e) => {
+    if (e.key !== save.SAVE_KEY || !e.newValue || !app.gm || app.ui.scene !== 'game') return;
+    let newer = true;
+    try { const o = JSON.parse(e.newValue); if (o && typeof o.savedAt === 'number' && app.lastSaveAt && o.savedAt <= app.lastSaveAt) newer = false; } catch { /* external write */ }
+    if (newer) ui.toast('Another tab saved a newer game. Reload to use it, or saving here will replace it.', 'warn');
+  });
   document.getElementById('view').addEventListener('pointerdown', canvasPointer);
   document.getElementById('view').addEventListener('wheel', (e) => { if (app.gm && !app.ui.modal && app.ui.scene === 'game') { app.gm.S.sel = (app.gm.S.sel + (e.deltaY > 0 ? 1 : sim.HOTBAR - 1)) % sim.HOTBAR; e.preventDefault(); } }, { passive: false });
   document.getElementById('app').addEventListener('click', onClick);

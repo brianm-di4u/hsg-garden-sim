@@ -23,10 +23,42 @@ const srcDir = path.join(GAME, 'art-src'), outDir = path.join(GAME, 'assets');
 const only = opt('--only') ? opt('--only').split(',') : null;
 const group = opt('--group');
 const verifyOnly = args.includes('--verify-only');
+const strictAudit = args.includes('--strict');
 const pruneManifest = args.includes('--prune-manifest');
 const spec = JSON.parse(fs.readFileSync(path.join(srcDir, 'art.json'), 'utf8'));
 const manPath = path.join(outDir, 'manifest.json');
 const manifest = fs.existsSync(manPath) ? JSON.parse(fs.readFileSync(manPath, 'utf8')) : {};
+const MAX_ASSETS_BYTES = Math.round(3.1 * 1024 * 1024); // 3.1 MB assets/ cap (W3-S5-05)
+const VISUAL_BLD_TILES = { 'bld-restroom': 3.5, 'bld-carillon': 2 };
+
+function buildingTileWidths() {
+  const out = {};
+  const wf = path.join(GAME, 'src', 'js', 'sim', 'world.js');
+  if (!fs.existsSync(wf)) return out;
+  for (const m of fs.readFileSync(wf, 'utf8').matchAll(/\[\s*'[^']+',\s*'([^']+)',\s*'[^']*',\s*\d+,\s*\d+,\s*(\d+),\s*\d+/g)) {
+    out['bld-' + m[1]] = Number(m[2]);
+  }
+  return out;
+}
+
+function auditArtRules(man, totalBytes) {
+  const errs = [], seenSrc = new Map(), bldTiles = buildingTileWidths();
+  for (const it of spec.items) {
+    if (it.src && seenSrc.has(it.src)) errs.push(`duplicate src PNG "${it.src}": ${seenSrc.get(it.src)} and ${it.name}`);
+    else if (it.src) seenSrc.set(it.src, it.name);
+    if (it.name && it.name.startsWith('bld-')) {
+      const wt = VISUAL_BLD_TILES[it.name] || bldTiles[it.name];
+      const wPx = Math.max(it.w || 0, man[it.name]?.w || 0);
+      if (wt && wPx > Math.round(wt * 112)) errs.push(`${it.name} width ${wPx}px exceeds ${Math.round(wt * 112)}px (${wt} tiles * 112 px/tile)`);
+      const m = man[it.name];
+      if (it.name === 'bld-barn' && m && m.w > 0 && m.h > 0 && (m.h / m.w) < 0.67) {
+        errs.push(`bld-barn aspect ${(m.h / m.w).toFixed(3)} is below 0.67 (${m.w}x${m.h})`);
+      }
+    }
+  }
+  if (totalBytes > MAX_ASSETS_BYTES) errs.push(`total assets/ ${(totalBytes / 1024 / 1024).toFixed(2)} MB exceeds 3.10 MB cap`);
+  return errs;
+}
 
 function expectedNames() {
   const names = new Set();
@@ -77,6 +109,11 @@ if (verifyOnly) {
     else if (m.bytes != null && st.size !== m.bytes) problems.push(`byte mismatch for ${n}: manifest=${m.bytes} disk=${st.size}`);
     if (!(m.w > 0 && m.h > 0)) problems.push(`invalid dimensions in manifest for ${n}: ${m.w}x${m.h}`);
     total += st.size;
+  }
+  const ruleErrs = auditArtRules(manifest, total);
+  for (const e of ruleErrs) {
+    if (strictAudit || e.startsWith('total assets/')) problems.push(e);
+    else console.error('WARN  verify-only (deferred to W2-B16/strict): ' + e);
   }
   if (problems.length) {
     console.error(`FAIL  verify-only (${problems.length} problem(s))`);
@@ -275,6 +312,8 @@ const sorted = Object.fromEntries(Object.keys(manifest).sort().map((k) => [k, ma
 fs.writeFileSync(manPath, JSON.stringify(sorted, null, 1) + '\n');
 const total = Object.values(sorted).reduce((a, m) => a + m.bytes, 0);
 console.log(`  total    ${Object.keys(sorted).length} assets, ${(total / 1024 / 1024).toFixed(2)} MB`);
+const ruleErrs = auditArtRules(sorted, total);
+for (const e of ruleErrs) { console.error('  FAIL     ' + e); failed++; }
 
 // Review sheet of this run's group (or everything): each asset on a checkerboard, labelled.
 const names = Object.keys(sorted).filter((n) => (!group || n.startsWith(group)) && (!only || only.includes(n) || spec.items.some((i) => only.includes(i.name) && i.split && i.split.includes(n))));
