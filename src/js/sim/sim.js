@@ -13,7 +13,7 @@ export const { key, count, matches, addItem, removeItem, selected, swapSlots, gr
 export const { season, dayOfSeason, yearNo, clock, clockOf, dateLabel, realDate, hours, isOpen, shopOpen, darkness, doy, eventsAround } = cal;
 export const { zoneStats, plantLook, bedLook, tulipProgress, needsPrune, forecastDay, hydrateForRain } = garden;
 export const { phase, canInstall, counts, pieceState, lit, SHOWS } = disp;
-export const { goals, progressText } = orders;
+export const { goals, progressText, onboardingRung } = orders;
 export const { visitorLook, peafowlAt, attendance, livePulse, lowestVisitorZone } = crowd;
 export const { tulipDesign } = WORLD;
 export function moveToHotbar(S, fromIdx) {

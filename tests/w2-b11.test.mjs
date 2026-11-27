@@ -316,4 +316,47 @@ export const tests = [
       t.equal((await t.state()).energy, 65, 'next day allows fresh once-per-day +5 bench rest');
     },
   },
+  {
+    name: 'W1-S4-03: 5-rung Gradual Onboarding Ladder stages zones & verbs from Day 1 -> Day 2 -> Days 3-6 -> Days 7-14 -> Spring 15+ while keeping all 8 tools owned',
+    viewports: ['desktop'],
+    async run(t) {
+      const FAR_ZONES = new Set(['southern', 'children', 'canopy', 'perry', 'hixson', 'woods']);
+      const MID_ZONES = new Set(['welcome', 'cafe', 'pavilion', 'lawn', 'pinewind', 'chapel', null]);
+
+      // Rung 1 (Day 1 / day: 0): all 8 tools owned (CD-WF6-01), 3 starter orders in Welcome/near ring, Ruth visible at barn.
+      let s = await garden(t, { seed: 7, day: 0, at: 'board', time: 360 });
+      t.equal(s.onboardingRung, 1, 'Day 1 is onboarding Rung 1');
+      t.equal(s.invSlots.slice(0, 8).filter(Boolean).length, 8, 'all 8 tools remain owned from Day 1 (CD-WF6-01)');
+      t.equal(s.orders.length, 3, 'Rung 1 constrains Day 1 to 3 starter orders');
+      t.expect(s.orders.every((o) => !FAR_ZONES.has(o.zone) && o.zone !== 'lawn'), `Rung 1 keeps orders near Welcome/yard (${s.orders.map((o) => o.id).join(', ')})`);
+
+      // Rung 2 (Day 2 / day: 1): near-ring <= 4 orders, zero far zones.
+      s = await garden(t, { seed: 7, day: 1, at: 'board', time: 360 });
+      t.equal(s.onboardingRung, 2, 'Day 2 is onboarding Rung 2');
+      t.expect(s.orders.length >= 3 && s.orders.length <= 4, `Rung 2 generates 3-4 near-ring orders (got ${s.orders.length})`);
+      t.expect(s.orders.every((o) => !FAR_ZONES.has(o.zone)), 'Rung 2 excludes far-peninsula zones');
+
+      // Rung 3 (Days 3-6 / day: 2..5): expands to Promenade/Lawn/Pine Wind (mid-ring, up to 5 orders), still deferring Hixson feeders, Fairy Village, Perry, Canopy, Southern, Woods!
+      for (const d of [2, 4, 5]) {
+        s = await garden(t, { seed: 11, day: d, at: 'board', time: 360 });
+        t.equal(s.onboardingRung, 3, `day ${d} is onboarding Rung 3`);
+        t.expect(s.orders.length >= 4 && s.orders.length <= 5, `day ${d} Rung 3 board has 4-5 orders (got ${s.orders.length})`);
+        t.expect(s.orders.every((o) => MID_ZONES.has(o.zone)), `day ${d} Rung 3 stays strictly inside mid-ring zones (${s.orders.map((o) => o.id).join(', ')})`);
+        t.equal(s.orders.some((o) => o.type === 'feeders' || o.type === 'fairy' || o.type === 'invasive'), false, `day ${d} Rung 3 defers far Hixson feeders / Fairy Village / woods privet`);
+      }
+
+      // Rung 4 (Days 7-14 / day: 6..13): full peninsula unlocks (feeders & fairy enter the board cleanly).
+      s = await garden(t, { seed: 11, day: 6, at: 'board', time: 360 });
+      t.equal(s.onboardingRung, 4, 'day 6 (Day 7) reaches onboarding Rung 4');
+      t.expect(s.orders.some((o) => o.type === 'feeders' || o.type === 'fairy'), `Rung 4 unlocks far-peninsula Hixson feeders & Fairy Village (${s.orders.map((o) => o.id).join(', ')})`);
+
+      // Rung 5 (Spring 15+ / day >= 14): seasonal bed turnover & display logistics layer cleanly.
+      s = await garden(t, { seed: 11, day: yd('sp', 20), at: 'board', time: 360 });
+      t.equal(s.onboardingRung, 5, 'Spring 20 reaches onboarding Rung 5 (full seasonal calendar)');
+      t.expect(s.orders.some((o) => o.type === 'plantAnnuals'), `Rung 5 layers seasonal annual turnover (${s.orders.map((o) => o.id).join(', ')})`);
+      s = await garden(t, { seed: 11, day: yd('fa', 8), at: 'board', time: 360 });
+      t.equal(s.onboardingRung, 5, 'Fall 8 is Rung 5');
+      t.expect(s.orders.some((o) => o.type === 'install'), `Rung 5 layers Holiday Lights install logistics (${s.orders.map((o) => o.id).join(', ')})`);
+    },
+  },
 ];

@@ -7,6 +7,14 @@ import { zoneStats, needsPrune, bedLook, tulipProgress } from './garden.js';
 import { phase, counts } from './displays.js';
 const visitorZones = ZONES.filter((z) => z.visitor && !['woods', 'hixson', 'parking'].includes(z.id));
 const nearRingZones = ZONES.filter((z) => ['welcome', 'cafe', 'pavilion', 'pinewind', 'chapel'].includes(z.id));
+const midRingZones = ZONES.filter((z) => ['welcome', 'cafe', 'pavilion', 'lawn', 'pinewind', 'chapel'].includes(z.id));
+export function onboardingRung(S) {
+  if (S.day <= 0) return 1;
+  if (S.day === 1) return 2;
+  if (S.day <= 5) return 3;
+  if (S.day < D.yd('sp', 15)) return 4;
+  return 5;
+}
 const zoneName = (id) => (ZONES.find((z) => z.id === id) || {}).name || '';
 function order(type, zone, n, extra = {}) {
   const T = D.ORDER_TYPES[type];
@@ -52,8 +60,10 @@ function starterOrders(gm, z, r) {
 }
 export function generate(gm) {
   const S = gm.S, d = doy(S), sea = season(S), yr = yearNo(S), h = hours(S), r = stream(S.seed, 'orders', S.day), z = zoneStats(gm);
-  if (S.day <= 1) return starterOrders(gm, z, r);
-  const urgent = [], upkeep = [], per = (fn) => visitorZones.map((Z) => ({ id: Z.id, v: fn(z[gm.zoneIdx[Z.id]], Z) })).filter((e) => e.v > 0).sort((a, b) => b.v - a.v);
+  const rung = onboardingRung(S);
+  if (rung <= 2) return starterOrders(gm, z, r);
+  const activeZones = rung === 3 ? midRingZones : visitorZones;
+  const urgent = [], upkeep = [], per = (fn) => activeZones.map((Z) => ({ id: Z.id, v: fn(z[gm.zoneIdx[Z.id]], Z) })).filter((e) => e.v > 0).sort((a, b) => b.v - a.v);
   if (S.wedding && !S.wedding.setup) urgent.push(order('wedding', null, 1, { title: `Set up the wedding at ${S.wedding.name} by ${S.wedding.at === 840 ? '2:00 PM' : '4:00 PM'}`, venue: S.wedding.venue }));
   if (S.freezeTonight) { const tb = gm.world.beds.filter((bed) => bed.tiles.some(([x, y]) => S.beds[key(x, y)]?.p === 'tulip')).length; if (tb > 0) urgent.push(order('cover', null, tb, { title: 'Hard freeze tonight: cover tulip beds with frost cloth' })); }
   for (const show of ['fall', 'hl']) {
@@ -78,7 +88,7 @@ export function generate(gm) {
   const pr = top(per((s) => s.shaggy)); if (pr) upkeep.push(order('prune', pr.id, Math.min(5, pr.v)));
   const limbs = Object.values(S.objs).filter((o) => o.t === 'limb').length; if (limbs) urgent.push(order('debris', null, Math.min(10, limbs), { title: 'Clear storm debris from the grounds' }));
   const privet = Object.values(S.objs).filter((o) => o.t === 'plant' && o.k === 'privet').length;
-  if (privet >= 3 && (sea === 'wi' || rnd(r) < 0.3)) upkeep.push(order('invasive', null, Math.min(3, privet), { title: 'Cut out invasive privet in the woods' }));
+  if (rung >= 4 && privet >= 3 && (sea === 'wi' || rnd(r) < 0.3)) upkeep.push(order('invasive', null, Math.min(3, privet), { title: 'Cut out invasive privet in the woods' }));
   if ((sea === 'su' || (sea === 'sp' && (d % 28) > 20)) && S.weather !== 'rain' && S.weather !== 'storm') {
     const thirsty = per((s) => (s.dry > 0 && s.waterable > 0 ? s.dry : 0));
     if (thirsty.length) { const ask = Math.min(6, thirsty[0].v + 2, z[gm.zoneIdx[thirsty[0].id]].waterable); if (ask > 0) upkeep.push(order('water', thirsty[0].id, ask)); }
@@ -86,10 +96,17 @@ export function generate(gm) {
   if (h.mode !== 'closed' || sea !== 'wi') upkeep.push(order('bonsai', 'welcome', gm.bonsai.length, { title: 'Water the bonsai (Weyerhaeuser Bonsai Garden)' }));
   const pondLeaves = gm.pondTiles.filter((k) => S.leaves[k]).length; if (pondLeaves >= 2) upkeep.push(order('koi', 'pinewind', pondLeaves));
   const trackLeaves = gm.railTiles.filter((k) => S.leaves[k]).length; if (trackLeaves >= 2 && h.mode !== 'closed') upkeep.push(order('track', 'cafe', trackLeaves));
-  if (S.day - (S.feedersDay ?? -99) >= 5) upkeep.push(order('feeders', 'hixson', gm.feeders.length));
-  if (S.fairy !== sea + yr) upkeep.push(order('fairy', 'children', 1));
-  const out = [...urgent], pool = upkeep.slice();
-  while (out.length < 6 && pool.length) { const o = pool.splice(pool.length > 2 && rnd(r) < 0.35 ? Math.floor(rnd(r) * pool.length) : 0, 1)[0]; if (!out.some((x) => x.id === o.id)) out.push(o); }
+  if (rung >= 4 && S.day - (S.feedersDay ?? -99) >= 5) upkeep.push(order('feeders', 'hixson', gm.feeders.length));
+  if (rung >= 4 && S.fairy !== sea + yr) upkeep.push(order('fairy', 'children', 1));
+  if (rung === 3 && urgent.length + upkeep.length < 5) {
+    for (const [type, fn, minV, cap] of [['mulch', (s) => s.staleMulch, 2, 8], ['weed', (s) => s.weeds, 1, 8], ['prune', (s) => s.shaggy, 1, 5], ['mow', (s) => s.grass, 3, 12]]) {
+      if (urgent.length + upkeep.length >= 5) break;
+      const list = per(fn);
+      if (list[1] && list[1].v >= minV && !upkeep.some((x) => x.id === type + ':' + list[1].id)) upkeep.push(order(type, list[1].id, Math.min(cap, list[1].v)));
+    }
+  }
+  const out = [...urgent], pool = upkeep.slice(), maxOrders = rung === 3 ? 5 : 6;
+  while (out.length < maxOrders && pool.length) { const o = pool.splice(pool.length > 2 && rnd(r) < 0.35 ? Math.floor(rnd(r) * pool.length) : 0, 1)[0]; if (!out.some((x) => x.id === o.id)) out.push(o); }
   return out;
 }
 export function record(gm, type, zone, n = 1) {
