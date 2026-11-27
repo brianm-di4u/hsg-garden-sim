@@ -216,4 +216,128 @@ export const tests = [
       t.expect(glintCheck.goldAfter < glintCheck.goldBefore, `quill glint clears once plaque is read (${glintCheck.goldBefore} -> ${glintCheck.goldAfter})`);
     },
   },
+  {
+    name: 'W2-S5-03: Perry wildflower corners, Koi bench + vista pan (reduced-motion-safe), upgraded falls/brides/grooms/Klipsch acoustic stone, and Camellia/Southern plaques',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Perry Wildflower Overlook softened corner pockets + 2 lake benches + 1 Koi Pond Meadow bench [74,66] = 8 total benches.
+      await garden(t, { seed: 7, day: yd('su', 12), at: 'perry', time: 720 });
+      await t.waitForStable();
+      const perryRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, w = gm.world;
+        const allCorners = [[9, 41], [15, 41], [9, 47], [15, 47]];
+        const westCorners = [[9, 41], [9, 47]];
+        const cornersSoftened = allCorners.every(([x, y]) => w.g[y * 120 + x] !== 14);
+        const cornersWild = westCorners.every(([x, y]) => w.g[y * 120 + x] === 0 && gm.S.objs[`${x},${y}`]?.k === 'wildflower');
+        const benches = w.fixed.filter((f) => f.t === 'bench');
+        const hasKoiBench = benches.some((b) => b.x === 74 && b.y === 66);
+        const hasPerry2 = benches.filter((b) => b.x <= 15 && b.y >= 41 && b.y <= 47).length === 2;
+        return { cornersSoftened, cornersWild, benchCount: benches.length, hasKoiBench, hasPerry2 };
+      });
+      t.equal(perryRes.cornersSoftened, true, 'all 4 Perry Overlook outer corners softened off G.STONE slab');
+      t.equal(perryRes.cornersWild, true, 'Perry Overlook lakeside corner pockets ([9,41], [9,47]) hold wildflowers');
+      t.equal(perryRes.hasPerry2, true, 'Perry Overlook keeps 2 lake-facing benches ([10,43], [10,45])');
+      t.equal(perryRes.hasKoiBench, true, 'Koi Pond Meadow bench placed at [74,66]');
+      t.equal(perryRes.benchCount, 8, 'total scenic benches = 8 (5 trail + 2 Perry + 1 Koi Pond Meadow)');
+      if (t.viewport === 'desktop') await t.shot('w2-b21-perry-corners');
+
+      // 2) Bench rest triggers +5 energy once/day total, seasonal flavor, and reduced-motion-safe vista pan.
+      await t.game('setState', { energy: 60 });
+      await standBy(t, 10, 43);
+      await t.game('act', 'interact');
+      const vistaFull = await t.page.evaluate(() => {
+        const sc = window.__gwScene, gm = window.__gwApp.gm;
+        const v = sc.R.vista;
+        if (v) v.t0 = performance.now() - v.ms * 0.5;
+        sc.camera(gm);
+        return { active: !!sc.R.vista, ox: sc.R.vista ? +sc.R.vista.ox.toFixed(2) : 0, energy: gm.S.energy, toast: window.__game.getState().toasts.slice(-1)[0] || '' };
+      });
+      t.equal(vistaFull.energy, 65, 'Perry bench rest restores +5 energy once/day');
+      t.equal(vistaFull.active, true, 'bench rest initiates gentle vista pan');
+      t.expect(vistaFull.ox < -2.0, `full-motion Perry vista pans smoothly west over Lake Hamilton (ox=${vistaFull.ox})`);
+      t.expect(/Lake Hamilton.*Perry Overlook/i.test(vistaFull.toast), `Perry bench emits summer seasonal flavor ("${vistaFull.toast}")`);
+
+      // In reduced motion, vista pan applies ZERO camera sliding offset!
+      const vistaReduced = await t.page.evaluate(() => {
+        const sc = window.__gwScene, gm = window.__gwApp.gm;
+        const prev = sc.R.reduced;
+        sc.R.reduced = true;
+        sc.startVista(-3.2, 0, 2200);
+        sc.R.vista.t0 = performance.now() - 1100;
+        sc.camera(gm);
+        const out = { ox: sc.R.vista.ox, oy: sc.R.vista.oy, reduced: sc.R.vista.reduced };
+        sc.R.reduced = prev;
+        sc.R.vista = null;
+        return out;
+      });
+      t.equal(vistaReduced, { ox: 0, oy: 0, reduced: true }, 'reduced-motion vista pan applies zero camera sliding');
+
+      // Koi Pond bench on same day gives 0 additional energy (once/day total cap per CD-WF1-06) + Koi seasonal flavor.
+      await standBy(t, 74, 66);
+      await t.game('act', 'interact');
+      const koiState = await t.state();
+      t.equal(koiState.energy, 65, 'Koi bench on same day enforces strict once/day +5 cap (CD-WF1-06)');
+      t.expect(/Koi Pond Meadow.*Already rested on a bench today/i.test(koiState.toasts.slice(-1)[0] || ''), 'Koi bench gives Koi seasonal flavor + cap note');
+
+      // 3) Upgraded waterfalls (g-pinewind / g-children), Bride's Hall, Groom's Quarters, and Klipsch acoustic center stone ([52,44], g-klipsch).
+      const lmRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        gm.S.almanac = [];
+        const falls = gm.world.fixed.filter((f) => f.t === 'falls');
+        const pwFall = falls.find((f) => f.y > 40);
+        const kidFall = falls.find((f) => f.y <= 40);
+        const touch = (x, y) => { window.__game.act('useAt', x, y); return window.__game.getState().toasts.slice(-1)[0] || ''; };
+        const pwToast = touch(pwFall.x, pwFall.y);
+        const kidToast = touch(kidFall.x, kidFall.y);
+        const brides = gm.world.buildings.find((b) => b.id === 'brides');
+        const grooms = gm.world.buildings.find((b) => b.id === 'grooms');
+        const bridesToast = touch(brides.x + 1, brides.y + brides.h - 1);
+        const groomsToast = touch(grooms.x + 1, grooms.y + grooms.h - 1);
+        const ac = gm.world.fixed.find((f) => f.t === 'acoustic' && f.k === 'klipsch');
+        const acBlocked = ac ? window.__game.act('blocked', ac.x, ac.y) : true;
+        // Stand directly on acoustic center stone to verify player-tile fallback too!
+        gm.S.player.x = ac.x + 0.5; gm.S.player.y = ac.y + 0.9; gm.S.player.face = 'down';
+        const acPrompt = window.__game.act('describe');
+        window.__game.act('interact');
+        const acToast = window.__game.getState().toasts.slice(-1)[0] || '';
+        return {
+          pwToast, kidToast, bridesToast, groomsToast, acPos: [ac.x, ac.y], acBlocked, acPrompt, acToast,
+          hasPinewind: gm.S.almanac.includes('g-pinewind'),
+          hasChildren: gm.S.almanac.includes('g-children'),
+          hasKlipsch: gm.S.almanac.includes('g-klipsch'),
+        };
+      });
+      t.expect(/Pine Wind Falls:.*12-foot/i.test(lmRes.pwToast) && lmRes.hasPinewind, `Pine Wind waterfall emits seasonal observation & logs g-pinewind ("${lmRes.pwToast}")`);
+      t.expect(/Adventure Garden Falls:.*12-foot/i.test(lmRes.kidToast) && lmRes.hasChildren, `Children's waterfall emits seasonal observation & logs g-children ("${lmRes.kidToast}")`);
+      t.expect(lmRes.bridesToast.length > 35 && /Millsap Bride's Hall:/.test(lmRes.bridesToast), `Bride's Hall upgraded beyond 2-word stub ("${lmRes.bridesToast}")`);
+      t.expect(lmRes.groomsToast.length > 35 && /Evans Groom's Quarters:/.test(lmRes.groomsToast), `Groom's Quarters upgraded beyond 2-word stub ("${lmRes.groomsToast}")`);
+      t.equal(lmRes.acPos, [52, 44], 'Klipsch acoustic center stone placed at [52,44]');
+      t.equal(lmRes.acBlocked, false, 'Klipsch acoustic center stone is walkable');
+      t.equal(lmRes.acPrompt, 'Listen: Klipsch Amphitheater stone', 'standing on Klipsch stone prompts Listen via player-tile fallback');
+      t.expect(/Klipsch Amphitheater center stone:/.test(lmRes.acToast) && lmRes.hasKlipsch, `Klipsch center stone emits seasonal acoustic note & logs g-klipsch ("${lmRes.acToast}")`);
+
+      // 4) Verified plaques for Camellia Trail (g-camellias) and Southern Inspiration Garden (g-azaleas / g-44acres).
+      const plRes = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm;
+        gm.S.almanac = [];
+        const cam = gm.world.fixed.find((f) => f.t === 'sign' && f.k === 'camellia');
+        const sou = gm.world.fixed.find((f) => f.t === 'sign' && f.k === 'southern');
+        window.__game.act('useAt', cam.x, cam.y);
+        const camTxt = document.querySelector('#screen')?.textContent || '';
+        window.__game.act('closeAll');
+        window.__game.act('useAt', sou.x, sou.y);
+        const souTxt = document.querySelector('#screen')?.textContent || '';
+        window.__game.act('closeAll');
+        return {
+          camPos: [cam.x, cam.y], souPos: [sou.x, sou.y], camTxt, souTxt,
+          almanac: gm.S.almanac.slice(),
+        };
+      });
+      t.expect(/American Camellia Trail/.test(plRes.camTxt) && /50 cultivars/.test(plRes.camTxt) && plRes.almanac.includes('g-camellias'),
+        'Camellia Trail plaque displays verified g-camellias fact & logs to S.almanac');
+      t.expect(/Southern Inspiration Garden/.test(plRes.souTxt) && /160 varieties of azaleas/.test(plRes.souTxt) && /44 acres/.test(plRes.souTxt)
+        && plRes.almanac.includes('g-azaleas') && plRes.almanac.includes('g-44acres'),
+        'Southern Inspiration Garden plaque displays verified g-azaleas & g-44acres facts & logs to S.almanac');
+    },
+  },
 ];

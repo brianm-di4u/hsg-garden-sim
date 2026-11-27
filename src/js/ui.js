@@ -167,11 +167,11 @@ const bi = t.x >= 0 && t.y >= 0 && t.x < W && t.y < H ? gm.bmap[t.y * W + t.x] :
 if (bi >= 0) {
 const b = gm.world.buildings[bi];
 if (!sim.canTriggerBuilding(gm, b, t.x, t.y)) return '';
-return { barn: 'Open: work-order board', greenhouse: 'Open: supply bench', storage: 'Open: Lights Storage', cafe: 'Open: Chipmunk Café', welcome: 'Open: GardenShop', chapel: 'Read: Anthony Chapel', pavilion: 'Read: Garvan Pavilion', treehouse: 'Read: the Treehouse', carillon: 'Read: the carillon' }[b.id] || '';
+return { barn: 'Open: work-order board', greenhouse: 'Open: supply bench', storage: 'Open: Lights Storage', cafe: 'Open: Chipmunk Café', welcome: 'Open: GardenShop', chapel: 'Read: Anthony Chapel', pavilion: 'Read: Garvan Pavilion', treehouse: 'Read: the Treehouse', carillon: 'Read: the carillon', brides: 'Admire: Millsap Bride\'s Hall', grooms: 'Admire: Evans Groom\'s Quarters' }[b.id] || '';
 }
 const inPackOffHotbar = (itemId) => S.inv.slice(sim.HOTBAR).some((it) => it && it.id === itemId);
 const inHotbarSlot = (itemId) => S.inv.slice(0, sim.HOTBAR).findIndex((it) => it && it.id === itemId);
-const f = gm.fixed[k] || (gm.fixed[t.px + ',' + t.py]?.t === 'pergola' ? gm.fixed[t.px + ',' + t.py] : null);
+const f = gm.fixed[k] || (['pergola', 'acoustic'].includes(gm.fixed[t.px + ',' + t.py]?.t) ? gm.fixed[t.px + ',' + t.py] : null);
 if (f) {
 if (f.t === 'feeder') {
 if (S.feederFilled && S.feederFilled[k] === S.day) return 'Bird feeder (filled today)';
@@ -188,8 +188,9 @@ if (f.t === 'venue' && S.wedding && S.wedding.venue === f.k) {
 if (!S.wedding.setup) return sim.count(S, 'kit') ? 'Set up wedding' : 'Wedding site (needs wedding kit from Greenhouse)';
 if (!S.wedding.struck && S.time >= S.wedding.at + 120) return 'Strike wedding setup';
 }
+if (f.t === 'falls') return f.y > 40 ? 'Waterfall: Pine Wind Falls' : 'Waterfall: Adventure Garden Falls';
 if (f.t === 'bench') return S.flags?.benchRestDay === S.day ? 'Sit on the bench' : 'Rest on the bench (+5 energy)';
-return { sign: 'Read the plaque', fingerpost: 'Read trail fingerpost', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
+return { sign: 'Read the plaque', fingerpost: 'Read trail fingerpost', acoustic: 'Listen: Klipsch Amphitheater stone', feeder: 'Bird feeder', fairy: 'Fairy Village', venue: 'Wedding site', pergola: 'Dooley Pergola', falls: 'Waterfall' }[f.t] || '';
 }
 const sel = sim.selected(S), id = sel && sel.id;
 const m = gm.markerMap[k];

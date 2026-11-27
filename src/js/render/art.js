@@ -203,6 +203,14 @@ ell(ctx,cx,vy,u*0.36,u*0.18,'#dcd4c2');ctx.strokeStyle='#7e705c';ctx.lineWidth=M
 for(let i=0;i<8;i++){const a=i*Math.PI/4;ell(ctx,cx+Math.cos(a)*u*0.2,vy+Math.sin(a)*u*0.1,u*0.045,u*0.024,i%2?'#b8a88e':'#e8e0cf');}
 ell(ctx,cx,vy,u*0.09,u*0.048,'#a68c5c');break;
 }
+case 'acoustic':{
+const vy=by-u*0.28;
+ell(ctx,cx,vy+u*0.03,u*0.56,u*0.3,rgba('#2a241c',0.24));
+ell(ctx,cx,vy,u*0.54,u*0.28,'#c8bfa8');ctx.strokeStyle=gl;ctx.lineWidth=lw;ctx.stroke();
+ell(ctx,cx,vy,u*0.38,u*0.2,'#dcd4c2');ctx.strokeStyle='#b88e3e';ctx.lineWidth=Math.max(1.2,u*0.028);ctx.stroke();
+ell(ctx,cx,vy,u*0.21,u*0.11,'#cfc5af');ctx.strokeStyle='#b88e3e';ctx.lineWidth=Math.max(1,u*0.022);ctx.stroke();
+ell(ctx,cx,vy,u*0.08,u*0.044,'#e0b048');break;
+}
 case 'pergola':{
 const sea=P?.sea||'sp';
 for(const s of[-1,1]){R(ctx,cx+s*u*0.62-u*0.06,by-u*1.32,u*0.12,u*1.28,'#9a7a56');R(ctx,cx+s*u*0.62-u*0.06,by-u*1.32,u*0.045,u*1.26,'#c2a47e');}

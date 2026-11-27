@@ -27,7 +27,7 @@ export const art={objSprite,treeSprite};
 export const artState=ART;
 export const R={signs:[],
 canvas:null,ctx:null,dpr:1,cssW:0,cssH:0,ts:40,u:40,cam:{x:0,y:0},chunks:new Map(),
-cu:40,fallback:new Set(),particles:[],pops:[],night:null,useT:-1e9,artFlushT:0,reduced:false,mobile:false,offsetY:0,frames:0,chunkBakes:0,lastT:0,hover:null,
+cu:40,fallback:new Set(),particles:[],pops:[],night:null,vista:null,useT:-1e9,artFlushT:0,reduced:false,mobile:false,offsetY:0,frames:0,chunkBakes:0,lastT:0,hover:null,
 };
 const CHUNK_CACHE=24;
 export function setup(canvas){
@@ -92,10 +92,20 @@ R.bakeMs=Math.max(R.bakeMs||0,performance.now()-t0);
 return c;
 }
 export function invalidateChunks(){R.chunks.clear();}
+export function startVista(dx,dy,ms=2200){
+R.vista={dx,dy,ms,t0:performance.now(),reduced:!!R.reduced,ox:0,oy:0};
+}
 export function camera(gm){
 const p=gm.S.player;
 const vw=R.cssW/R.ts,vh=R.cssH/R.ts;
-let cx=p.x-vw/2,cy=p.y-0.75-vh/2-R.offsetY/R.ts;
+let vx=0,vy=0;
+if(R.vista){
+const el=performance.now()-R.vista.t0;
+if(el>=R.vista.ms||p.moving)R.vista=null;
+else if(!R.reduced){const s=Math.sin(Math.max(0,Math.min(1,el/R.vista.ms))*Math.PI);vx=R.vista.dx*s;vy=R.vista.dy*s;R.vista.ox=vx;R.vista.oy=vy;}
+else {R.vista.ox=0;R.vista.oy=0;}
+}
+let cx=p.x+vx-vw/2,cy=p.y+vy-0.75-vh/2-R.offsetY/R.ts;
 cx=vw>=W?(W-vw)/2:Math.max(0,Math.min(W-vw,cx));
 cy=vh>=H?(H-vh)/2:Math.max(0,Math.min(H-vh,cy));
 if(!R.reduced&&R.camInit){R.cam.x+=(cx-R.cam.x)*0.25;R.cam.y+=(cy-R.cam.y)*0.25;if(Math.abs(cx-R.cam.x)<0.01)R.cam.x=cx;if(Math.abs(cy-R.cam.y)<0.01)R.cam.y=cy;}
@@ -415,13 +425,13 @@ return {y:f.y+0.95,d:()=>{
 if(sp)drawSp(ctx,sp,(f.x+0.5)*u,(f.y+0.9)*u);
 else ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u);
 if(unread){
-const sc=R.reduced?1:(0.92+0.1*Math.sin(now/650+f.x));
-const gx=(f.x+0.84)*u,gy=(f.y-0.12)*u,r=u*0.24*sc;
+const sc=R.reduced?1:(0.94+0.08*Math.sin(now/650+f.x));
+const gx=(f.x+0.84)*u,gy=(f.y-0.12)*u,r=u*0.27*sc;
 ctx.save();
 ctx.fillStyle='#1f3326';ctx.strokeStyle='#f2efe4';ctx.lineWidth=Math.max(1.2,u*0.03);
-ctx.beginPath();ctx.arc(gx,gy,r*0.95,0,7);ctx.fill();ctx.stroke();
+ctx.beginPath();ctx.arc(gx,gy,r*0.96,0,7);ctx.fill();ctx.stroke();
 ctx.fillStyle='#f4c542';
-ctx.beginPath();ctx.moveTo(gx,gy-r*0.72);ctx.lineTo(gx+r*0.32,gy-r*0.22);ctx.lineTo(gx+r*0.72,gy);ctx.lineTo(gx+r*0.32,gy+r*0.22);ctx.lineTo(gx,gy+r*0.72);ctx.lineTo(gx-r*0.32,gy+r*0.22);ctx.lineTo(gx-r*0.72,gy);ctx.lineTo(gx-r*0.32,gy-r*0.22);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(gx,gy-r*0.76);ctx.lineTo(gx+r*0.38,gy-r*0.24);ctx.lineTo(gx+r*0.76,gy);ctx.lineTo(gx+r*0.38,gy+r*0.24);ctx.lineTo(gx,gy+r*0.76);ctx.lineTo(gx-r*0.38,gy+r*0.24);ctx.lineTo(gx-r*0.76,gy);ctx.lineTo(gx-r*0.38,gy-r*0.24);ctx.closePath();ctx.fill();
 ctx.restore();
 }
 }};
@@ -443,7 +453,7 @@ ctx.restore();
 }
 }};
 }
-return {y:f.y+(f.t==='venue'?0.1:f.t==='pergola'?1.05:0.95),d:()=>ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u)};
+return {y:f.y+(f.t==='venue'||f.t==='acoustic'?0.1:f.t==='pergola'?1.05:0.95),d:()=>ctx.drawImage(objSprite(f,P,u),(f.x-0.3)*u,(f.y-0.6)*u)};
 }
 export const WEDDING_CAST=[
 ['wed-bride',0.16,0.86,'right','#f6f2e8','#ece6d8','#4a3220',1,1],['wed-groom',0.84,0.86,'left','#2b2d34','#202228','#2a221c',2,0],
@@ -815,10 +825,10 @@ for(let i=0;i<4;i++)fr(82.12,34.48+i*0.11,0.56,0.085,i%2?'#dfb86e':'#c69a50');
 for(let i=0;i<3;i++){g.fillStyle='#6c492b';g.beginPath();g.ellipse(81+i*0.24,35.22,0.2,0.075,0,0,7);g.fill();}
 }
 if(hit(8,40,11,49)){
-fr(9.01,41.26,0.36,6.6,'rgba(18,22,20,0.28)');fr(8.95,41.2,0.36,6.6,'#9c9484');fr(8.95,41.2,0.16,6.6,'#bfb8a8');
+fr(9.01,42.06,0.36,4.9,'rgba(18,22,20,0.28)');fr(8.95,42.0,0.36,4.9,'#9c9484');fr(8.95,42.0,0.16,4.9,'#bfb8a8');
 g.strokeStyle=gl;g.lineWidth=lw;
-for(let y=41.2;y<47.6;y+=0.55){fr(8.97,y,0.32,0.5,y%1.1<0.55?'#b4ac9a':'#a69e8c');fr(8.97,y,0.18,0.12,'#dcd5c4');g.strokeRect(8.95,y,0.36,0.52);}
-for(const y of [41.2,44.3,47.4]){fr(8.89,y-0.08,0.48,0.42,'#cfc8b6');fr(8.89,y-0.08,0.48,0.12,'#e6e0d0');g.strokeRect(8.89,y-0.08,0.48,0.42);}
+for(let y=42.0;y<46.7;y+=0.55){fr(8.97,y,0.32,0.5,y%1.1<0.55?'#b4ac9a':'#a69e8c');fr(8.97,y,0.18,0.12,'#dcd5c4');g.strokeRect(8.95,y,0.36,0.52);}
+for(const y of [42.0,44.3,46.65]){fr(8.89,y-0.08,0.48,0.42,'#cfc8b6');fr(8.89,y-0.08,0.48,0.12,'#e6e0d0');g.strokeRect(8.89,y-0.08,0.48,0.42);}
 }
 if(hit(117,1,120,89)){
 rail(118.88,1.5,118.88,47.85);rail(118.88,50.15,118.88,87.5);

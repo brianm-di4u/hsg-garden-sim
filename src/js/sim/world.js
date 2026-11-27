@@ -16,7 +16,7 @@ export const ZONES=[
 {id:'pavilion',name:'Garvan Pavilion and Sensory Garden',r:[69,36,77,48],visitor:true,sign:'pavilion'},
 {id:'lawn',name:'Great Lawn and Amphitheater',r:[46,34,68,52],visitor:true,sign:'klipsch'},
 {id:'pinewind',name:'Garden of the Pine Wind',r:[57,53,82,78],visitor:true,sign:'pinewind'},
-{id:'southern',name:'Southern Inspiration Garden',r:[41,53,56,68],visitor:true},
+{id:'southern',name:'Southern Inspiration Garden',r:[41,53,56,68],visitor:true,sign:'southern'},
 {id:'children',name:'Children\'s Adventure Garden',r:[55,16,72,34],visitor:true,sign:'children'},
 {id:'canopy',name:'Singing Springs Gorge',r:[34,12,54,36],visitor:true,sign:'canopy'},
 {id:'perry',name:'Perry Wildflower Overlook',r:[0,26,26,66],visitor:true,sign:'perry'},
@@ -102,7 +102,7 @@ set(x,y,v);
 }
 };
 fill(58,38,68,47,G.LAWN,onLand);fill(70,63,76,68,G.LAWN,onLand);fill(79,45,82,47,G.LAWN,onLand);
-fill(84,48,97,51,G.STONE,onLand);fill(70,43,77,45,G.STONE,onLand);fill(9,41,15,47,G.STONE,onLand);fill(109,33,111,34,G.STONE,onLand);
+fill(84,48,97,51,G.STONE,onLand);fill(70,43,77,45,G.STONE,onLand);fill(9,41,15,47,G.STONE,onLand);for(const[px,py]of[[9,41],[15,41],[9,47],[15,47]])set(px,py,G.GRASS);fill(109,33,111,34,G.STONE,onLand);
 for(let y=37;y<=45;y++)for(let x=48;x<=56;x++)if(Math.hypot((x - 52)* 0.8,y - 44)<=7.5)set(x,y,y % 2?G.STONE:G.GRASS);
 for(let y=28;y<=36;y++)for(let x=96;x<=104;x++)if(Math.hypot(x - 100,y - 32)<=3.4)set(x,y,G.LAWN);
 fill(96,42,114,56,G.PARKING,onLand);fill(102,59,117,74,G.GRAVEL,onLand);
@@ -156,12 +156,13 @@ const nudge=(x,y,ok)=>{for(let r=0;r < 5;r++)for(let j=-r;j<=r;j++)for(let i=-r;
 const soft=(v)=>v===G.GRASS||v===G.LAWN||v===G.FOREST;
 const fixed=[],addFixed=(o,ok=soft)=>{const[x,y]=nudge(o.x,o.y,ok);if(taken.has(x + ',' + y))return;taken.add(x + ',' + y);fixed.push({...o,x,y});};
 for(const[k,x,y]of[['welcome',95,52],['chapel',108,39],['pavilion',69,42],['pinewind',79,58],['bonsai',85,53],['canopy',52,32],
-['children',57,32],['hixson',61,22],['perry',16,43],['train',84,33],['klipsch',57,42],['history',98,51]])addFixed({t:'sign',k,x,y});
+['children',57,32],['hixson',61,22],['perry',16,43],['train',84,33],['klipsch',57,42],['camellia',39,50],['southern',50,58],['history',98,51]])addFixed({t:'sign',k,x,y});
+addFixed({t:'acoustic',k:'klipsch',x:52,y:44},soft);
 for(const[x,y]of[[63,17],[71,11],[77,16],[66,23]])addFixed({t:'feeder',x,y});
 addFixed({t:'venue',k:'chapel',x:104,y:37},(v)=>soft(v)||v===G.STONE);
 addFixed({t:'venue',k:'pergola',x:80,y:45},(v)=>soft(v)||v===G.BED);
 addFixed({t:'venue',k:'koi',x:75,y:66});addFixed({t:'pergola',x:81,y:45},(v)=>soft(v)||v===G.BED);addFixed({t:'fairy',x:67,y:21});
-for(const[x,y]of[[24,48],[30,50],[36,53],[44,57],[20,47]])addFixed({t:'bench',x,y});
+for(const[x,y]of[[24,48],[30,50],[36,53],[44,57],[20,47],[74,66]])addFixed({t:'bench',x,y});
 for(const[x,y]of[[10,43],[10,45]])addFixed({t:'bench',x,y},(v)=>v===G.STONE||soft(v));
 addFixed({t:'falls',x:71,y:54},(v)=>v===G.STREAM||soft(v)||v===G.ROCK);
 addFixed({t:'falls',x:62,y:29},(v)=>v===G.STREAM||soft(v)||v===G.ROCK);
@@ -232,6 +233,7 @@ else if(n < 0.32&&mix&&nearPaved(x,y,3))put(x,y,plant(pick(r,mix)));
 else if(n < 0.34)put(x,y,{t:'rock'});
 }
 }
+for(const[x,y]of[[9,41],[15,41],[9,47],[15,47]])if(at(x,y)===G.GRASS&&!occupied.has(x + ',' + y))objs[x + ',' + y]={t:'plant',k:'wildflower',c:(x + y)% 4,hp:95};
 for(const[x,y]of[[59,69],[60,68],[64,70],[65,71],[62,71]])if(at(x,y)===G.GRASS)objs[x + ',' + y]={t:'plant',k:'azalea',c:1,hp:100,cloud:true};
 for(const[x,y]of[[62,61],[71,62],[69,68],[63,66],[75,60],[60,63]])if(at(x,y)===G.GRASS&&!occupied.has(x + ',' + y))objs[x + ',' + y]=tree('jmaple');
 for(let y=31;y<=52;y+=2)for(const dx of[-1,1]){const x=Math.round(40 -(52 - y)* 0.27)+ dx;if(at(x,y)===G.FOREST||at(x,y)===G.GRASS)objs[x + ',' + y]={t:'plant',k:'camellia',c:(x + y)% 3,hp:95};}

@@ -242,6 +242,7 @@ break;
 }
 case 'heart':{const n=gm.S.npcs[e.npc];if(n)scene.addHearts(n.x,n.y);break;}
 case 'fx':scene.addFx(e.kind,e.x,e.y);break;
+case 'vista':scene.startVista(e.dx,e.dy,e.ms);break;
 case 'autoAct':if(!app.ui.modal&&app.ui.scene==='game'&&e.at){doUse(e.at);drainEvents();}break;
 default:break;
 }
@@ -529,7 +530,7 @@ if(app.ui.modal&&app.portraitArt !==ART.loaded&&PA.peopleReady()){app.portraitAr
 if(!app.ui.modal||app.dirty||ART.dirty)render();
 if(app.ui.modal||scene.R.bakedFrame !==scene.R.frames)warmTerrainStep(scene.R.cu,app.ui.modal?2:1);
 }
-const TALKISH=/^(Talk|Open|Read|Admire|Shoo|Bird|Fairy|Wedding|Dooley|Waterfall|Buy|Rest|Sit)/;
+const TALKISH=/^(Talk|Open|Read|Admire|Listen|Shoo|Bird|Fairy|Wedding|Dooley|Waterfall|Buy|Rest|Sit)/;
 function render(){
 const gm=app.gm;
 if(!app.wantedAll)wantAll();

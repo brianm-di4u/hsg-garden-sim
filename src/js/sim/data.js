@@ -266,5 +266,7 @@ hixson:{title:'Hixson Family Nature Preserve',facts:['g-hixson']},
 perry:{title:'Perry Wildflower Overlook',facts:['g-perry','g-cook-timber']},
 train:{title:'Sugg Model Train Garden',facts:['g-train','g-george']},
 klipsch:{title:'Klipsch Amphitheater',facts:['g-klipsch']},
+camellia:{title:'American Camellia Trail',facts:['g-camellias']},
+southern:{title:'Southern Inspiration Garden',facts:['g-azaleas','g-44acres']},
 history:{title:'A garden on a peninsula',facts:['g-cook-timber','g-verna-1956','g-trust-1985','g-opened-2002','g-visitors']},
 };

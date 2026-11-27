@@ -362,11 +362,19 @@ case 'chapel':return{sign:'chapel'};
 case 'pavilion':return{sign:'pavilion'};
 case 'treehouse':return{sign:'children'};
 case 'carillon':return{sign:'chapel'};
-default:toast(gm,{brides:'Millsap Bride\'s Hall.',grooms:'Evans Groom\'s Quarters.',restroom:'Restrooms.'}[b.id]||'A building.');return{done:true};
+default:{
+const sea=cal.season(S),wedHere=S.wedding&&S.wedding.venue==='chapel';
+const msg={
+brides:wedHere?'Millsap Bride\'s Hall: curtains drawn and bouquets staging beside the Celebration Garden for today\'s chapel ceremony.':{sp:'Millsap Bride\'s Hall: spring light warms the stone eaves beside the Celebration Garden.',su:'Millsap Bride\'s Hall: cool shade gathers along the stone porch south of Anthony Chapel.',fa:'Millsap Bride\'s Hall: golden pine needles drift past the stone steps beside the Celebration Garden.',wi:'Millsap Bride\'s Hall: quiet timber and native stone resting beside the winter garden.'}[sea],
+grooms:wedHere?'Evans Groom\'s Quarters: hushed laughter under the pines ahead of today\'s Anthony Chapel ceremony.':{sp:'Evans Groom\'s Quarters: morning birdsong filters through the shortleaf pines northeast of Anthony Chapel.',su:'Evans Groom\'s Quarters: deep pine shade keeps the stone walk cool northeast of the chapel.',fa:'Evans Groom\'s Quarters: crisp autumn air and warm cedar siding tucked among the pines.',wi:'Evans Groom\'s Quarters: frost trims the north eaves beneath the evergreens.'}[sea],
+restroom:'Perry Point restrooms: clean stone shelter beside the wildflower meadow.',
+}[b.id]||'A building.';
+toast(gm,msg);return{done:true};
+}
 }
 }
 const pl=S.player,px=Math.floor(pl.x),py=Math.floor(pl.y - 0.1);
-const f=gm.fixed[key(x,y)]||(gm.fixed[key(px,py)]?.t==='pergola'?gm.fixed[key(px,py)]:null);
+const f=gm.fixed[key(x,y)]||(['pergola','acoustic'].includes(gm.fixed[key(px,py)]?.t)?gm.fixed[key(px,py)]:null);
 if(f){
 const sel=selected(S);
 if(f.t==='sign')return{sign:f.k};
@@ -389,7 +397,26 @@ wi:'Dooley Pergola: bare woven vines trace the timber beams against the winter s
 }[cal.season(S)]);
 return{done:true};
 }
-if(f.t==='falls'){toast(gm,'The waterfall.');return{done:true};}
+if(f.t==='falls'){
+const sea=cal.season(S),pw=f.y > 40;
+readFacts(S,[pw?'g-pinewind':'g-children']);
+const txt=pw
+?{sp:'Pine Wind Falls: spring runoff tumbles 12 feet down the mossy Ouachita ravine into the koi pond.',su:'Pine Wind Falls: cool mist drifts off the 12-foot cascade beneath the shaded Japanese maples.',fa:'Pine Wind Falls: crimson maple leaves swirl past the 12-foot ravine waterfall toward the koi pond.',wi:'Pine Wind Falls: brisk clear water rings off the dark wet stone in the quiet ravine.'}[sea]
+:{sp:'Adventure Garden Falls: bright spring water curtains the cave behind the 12-foot waterfall.',su:'Adventure Garden Falls: cool spray settles over the wading pools and cave behind the 12-foot falls.',fa:'Adventure Garden Falls: autumn leaves ride the 12-foot cascade past the boulder maze.',wi:'Adventure Garden Falls: crisp winter water echoes hollowly from the cave behind the falls.'}[sea];
+toast(gm,txt);return{done:true};
+}
+if(f.t==='acoustic'){
+const sea=cal.season(S);
+readFacts(S,['g-klipsch']);
+sound(gm,'bird');
+toast(gm,{
+sp:'Klipsch Amphitheater center stone: a soft clap answers back from the natural hollow and flagstone tiers under the pines.',
+su:'Klipsch Amphitheater center stone: cicada song and breeze carry cleanly across the shaded 500-seat hollow.',
+fa:'Klipsch Amphitheater center stone: crisp autumn acoustics ring clearly across the pine-rimmed flagstone bowl.',
+wi:'Klipsch Amphitheater center stone: even a whisper carries across the still winter hollow under tall pines.',
+}[sea]);
+return{done:true};
+}
 if(f.t==='bench')return benchRest(gm,f);
 }
 const m=gm.markerMap[key(x,y)];
@@ -615,12 +642,15 @@ sound(gm,'craft');
 return{done:true};
 }
 function benchRest(gm,f){
-const S=gm.S;
+const S=gm.S,sea=cal.season(S),zid=zoneAt(gm,f.x,f.y).id;
 S.flags=S.flags||{};
-const atPerry=zoneAt(gm,f.x,f.y).id==='perry';
-const view=atPerry
-?'Lake Hamilton stretches west below the flagstone terrace.'
-:'A quiet pause on the cedar bench beneath the pines.';
+const view=zid==='perry'
+?{sp:'Lake Hamilton shimmers west below Perry Overlook as spring wildflowers stir along the flagstone.',su:'Warm Lake Hamilton breezes sweep west across the sunlit wildflower terrace at Perry Overlook.',fa:'Golden afternoon light stretches across Lake Hamilton from the stone parapet at Perry Overlook.',wi:'Still winter water mirrors the Ouachita hills west of Perry Wildflower Overlook.'}[sea]
+:zid==='pinewind'
+?{sp:'Koi glide under the arched bridges while spring azaleas glow across Koi Pond Meadow.',su:'Cool shade settles over Koi Pond Meadow as ripples drift past the Japanese maples.',fa:'Crimson maple leaves float across the koi pond beside the cedar bench.',wi:'Crisp winter light catches the bright koi circling quietly in the clear pond.'}[sea]
+:{sp:'A quiet pause on the cedar bench as spring birdsong carries through the pines.',su:'A cool breather on the shaded cedar bench beneath the tall Ozark canopy.',fa:'An unhurried pause on the cedar bench while autumn leaves drift along the trail.',wi:'A calm winter breather on the cedar bench with the peninsula trails stretching ahead.'}[sea];
+const pan=zid==='perry'?{dx:-3.2,dy:0}:zid==='pinewind'?{dx:-2.4,dy:-0.6}:{dx:-1.6,dy:-0.9};
+emit(gm,'vista',{...pan,ms:2200});
 if(S.flags.benchRestDay===S.day){
 toast(gm,`${view} (Already rested on a bench today.)`);
 return{done:true};
