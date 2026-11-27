@@ -2,9 +2,9 @@
 // display pieces, people, visitors, peafowl), particles, weather and night lighting (with Holiday Lights).
 import { W, H, G, isWalkway } from '../sim/world.js';
 import * as sim from '../sim/sim.js';
-import { PEOPLE, ITEMS, PLANTS, TULIP_COLORS } from '../sim/data.js';
+import { PEOPLE, ITEMS, PLANTS, inEvent } from '../sim/data.js';
 import { palette, LIGHT, NIGHT, SIGN_FONT, rgba, mix, shade } from './palette.js';
-import { cached, drawGround, drawBuilding, signText, personSprite, treeSprite, objSprite, iconCanvas, clearArt } from './art.js';
+import { cached, drawGround, drawBuilding, signText, personSprite, treeSprite, objSprite, iconCanvas, clearArt, tulipTagCanvas } from './art.js';
 import { ART, img as artImg } from './assets.js';
 import { bakeTerrain, terrainReady } from './terrain.js';
 import * as PA from './painted.js';
@@ -285,14 +285,13 @@ function groundLayer(ctx, gm, P, sx0, sy0, sx1, sy1, u, d) {
   for (const [k, v] of Object.entries(S.leaves)) { const p = vis(k); if (p) GA.drawLeaves(ctx, p[0], p[1], v, u, P.sea); }
   for (const [k, kind] of Object.entries(S.litter)) { const p = vis(k); if (p) GA.drawLitter(ctx, p[0], p[1], kind, u); }
   for (const k of Object.keys(S.covered)) { const p = vis(k); if (p) GA.drawCloth(ctx, p[0], p[1], u); }
-  // The day's tulip design during planting: faint coloured string-line marks on the empty bed tiles.
-  if (d >= 84 && d <= 102) for (const k of gm.tulipTiles) {
+  // January tulip planting (wi 11..19): staked dark-pine nursery tags with dual-coded shape + letter.
+  if (inEvent('tulipPlanting', d)) for (const k of gm.tulipTiles) {
     if (S.beds[k]) continue;
     const p = vis(k); if (!p) continue;
     const bed = gm.bedMap[k];
-    const c = TULIP_COLORS[sim.tulipDesign(bed, p[0], p[1], sim.yearNo(S))];
-    ctx.fillStyle = rgba(c, 0.35); ctx.fillRect(p[0] * u + u * 0.3, p[1] * u + u * 0.3, u * 0.4, u * 0.4);
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = Math.max(1, u * 0.015); ctx.strokeRect(p[0] * u + 0.5, p[1] * u + 0.5, u - 1, u - 1);
+    const colKey = sim.tulipDesign(bed, p[0], p[1], sim.yearNo(S));
+    ctx.drawImage(tulipTagCanvas(colKey, u), p[0] * u, p[1] * u);
   }
 }
 

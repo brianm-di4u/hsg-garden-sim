@@ -3,10 +3,11 @@
 import { G } from '../sim/world.js';
 import { noise } from '../sim/rng.js';
 import { mix, shade, rgba } from './palette.js';
-import { SKINS, ITEMS } from '../sim/data.js';
+import { SKINS, ITEMS, TULIP_BADGES } from '../sim/data.js';
 
 const cache = new Map();
-export function clearArt() { cache.clear(); }
+const urlCache = new Map();
+export function clearArt() { cache.clear(); urlCache.clear(); }
 export function cached(k, w, h, draw) {
   let c = cache.get(k);
   if (c) return c;
@@ -294,13 +295,98 @@ export function objSprite(o, P, u) {
     }
   });
 }
+// ---------- tulip cultivar nursery tags (dual-coded shape + letter) ----------
+export function drawTulipShape(ctx, shape, cx, cy, r, fillColor) {
+  ctx.save();
+  ctx.fillStyle = fillColor;
+  ctx.strokeStyle = shape === 'square' ? 'rgba(31,51,38,0.55)' : 'rgba(242,239,228,0.65)';
+  ctx.lineWidth = Math.max(0.8, r * 0.14);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (shape === 'circle') {
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  } else if (shape === 'diamond') {
+    ctx.moveTo(cx, cy - r * 1.12);
+    ctx.lineTo(cx + r * 1.05, cy);
+    ctx.lineTo(cx, cy + r * 1.12);
+    ctx.lineTo(cx - r * 1.05, cy);
+    ctx.closePath();
+  } else if (shape === 'square') {
+    const s = r * 0.88;
+    ctx.rect(cx - s, cy - s, s * 2, s * 2);
+  } else if (shape === 'triangle') {
+    ctx.moveTo(cx, cy - r * 1.08);
+    ctx.lineTo(cx + r * 1.08, cy + r * 0.86);
+    ctx.lineTo(cx - r * 1.08, cy + r * 0.86);
+    ctx.closePath();
+  } else if (shape === 'hexagon') {
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * r * 1.08, py = cy + Math.sin(a) * r * 1.08;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else if (shape === 'star') {
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = i % 2 === 0 ? r * 1.18 : r * 0.5;
+      const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+function drawTulipPlaque(ctx, badge, x, y, w, h, alpha = 0.9) {
+  const rad = Math.max(2, h * 0.2);
+  const rim = Math.max(1.5, h * 0.068);
+  ctx.save();
+  rr(ctx, x, y, w, h, rad);
+  ctx.fillStyle = `rgba(31,51,38,${alpha})`;
+  ctx.fill();
+  ctx.strokeStyle = '#f2efe4';
+  ctx.lineWidth = rim;
+  ctx.stroke();
+  const cy = y + h * 0.5;
+  drawTulipShape(ctx, badge.shape, x + w * 0.28, cy, h * 0.27, badge.color);
+  ctx.fillStyle = '#f2efe4';
+  ctx.font = `700 ${Math.max(10, Math.round(h * 0.62))}px "Nunito Sans", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badge.code, x + w * 0.71, cy + h * 0.03);
+  ctx.restore();
+}
+export function tulipTagCanvas(colorKey, u) {
+  const badge = TULIP_BADGES[colorKey] || TULIP_BADGES.red;
+  return cached(`ttag|${colorKey}|${u}`, u, u, (ctx) => {
+    // Subtle gardener's string-line corner ticks on the tile boundary.
+    const leg = u * 0.14, pad = Math.max(1, u * 0.03);
+    ctx.strokeStyle = 'rgba(31,51,38,0.55)'; ctx.lineWidth = Math.max(2, u * 0.04);
+    for (const [cx, cy, dx, dy] of [[pad, pad, 1, 1], [u - pad, pad, -1, 1], [pad, u - pad, 1, -1], [u - pad, u - pad, -1, -1]]) {
+      ctx.beginPath(); ctx.moveTo(cx + dx * leg, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * leg); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(242,239,228,0.55)'; ctx.lineWidth = Math.max(1, u * 0.02);
+    for (const [cx, cy, dx, dy] of [[pad, pad, 1, 1], [u - pad, pad, -1, 1], [pad, u - pad, 1, -1], [u - pad, u - pad, -1, -1]]) {
+      ctx.beginPath(); ctx.moveTo(cx + dx * leg, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * leg); ctx.stroke();
+    }
+    // Ground contact shadow + wooden cedar stake.
+    ell(ctx, u * 0.5, u * 0.87, u * 0.16, u * 0.055, 'rgba(12,16,10,0.38)');
+    R(ctx, u * 0.45, u * 0.6, u * 0.1, u * 0.27, '#8a653e');
+    ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = Math.max(1, u * 0.022);
+    ctx.strokeRect(u * 0.45, u * 0.6, u * 0.1, u * 0.27);
+    // Dark-pine nursery tag plaque (#1f3326 @ 0.90 alpha, >=1.5px #f2efe4 rim).
+    drawTulipPlaque(ctx, badge, u * 0.09, u * 0.15, u * 0.82, u * 0.48, 0.9);
+  });
+}
+
 // ---------- item icons (DOM and canvas) ----------
 export function iconCanvas(id, px) {
   const it = ITEMS[id];
   const ic = it ? it.ic : ['bag', '#888', '#555'];
   return cached(`i|${id}|${px}`, px, px, (ctx) => drawIcon(ctx, ic, px, id));
 }
-const urlCache = new Map();
 export function iconURL(id, px = 64) {
   const k = id + '|' + px;
   if (!urlCache.has(k)) urlCache.set(k, iconCanvas(id, px).toDataURL());
@@ -363,7 +449,16 @@ export function drawIcon(ctx, ic, s, id) {
     case 'mower': rr(ctx, u * 0.18, u * 0.45, u * 0.55, u * 0.3, u * 0.06); ctx.fillStyle = c1; ctx.fill(); ctx.stroke(); for (const wx of [0.25, 0.65]) { ell(ctx, u * wx, u * 0.78, u * 0.09, u * 0.09, c2); } ctx.strokeStyle = OUT; ctx.lineWidth = u * 0.06; ctx.beginPath(); ctx.moveTo(u * 0.68, u * 0.5); ctx.lineTo(u * 0.88, u * 0.15); ctx.stroke(); break;
     case 'reel': ell(ctx, u * 0.5, u * 0.5, u * 0.34, u * 0.34, c1); ctx.stroke(); ell(ctx, u * 0.5, u * 0.5, u * 0.12, u * 0.12, '#888'); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; ell(ctx, u * 0.5 + Math.cos(a) * u * 0.25, u * 0.5 + Math.sin(a) * u * 0.25, u * 0.05, u * 0.05, i % 2 ? c2 : '#ff7a6a'); } break;
     case 'bale': rr(ctx, u * 0.15, u * 0.35, u * 0.7, u * 0.45, u * 0.06); ctx.fillStyle = c1; ctx.fill(); ctx.stroke(); ctx.strokeStyle = c2; ctx.lineWidth = u * 0.03; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(u * 0.2, u * (0.42 + i * 0.06)); ctx.lineTo(u * 0.8, u * (0.4 + i * 0.065)); ctx.stroke(); } R(ctx, u * 0.35, u * 0.35, u * 0.04, u * 0.45, '#5a3a22'); R(ctx, u * 0.6, u * 0.35, u * 0.04, u * 0.45, '#5a3a22'); break;
-    case 'bulb': rr(ctx, u * 0.12, u * 0.5, u * 0.76, u * 0.36, u * 0.05); ctx.fillStyle = '#a8784a'; ctx.fill(); ctx.stroke(); for (const [ox, oy] of [[0.3, 0.5], [0.5, 0.46], [0.7, 0.5]]) { ell(ctx, u * ox, u * oy, u * 0.1, u * 0.12, c2); ctx.stroke(); poly(ctx, [[u * (ox - 0.06), u * (oy - 0.08)], [u * ox, u * (oy - 0.3)], [u * (ox + 0.06), u * (oy - 0.08)]], c1, OUT, u * 0.02); } break;
+    case 'bulb': {
+      rr(ctx, u * 0.1, u * 0.42, u * 0.8, u * 0.44, u * 0.05); ctx.fillStyle = '#a8784a'; ctx.fill(); ctx.stroke();
+      for (const [ox, oy] of [[0.3, 0.42], [0.5, 0.38], [0.7, 0.42]]) {
+        ell(ctx, u * ox, u * oy, u * 0.095, u * 0.11, c2); ctx.stroke();
+        poly(ctx, [[u * (ox - 0.06), u * (oy - 0.07)], [u * ox, u * (oy - 0.28)], [u * (ox + 0.06), u * (oy - 0.07)]], c1, OUT, u * 0.02);
+      }
+      const badge = id && id.startsWith('bulb:') ? TULIP_BADGES[id.slice(5)] : null;
+      if (badge) drawTulipPlaque(ctx, badge, u * 0.08, u * 0.43, u * 0.78, u * 0.4, 0.94);
+      break;
+    }
     case 'cloth': poly(ctx, [[u * 0.15, u * 0.75], [u * 0.3, u * 0.25], [u * 0.7, u * 0.3], [u * 0.85, u * 0.78]], c1, OUT, u * 0.04); ctx.strokeStyle = c2; ctx.lineWidth = u * 0.02; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(u * (0.2 + i * 0.15), u * 0.28); ctx.lineTo(u * (0.2 + i * 0.16), u * 0.76); ctx.stroke(); } break;
     default: ell(ctx, u / 2, u / 2, u * 0.3, u * 0.3, c1); ctx.stroke();
   }

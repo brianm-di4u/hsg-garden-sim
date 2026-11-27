@@ -90,7 +90,15 @@ export const PLANTS = {
 export const inWindow = (w, d) => !!w && (w[0] <= w[1] ? d >= w[0] && d <= w[1] : d >= w[0] || d <= w[1]);
 
 // Bed plantings (temporary). Tulips: one bed tile stands for about 1,000 bulbs (game scale).
-export const TULIP_COLORS = { red: '#d8283a', yellow: '#f6cc2a', white: '#f6f2ea', pink: '#f08ab0', purple: '#7a3aa8', orange: '#f0802a' };
+export const TULIP_COLORS = { red: '#e03444', yellow: '#f6cc2a', white: '#f6f2ea', pink: '#f48cb4', purple: '#9b64d8', orange: '#f2842e' };
+export const TULIP_BADGES = {
+  red: { code: 'R', shape: 'circle', color: '#e03444', name: 'Red' },
+  yellow: { code: 'Y', shape: 'diamond', color: '#f6cc2a', name: 'Yellow' },
+  white: { code: 'W', shape: 'square', color: '#f6f2ea', name: 'White' },
+  pink: { code: 'P', shape: 'triangle', color: '#f48cb4', name: 'Pink' },
+  purple: { code: 'V', shape: 'hexagon', color: '#9b64d8', name: 'Purple' },
+  orange: { code: 'O', shape: 'star', color: '#f2842e', name: 'Orange' },
+};
 export const BEDS = {
   tulip: { name: 'Tulips', bloom: W('sp', 1, 'sp', 14) },
   annual: { name: 'Summer annuals', bloom: W('sp', 24, 'fa', 20), col: ['#e8406a', '#f4f0f0', '#8a5ae0', '#f08a2a'], thirsty: true },
@@ -108,12 +116,12 @@ export const ITEMS = {
   mower: { name: 'Push mower', kind: 'tool', ic: ['mower', '#d8402a', '#2a2a2a'] },
   reel: { name: 'Light reel', kind: 'tool', ic: ['reel', '#3a3a42', '#ffd860'] },
   straw: { name: 'Pine straw bale', kind: 'material', ic: ['bale', '#c88a3a', '#8a5a22'], desc: 'Mulch one bed tile.' },
-  'bulb:red': { name: 'Red tulip bulbs', kind: 'material', ic: ['bulb', '#d8283a', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
+  'bulb:red': { name: 'Red tulip bulbs', kind: 'material', ic: ['bulb', '#e03444', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
   'bulb:yellow': { name: 'Yellow tulip bulbs', kind: 'material', ic: ['bulb', '#f6cc2a', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
   'bulb:white': { name: 'White tulip bulbs', kind: 'material', ic: ['bulb', '#f6f2ea', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
-  'bulb:pink': { name: 'Pink tulip bulbs', kind: 'material', ic: ['bulb', '#f08ab0', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
-  'bulb:purple': { name: 'Purple tulip bulbs', kind: 'material', ic: ['bulb', '#7a3aa8', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
-  'bulb:orange': { name: 'Orange tulip bulbs', kind: 'material', ic: ['bulb', '#f0802a', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
+  'bulb:pink': { name: 'Pink tulip bulbs', kind: 'material', ic: ['bulb', '#f48cb4', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
+  'bulb:purple': { name: 'Purple tulip bulbs', kind: 'material', ic: ['bulb', '#9b64d8', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
+  'bulb:orange': { name: 'Orange tulip bulbs', kind: 'material', ic: ['bulb', '#f2842e', '#c8a878'], desc: 'A crate of about 1,000 bulbs: one bed tile.' },
   annuals: { name: 'Flat of annuals', kind: 'material', ic: ['flower', '#e8406a', '#3a7a3a'], desc: 'Summer color for one bed tile.' },
   cloth: { name: 'Frost cloth', kind: 'material', ic: ['cloth', '#eef2f4', '#9aa8b0'], desc: 'Covers one tulip bed tile for a freezing night.' },
   seed: { name: 'Bird seed', kind: 'material', ic: ['bag', '#c8a050', '#8a6a3a'], desc: 'Refills a Birdsong Trail feeder.' },

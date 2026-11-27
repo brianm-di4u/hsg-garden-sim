@@ -124,6 +124,8 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--ui-acc
 .fact { padding: 8px 10px; border-left: 4px solid var(--ui-accent); background: rgba(0,0,0,.06); border-radius: 6px; margin: 8px 0; }
 .fact .src { display: block; font-size: 0.8rem; color: var(--ui-muted); margin-top: 3px; word-break: break-word; }
 .tag { display: inline-block; font-size: 0.72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; border: 1.5px solid currentColor; margin-right: 4px; }
+.tulip-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; margin-left: 6px; border-radius: 6px; background: #1f3326; color: #f2efe4; border: 1.5px solid #f2efe4; font-family: var(--font-sans); font-size: 0.78rem; font-weight: 700; line-height: 1.25; vertical-align: middle; }
+.tulip-badge svg { width: 12px; height: 12px; flex: none; display: block; }
 .hearts { letter-spacing: 1px; }
 .kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border: 1.5px solid var(--ui-fg); border-radius: 4px; font-family: var(--font-sans); font-size: 0.85em; text-align: center; }
 table.keys { border-collapse: collapse; width: 100%; }

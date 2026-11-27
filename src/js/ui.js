@@ -86,6 +86,29 @@ export function hud(gm) {
   }
   hotbar(gm);
 }
+const tulipShapeSvg = (shape, color) => {
+  const stroke = shape === 'square' ? 'rgba(31,51,38,0.55)' : 'rgba(242,239,228,0.65)';
+  const el = {
+    circle: `<circle cx="8" cy="8" r="5.5" fill="${color}" stroke="${stroke}" stroke-width="1"/>`,
+    diamond: `<polygon points="8,1.5 14.2,8 8,14.5 1.8,8" fill="${color}" stroke="${stroke}" stroke-width="1"/>`,
+    square: `<rect x="2.8" y="2.8" width="10.4" height="10.4" fill="${color}" stroke="${stroke}" stroke-width="1"/>`,
+    triangle: `<polygon points="8,1.8 14.4,13.4 1.6,13.4" fill="${color}" stroke="${stroke}" stroke-width="1" stroke-linejoin="round"/>`,
+    hexagon: `<polygon points="8,1.5 13.6,4.75 13.6,11.25 8,14.5 2.4,11.25 2.4,4.75" fill="${color}" stroke="${stroke}" stroke-width="1" stroke-linejoin="round"/>`,
+    star: `<polygon points="8,1.2 9.9,5.5 14.6,5.9 11,9 12.1,13.6 8,11.1 3.9,13.6 5,9 1.4,5.9 6.1,5.5" fill="${color}" stroke="${stroke}" stroke-width="0.9" stroke-linejoin="round"/>`,
+  }[shape] || '';
+  return `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">${el}</svg>`;
+};
+const tulipBadgeHtml = (colorKey) => {
+  const b = D.TULIP_BADGES[colorKey];
+  if (!b) return '';
+  return `<span class="tulip-badge" data-cultivar="${esc(colorKey)}" data-code="${b.code}" data-shape="${b.shape}">${tulipShapeSvg(b.shape, b.color)}<span>${b.code}</span></span>`;
+};
+const bulbCodeSuffix = (id) => {
+  if (!id || !id.startsWith('bulb:')) return '';
+  const b = D.TULIP_BADGES[id.slice(5)];
+  return b ? ` (${b.code})` : '';
+};
+
 export function hotbar(gm) {
   const S = gm.S;
   const sig = S.inv.slice(0, sim.HOTBAR).map((it) => (it ? it.id + it.n : '-')).join(',') + '|' + S.sel + '|' + S.can + '|' + S.tier;
@@ -93,7 +116,7 @@ export function hotbar(gm) {
   last.hot = sig;
   const cap = D.CAN_CAP[S.tier];
   const hb = qs('#hotbar');
-  hb.innerHTML = S.inv.slice(0, sim.HOTBAR).map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}" data-act="hot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + (it.n > 1 ? ' ×' + it.n : '') : 'empty'}${i === S.sel ? ' (selected)' : ''}">
+  hb.innerHTML = S.inv.slice(0, sim.HOTBAR).map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}" data-act="hot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + (it.n > 1 ? ' ×' + it.n : '') : 'empty'}${i === S.sel ? ' (selected)' : ''}">
       <span class="k">${i + 1}</span>${it ? `${icon(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}
       ${it && it.id === 'can' ? `<span class="jug"><i style="width:${Math.round(S.can / cap * 100)}%"></i></span>` : ''}</button>`).join('');
   if (hb.scrollWidth > hb.clientWidth) hb.querySelector('.slot.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -129,21 +152,38 @@ export function describeTarget(gm) {
     return { set: 'Test the lights', dark: 'Fix the dead strand', ok: sim.phase(m.show, sim.doy(S)) === 'strike' ? 'Take it down' : 'Working' }[st.st];
   }
   if (S.litter[k]) return 'Pick up litter';
-  if (!sel) return '';
+  const d = sim.doy(S), tulipWindow = D.inEvent('tulipPlanting', d), bed = gm.bedMap[k];
   const o = S.objs[k];
-  switch (id) {
-    case 'trowel': if (S.weeds[k]) return 'Pull weeds'; { const L = sim.bedLook(S, S.beds[k], sim.doy(S)); if (L && (L.stage === 'spent' || L.stage === 'tired')) return 'Pull the spent plants'; } break;
-    case 'rake': if (S.leaves[k]) return S.tier >= 2 ? 'Blow the leaves' : 'Rake leaves'; break;
-    case 'mower': if (S.grass[k]) return 'Mow'; break;
-    case 'can': if (o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) return `Water the ${D.PLANTS[o.k].name.toLowerCase()}`; if (S.beds[k] && S.beds[k].p === 'annual' && !S.watered[k]) return 'Water the annuals'; break;
-    case 'pruners': if (o && (o.t === 'plant' || o.k === 'jmaple') && sim.needsPrune(o, sim.doy(S), sim.yearNo(S))) return `Prune the ${D.PLANTS[o.k].name.toLowerCase()}`; break;
-    case 'saw': if (o && o.t === 'limb') return 'Cut up the fallen limb'; if (o && o.k === 'privet') return 'Cut out the privet'; break;
-    case 'straw': if (gm.world.g[t.y * W + t.x] === 15) return 'Spread pine straw'; break;
+  if (sel) {
+    switch (id) {
+      case 'trowel': if (S.weeds[k]) return 'Pull weeds'; { const L = sim.bedLook(S, S.beds[k], d); if (L && (L.stage === 'spent' || L.stage === 'tired')) return 'Pull the spent plants'; } break;
+      case 'rake': if (S.leaves[k]) return S.tier >= 2 ? 'Blow the leaves' : 'Rake leaves'; break;
+      case 'mower': if (S.grass[k]) return 'Mow'; break;
+      case 'can': if (o && o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !S.watered[k]) return `Water the ${D.PLANTS[o.k].name.toLowerCase()}`; if (S.beds[k] && S.beds[k].p === 'annual' && !S.watered[k]) return 'Water the annuals'; break;
+      case 'pruners': if (o && (o.t === 'plant' || o.k === 'jmaple') && sim.needsPrune(o, d, sim.yearNo(S))) return `Prune the ${D.PLANTS[o.k].name.toLowerCase()}`; break;
+      case 'saw': if (o && o.t === 'limb') return 'Cut up the fallen limb'; if (o && o.k === 'privet') return 'Cut out the privet'; break;
+      case 'straw': if (gm.world.g[t.y * W + t.x] === 15) return 'Spread pine straw'; break;
+    }
+    if (id && id.startsWith('bulb:') && bed && !S.beds[k]) {
+      const held = id.slice(5), hb = D.TULIP_BADGES[held];
+      if (tulipWindow) {
+        const want = sim.tulipDesign(bed, t.x, t.y, sim.yearNo(S)), wb = D.TULIP_BADGES[want];
+        if (wb && hb) {
+          return held === want
+            ? `Plant ${wb.name} (${wb.code}) tulips — Match`
+            : `Plant ${hb.name} (${hb.code}) — Mismatch: needs ${wb.name} (${wb.code})`;
+        }
+      }
+      return `Plant ${held} tulips`;
+    }
+    if (id === 'annuals' && bed && !S.beds[k]) return 'Plant annuals';
+    if (id === 'cloth' && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k]) return 'Cover with frost cloth';
   }
-  if (id && id.startsWith('bulb:') && gm.bedMap[k] && !S.beds[k]) return `Plant ${id.slice(5)} tulips`;
-  if (id === 'annuals' && gm.bedMap[k] && !S.beds[k]) return 'Plant annuals';
-  if (id === 'cloth' && S.beds[k] && S.beds[k].p === 'tulip' && !S.covered[k]) return 'Cover with frost cloth';
-  if (o && o.t === 'plant' && D.PLANTS[o.k]) { const L = sim.plantLook(o, sim.doy(S), sim.yearNo(S)); return `${D.PLANTS[o.k].name}${L.bloom ? ' (in bloom)' : ''}`; }
+  if (tulipWindow && bed && !S.beds[k]) {
+    const want = sim.tulipDesign(bed, t.x, t.y, sim.yearNo(S)), wb = D.TULIP_BADGES[want];
+    if (wb) return `Tulip design: ${wb.name} (${wb.code})`;
+  }
+  if (sel && o && o.t === 'plant' && D.PLANTS[o.k]) { const L = sim.plantLook(o, d, sim.yearNo(S)); return `${D.PLANTS[o.k].name}${L.bloom ? ' (in bloom)' : ''}`; }
   return '';
 }
 
@@ -237,7 +277,7 @@ export function pauseScreen(canSave) {
 // ---------- pack ----------
 export function inventoryScreen(gm, tab = 'items', pick = null) {
   const S = gm.S;
-  const slots = S.inv.map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}${i === pick ? ' pick' : ''}" data-act="slot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + ' ×' + it.n : 'empty'}">
+  const slots = S.inv.map((it, i) => `<button class="slot${i === S.sel ? ' sel' : ''}${i === pick ? ' pick' : ''}" data-act="slot" data-arg="${i}" aria-label="Slot ${i + 1}: ${it ? esc(nameOf(S, it.id)) + bulbCodeSuffix(it.id) + ' ×' + it.n : 'empty'}">
     ${i < sim.HOTBAR ? `<span class="k">${i + 1}</span>` : ''}${it ? `${icon(it.id)}${it.n > 1 ? `<span class="n">${it.n}</span>` : ''}` : ''}</button>`).join('');
   const it = pick != null ? S.inv[pick] : sim.selected(S);
   const det = it ? itemDetail(gm, it) : '<span class="muted">Select an item. Click two slots to swap them; slots 1–8 are the hotbar.</span>';
@@ -246,7 +286,8 @@ export function inventoryScreen(gm, tab = 'items', pick = null) {
 function itemDetail(gm, it) {
   const S = gm.S, def = D.ITEMS[it.id];
   const kind = { tool: 'Tool', material: 'Supplies', display: 'Display piece', food: 'Food', wear: 'Hat' }[def.kind] || def.kind;
-  return `<div class="row">${icon(it.id, 'big')}<div class="grow"><b>${esc(nameOf(S, it.id))}</b> ×${it.n}
+  const badge = it.id.startsWith('bulb:') ? tulipBadgeHtml(it.id.slice(5)) : '';
+  return `<div class="row">${icon(it.id, 'big')}<div class="grow"><b>${esc(nameOf(S, it.id))}</b>${badge} ×${it.n}
     <div class="small muted">${esc(kind)}${def.energy ? ` · +${def.energy} energy` : ''}${it.id === 'can' ? ` · ${S.can} water` : ''}${def.desc ? ' · ' + esc(def.desc) : ''}</div></div>
     ${def.energy ? `<button class="btn sm" data-act="eat" data-arg="${it.id}">Eat</button>` : ''}</div>`;
 }
@@ -265,7 +306,7 @@ export function suppliesScreen(gm) {
   const S = gm.S;
   show(`<div class="panel">${head('Greenhouse supply bench')}
     <p class="small muted">The garden's own stock: take what today's work needs.</p>
-    <ul class="list">${sim.supplyList(gm).map((e) => `<li class="li">${icon(e.id)}<div class="grow"><b>${esc(D.itemName(e.id))}</b><div class="small muted">${esc(e.note)} · you have ${sim.count(S, e.id)}</div></div>
+    <ul class="list">${sim.supplyList(gm).map((e) => `<li class="li">${icon(e.id)}<div class="grow"><b>${esc(D.itemName(e.id))}</b>${e.id.startsWith('bulb:') ? tulipBadgeHtml(e.id.slice(5)) : ''}<div class="small muted">${esc(e.note)} · you have ${sim.count(S, e.id)}</div></div>
       <button class="btn sm" data-act="supply" data-arg="${e.id}|1">Take 1</button>${e.max > 1 ? `<button class="btn sm" data-act="supply" data-arg="${e.id}|${Math.min(10, e.max)}">Take ${Math.min(10, e.max)}</button>` : ''}</li>`).join('')}</ul></div>`);
 }
 export function storageScreen(gm) {
