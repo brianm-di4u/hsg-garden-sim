@@ -96,13 +96,7 @@ export function lampSprite(kind, u) {
   return { c: scaled(e[0], w, h), ox: -w / 2, oy: -h };
 }
 
-const seedCrop = (id) => (id.startsWith('seed:') ? id.slice(5) : null);
-export function iconHtml(id, cls = '') {
-  if (!ART.on) return null;
-  const M = manifest(), crop = seedCrop(id);
-  if (crop) return M['icon-seedpacket'] && M['icon-' + crop] ? `<span class="ic-seed ${cls}"><img alt="" src="assets/${M['icon-seedpacket'].file}"><img alt="" class="ic-crop" src="assets/${M['icon-' + crop].file}"></span>` : null;
-  return M['icon-' + id] ? `<img alt="" class="${cls}" src="assets/${M['icon-' + id].file}">` : null;
-}
+export function iconHtml() { return null; }
 
 export const peopleReady = () => !!(img('chars-trousers') && img('chars-dress') && img('chars-overlay'));
 export const FEET = 164 / 192;
