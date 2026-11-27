@@ -7,26 +7,101 @@
 //   - "sheet": [cols, rows] cut a sprite sheet (crop stages) into equal cells, each trimmed, packed into one
 //     strip of cells "w" × "h" with every cell bottom-aligned.
 //
-//   node tools/pack-art.mjs [--only a,b] [--group tex]
+//   node tools/pack-art.mjs [--only a,b] [--group tex] [--prune-manifest] [--verify-only] [--game-dir <dir>]
 //
 // art-src/art.json: { "quality": 0.82, "items": [ { "name", "src", "w", "h"?, "keyWhite"?, "trim"?, "seamless"?,
 //   "sheet"?, "quality"? } ] }. Writes assets/<name>.webp, assets/manifest.json, art-src/sheet.png (review).
-import { chromium } from '../shared/test-harness/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const GAME = path.resolve(HERE, '..');
-const srcDir = path.join(GAME, 'art-src'), outDir = path.join(GAME, 'assets');
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const GAME = path.resolve(opt('--game-dir') || path.resolve(HERE, '..'));
+const srcDir = path.join(GAME, 'art-src'), outDir = path.join(GAME, 'assets');
 const only = opt('--only') ? opt('--only').split(',') : null;
 const group = opt('--group');
+const verifyOnly = args.includes('--verify-only');
+const pruneManifest = args.includes('--prune-manifest');
 const spec = JSON.parse(fs.readFileSync(path.join(srcDir, 'art.json'), 'utf8'));
-fs.mkdirSync(outDir, { recursive: true });
 const manPath = path.join(outDir, 'manifest.json');
 const manifest = fs.existsSync(manPath) ? JSON.parse(fs.readFileSync(manPath, 'utf8')) : {};
+
+function expectedNames() {
+  const names = new Set();
+  for (const it of spec.items) {
+    if (it.split) { for (const n of it.split) if (n) names.add(n); }
+    else names.add(it.name);
+  }
+  return names;
+}
+
+function pruneOrphans(man, dryRun = false) {
+  const keepNames = expectedNames();
+  const droppedKeys = [];
+  for (const k of Object.keys(man)) {
+    if (!keepNames.has(k)) {
+      droppedKeys.push(k);
+      if (!dryRun) delete man[k];
+    }
+  }
+  const keepFiles = new Set([...keepNames].map((n) => (man[n]?.file || (n + '.webp'))));
+  const orphanFiles = [];
+  if (fs.existsSync(outDir)) {
+    for (const f of fs.readdirSync(outDir)) {
+      if (!f.endsWith('.webp')) continue;
+      if (!keepFiles.has(f)) {
+        orphanFiles.push(f);
+        if (!dryRun) fs.unlinkSync(path.join(outDir, f));
+      }
+    }
+  }
+  return { droppedKeys, orphanFiles };
+}
+
+if (verifyOnly) {
+  const problems = [];
+  const keepNames = expectedNames();
+  const { droppedKeys, orphanFiles } = pruneOrphans(manifest, true);
+  for (const k of droppedKeys) problems.push(`stale manifest key not in art-src/art.json: ${k}`);
+  for (const f of orphanFiles) problems.push(`orphaned assets/${f} not in art-src/art.json`);
+  let total = 0;
+  for (const n of [...keepNames].sort()) {
+    const m = manifest[n];
+    if (!m) { problems.push(`missing manifest entry for ${n}`); continue; }
+    const fp = path.join(outDir, m.file || (n + '.webp'));
+    if (!fs.existsSync(fp)) { problems.push(`missing webp file assets/${m.file || (n + '.webp')}`); continue; }
+    const st = fs.statSync(fp);
+    if (st.size <= 0) problems.push(`empty webp file assets/${m.file}`);
+    else if (m.bytes != null && st.size !== m.bytes) problems.push(`byte mismatch for ${n}: manifest=${m.bytes} disk=${st.size}`);
+    if (!(m.w > 0 && m.h > 0)) problems.push(`invalid dimensions in manifest for ${n}: ${m.w}x${m.h}`);
+    total += st.size;
+  }
+  if (problems.length) {
+    console.error(`FAIL  verify-only (${problems.length} problem(s))`);
+    for (const p of problems) console.error('      ✗ ' + p);
+    process.exit(1);
+  }
+  console.log(`PASS  verify-only: ${keepNames.size} assets verified, ${(total / 1024 / 1024).toFixed(2)} MB, 0 orphans, 0 missing`);
+  process.exit(0);
+}
+
+fs.mkdirSync(outDir, { recursive: true });
+
+if (pruneManifest) {
+  const { droppedKeys, orphanFiles } = pruneOrphans(manifest, false);
+  const sorted = Object.fromEntries(Object.keys(manifest).sort().map((k) => [k, manifest[k]]));
+  fs.writeFileSync(manPath, JSON.stringify(sorted, null, 1) + '\n');
+  const total = Object.values(sorted).reduce((a, m) => a + (m.bytes || 0), 0);
+  console.log(`  pruned   ${droppedKeys.length} manifest key(s), ${orphanFiles.length} orphan webp(s)`);
+  if (droppedKeys.length) console.log('           keys:  ' + droppedKeys.join(', '));
+  if (orphanFiles.length) console.log('           files: ' + orphanFiles.join(', '));
+  console.log(`  total    ${Object.keys(sorted).length} assets, ${(total / 1024 / 1024).toFixed(2)} MB`);
+  process.exit(0);
+}
+
+const { chromium } = await import('../shared/test-harness/node_modules/playwright/index.mjs');
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -192,7 +267,10 @@ for (const it of spec.items) {
   manifest[it.name] = { file: it.name + '.webp', w: r.w, h: r.h, bytes: buf.length, ...(it.sheet ? { cells: it.sheet[0] * it.sheet[1], cw: it.w } : {}) };
   console.log(`  packed   ${it.name.padEnd(24)} ${r.w}x${r.h}  ${(buf.length / 1024).toFixed(1)} KB`);
 }
-for (const k of Object.keys(manifest)) if (!spec.items.some((i) => i.name === k || (i.split && i.split.includes(k)))) delete manifest[k];
+const { droppedKeys, orphanFiles } = pruneOrphans(manifest, false);
+if (droppedKeys.length || orphanFiles.length) {
+  console.log(`  pruned   ${droppedKeys.length} manifest key(s), ${orphanFiles.length} orphan webp(s)`);
+}
 const sorted = Object.fromEntries(Object.keys(manifest).sort().map((k) => [k, manifest[k]]));
 fs.writeFileSync(manPath, JSON.stringify(sorted, null, 1) + '\n');
 const total = Object.values(sorted).reduce((a, m) => a + m.bytes, 0);

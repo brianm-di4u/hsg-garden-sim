@@ -1,5 +1,12 @@
 // Wave 2 Batch W2-B04 regression tests: W3-P-N02, W3-S5-03, W3-P-N01, W3-S5-04.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { garden } from './helpers.mjs';
+
+const GAME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const tests = [
   {
@@ -161,6 +168,72 @@ export const tests = [
       t.equal(gardenUi.thAligns[3], 'left', 'Garden table To do header is left-aligned');
       if (t.viewport === 'desktop') await t.shot('w2-b04-garden-table');
       await t.game('act', 'closeAll');
+    },
+  },
+  {
+    name: 'W3-P-N01: clean-checkout pack-art --verify-only / --prune-manifest orphan cleanup and preview-sprites WebP fallback + Garvan cast',
+    node: true,
+    async run(t) {
+      const packScript = path.join(GAME_DIR, 'tools', 'pack-art.mjs');
+      const prevScript = path.join(GAME_DIR, 'tools', 'preview-sprites.mjs');
+
+      // 1) --verify-only succeeds cleanly on the repo checkout without git-ignored art-src/*.png.
+      const vRepo = spawnSync(process.execPath, [packScript, '--verify-only'], { encoding: 'utf8' });
+      t.equal(vRepo.status, 0, `pack-art --verify-only passes on clean checkout (${(vRepo.stdout || vRepo.stderr).trim()})`);
+      t.expect(/PASS\s+verify-only/.test(vRepo.stdout), `verify-only prints PASS summary (${vRepo.stdout.trim()})`);
+
+      // 2) Isolated temp checkout: verify orphan detection (exit 1) and --prune-manifest automatic WebP unlink + recovery (exit 0).
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'w2-b04-pack-'));
+      try {
+        fs.mkdirSync(path.join(tmp, 'art-src'), { recursive: true });
+        fs.mkdirSync(path.join(tmp, 'assets'), { recursive: true });
+        const keepBuf = fs.readFileSync(path.join(GAME_DIR, 'assets', 'rock.webp'));
+        fs.writeFileSync(path.join(tmp, 'assets', 'rock.webp'), keepBuf);
+        fs.writeFileSync(path.join(tmp, 'assets', 'orphan-legacy.webp'), keepBuf);
+        fs.writeFileSync(path.join(tmp, 'art-src', 'art.json'), JSON.stringify({
+          quality: 0.84,
+          items: [{ name: 'rock', src: 'rock.png', w: 160 }],
+        }));
+        fs.writeFileSync(path.join(tmp, 'assets', 'manifest.json'), JSON.stringify({
+          rock: { file: 'rock.webp', w: 160, h: 135, bytes: keepBuf.length },
+          'orphan-legacy': { file: 'orphan-legacy.webp', w: 160, h: 135, bytes: keepBuf.length },
+        }));
+
+        const vDirty = spawnSync(process.execPath, [packScript, '--verify-only', '--game-dir', tmp], { encoding: 'utf8' });
+        t.equal(vDirty.status, 1, 'pack-art --verify-only fails when stale manifest key / orphan WebP exists');
+        t.expect(/orphan-legacy/.test(vDirty.stderr), `verify-only names orphan asset (${vDirty.stderr.trim()})`);
+
+        const pruned = spawnSync(process.execPath, [packScript, '--prune-manifest', '--game-dir', tmp], { encoding: 'utf8' });
+        t.equal(pruned.status, 0, `pack-art --prune-manifest succeeds without source PNGs (${(pruned.stdout || pruned.stderr).trim()})`);
+        t.equal(fs.existsSync(path.join(tmp, 'assets', 'orphan-legacy.webp')), false, 'orphan assets/orphan-legacy.webp unlinked from disk');
+        t.equal(fs.existsSync(path.join(tmp, 'assets', 'rock.webp')), true, 'active assets/rock.webp preserved');
+        const manAfter = JSON.parse(fs.readFileSync(path.join(tmp, 'assets', 'manifest.json'), 'utf8'));
+        t.equal('orphan-legacy' in manAfter, false, 'stale manifest key removed');
+        t.equal('rock' in manAfter, true, 'active manifest key preserved');
+
+        const vClean = spawnSync(process.execPath, [packScript, '--verify-only', '--game-dir', tmp], { encoding: 'utf8' });
+        t.equal(vClean.status, 0, `pack-art --verify-only passes after --prune-manifest (${(vClean.stdout || vClean.stderr).trim()})`);
+
+        // 3) preview-sprites.mjs falls back to assets/chars-*.webp and renders the 7-member Garvan cast (zero legacy farm-sim presets).
+        const prevSrc = fs.readFileSync(prevScript, 'utf8');
+        for (const badHat of ['bonnet', 'fedora', 'cap-fur', 'helmet', 'scarf']) {
+          t.expect(!prevSrc.includes(`'${badHat}'`), `preview-sprites.mjs removes legacy farm-sim preset '${badHat}'`);
+        }
+        const chk = spawnSync(process.execPath, [prevScript, '--check'], { encoding: 'utf8' });
+        t.equal(chk.status, 0, `preview-sprites --check passes on clean checkout (${(chk.stdout || chk.stderr).trim()})`);
+        t.expect(/assets\/chars-trousers\.webp/.test(chk.stdout) && /assets\/chars-dress\.webp/.test(chk.stdout) && /assets\/chars-overlay\.webp/.test(chk.stdout),
+          `preview-sprites falls back to shipped assets/chars-*.webp (${chk.stdout.trim()})`);
+        for (const member of ['Keeper', 'Ruth', 'Dale', 'Mariana', 'Bev', 'Tomás', 'Opal']) {
+          t.expect(chk.stdout.includes(member), `preview-sprites includes Garvan cast member ${member}`);
+        }
+
+        const outPng = path.join(tmp, 'preview-chars.png');
+        const rendered = spawnSync(process.execPath, [prevScript, '--out', outPng], { encoding: 'utf8', timeout: 30000 });
+        t.equal(rendered.status, 0, `preview-sprites full render succeeds without art-src/*.png (${(rendered.stdout || rendered.stderr).trim()})`);
+        t.expect(fs.existsSync(outPng) && fs.statSync(outPng).size > 10000, 'preview-sprites writes non-empty PNG review sheet');
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
     },
   },
 ];
