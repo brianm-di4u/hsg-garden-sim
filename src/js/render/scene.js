@@ -118,7 +118,7 @@ if(kind==='water'||kind==='dirt')pushParticle({ring:true,x:cx,y:cy,life:22,max:2
 if(R.reduced)return;
 const spec={dirt:[['#6a4a2e','#8a6a48','#4a3422'],9,0.07,0.065],water:[['#bfe4fa','#8cc8ec','#ffffff'],10,0.05,0.07],chip:[['#d8b07a','#a87a48','#f0d8a8'],8,0.08,0.07],
 spark:[['#ffffff','#ffe6a0','#ff8ae0'],9,0.06,0.09],leaf:[['#c8642a','#d8a040','#5a8a3a'],8,0.08,0.06],grass:[['#6aa84a','#8ac85a','#4a8a3a'],10,0.06,0.06],
-straw:[['#c88a3a','#d8a050','#a8642a'],8,0.08,0.05],pick:[['#e8e4dc','#c83a3a'],4,0.06,0.05]}[kind]||[['#fff'],6,0.06,0.06];
+straw:[['#c88a3a','#d8a050','#a8642a'],8,0.08,0.05],pick:[['#e8e4dc','#c83a3a'],4,0.06,0.05],petal:[['#f2b8c4','#fffaf2','#f48cb4'],12,0.065,0.055]}[kind]||[['#fff'],6,0.06,0.06];
 const[cols,n,s,v]=spec;
 for(let i=0;i<n;i++){
 const a=-Math.PI/2+(Math.random()-0.5)*2.4,sp=v*(0.4+Math.random()*0.8);
@@ -152,8 +152,10 @@ groundLayer(ctx,gm,P,sx0,sy0,sx1,sy1,u,d);
 waterFx(ctx,gm,sx0,sy0,sx1,sy1,u,now);
 const dark=sim.darkness(S),hrs=sim.hours(S);
 const night=dark>LIGHTING_CONFIG.litDarkness||(hrs.mode==='lights'&&S.time>=LIGHTING_CONFIG.lightsOpenMin);
+const sw=gm.switchOn,swRad=sw?(R.reduced?999:(sw.t/sw.max)*28):999;
+const swLit=(x,y)=>!sw||Math.hypot(x+0.5-sw.x,y+0.5-sw.y)<=swRad;
 const list=[],beacons=[],pl=S.player;
-for(const[k,o] of Object.entries(S.objs)){const[x,y]=k.split(',').map(Number);if(inView(x,y))list.push(objEntry(ctx,gm,o,x,y,P,u,pl,d,yr,now,night,beacons));}
+for(const[k,o] of Object.entries(S.objs)){const[x,y]=k.split(',').map(Number);if(inView(x,y))list.push(objEntry(ctx,gm,o,x,y,P,u,pl,d,yr,now,night,beacons,swLit));}
 for(const f of gm.world.fixed)if(inView(f.x,f.y))list.push(fixedEntry(ctx,gm,f,P,u));
 for(const l of gm.world.lamps)if(l.post&&inView(Math.floor(l.x),Math.floor(l.y))){
 const sp=GA.bollardSprite(u,night);
@@ -163,7 +165,7 @@ for(const m of gm.world.markers){
 if(!inView(m.x,m.y)||m.wrap)continue;
 const st=S.disp[m.id];
 if(!st){if(sim.canInstall(S,m.show,d))list.push({y:m.y+0.5,d:()=>GA.drawStake(ctx,m.x,m.y,u,m.show==='hl'?'#f4c542':'#e8a020',m.item)});continue;}
-const lit=m.show==='hl'&&night&&st.st==='ok',sp0=GA.pieceSprite(m.item,u,lit,st.st==='dark',R.reduced?0:now);
+const lit=m.show==='hl'&&night&&st.st==='ok'&&swLit(m.x,m.y),sp0=GA.pieceSprite(m.item,u,lit,st.st==='dark',R.reduced?0:now);
 const bt=m.item==='hl:blossom'?GA.blossomTransform(m.x,m.y):null;
 const sp=bt?{...sp0,rot:bt.rot,sx:bt.scale,sy:bt.scale}:sp0;
 if(st.st==='set')beacons.push({kind:'inspect',wx:m.x+0.8,wy:m.y-0.55,cutX:m.x+0.5,cutY:m.y+0.1});
@@ -219,6 +221,15 @@ const moving=v.moving&&!R.reduced,id='v'+vid,sp=PA.personSprite(id,look,v.face||
 if(sp)drawSp(ctx,sp,v.x*u,v.y*u);
 else {noteFallback('people');ctx.drawImage(personSprite(id,look,v.face||'down',moving?(Math.floor(now/160)%2):0,u),(v.x-0.5)*u,(v.y-1.5)*u);}
 if(v.dog)dog(ctx,v,u,now);
+if(v.emoteT>0&&v.emote)bubble(ctx,v.x*u+u*0.4,(v.y-1.7)*u,v.emote,u*0.85);
+}});
+}
+for(const v of gm.volunteers||[]){
+if(!inView(Math.floor(v.x),Math.floor(v.y)))continue;
+list.push({y:v.y,sh:[v.x,v.y,0.28],d:()=>{
+const mv=v.moving&&!R.reduced,sp=PA.personSprite(v.id,v.look,v.face||'down',mv?walkFrame(now/150):'idle',u);
+if(sp)drawSp(ctx,sp,v.x*u,v.y*u);
+else {noteFallback('people');ctx.drawImage(personSprite(v.id,v.look,v.face||'down',mv?(Math.floor(now/160)%2):0,u),(v.x-0.5)*u,(v.y-1.5)*u);}
 if(v.emoteT>0&&v.emote)bubble(ctx,v.x*u+u*0.4,(v.y-1.7)*u,v.emote,u*0.85);
 }});
 }
@@ -350,7 +361,7 @@ const p=vis(k);if(!p)continue;
 ctx.drawImage(tulipTagCanvas(sim.tulipDesign(gm.bedMap[k],p[0],p[1],sim.yearNo(S)),u),p[0]*u,p[1]*u);
 }
 }
-function objEntry(ctx,gm,o,x,y,P,u,pl,d,yr,now,night,beacons){
+function objEntry(ctx,gm,o,x,y,P,u,pl,d,yr,now,night,beacons,swLit=()=>true){
 const S=gm.S;
 if(o.t==='tree'){
 const L=sim.plantLook(o,d,yr);
@@ -364,7 +375,7 @@ if(!painted&&art)noteFallback(art);
 const sp=painted||(()=>{const c=treeSprite(o.k,P,u,L);return {c,ox:-u*0.8,oy:-u*2.35};})();
 const wrapOpen=wrap&&wrap.wrap&&!st&&(sim.canInstall(S,wrap.show,d)||(d===yd('fa',26)&&sim.phase(wrap.show,d)==='live'));
 const wrapDraw=st
-?()=>GA.drawWrap(ctx,x,y,u,night&&st.st==='ok',st.st==='dark',R.reduced?0:now)
+?()=>GA.drawWrap(ctx,x,y,u,night&&st.st==='ok'&&swLit(x,y),st.st==='dark',R.reduced?0:now)
 :(wrapOpen?()=>GA.drawWrapMarker(ctx,x,y,u):null);
 if(st&&st.st==='dark')beacons.push({kind:'fault',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
 else if(st&&st.st==='set')beacons.push({kind:'inspect',wx:x+0.8,wy:y-1.25,cutX:x+0.5,cutY:y-0.45});
@@ -974,11 +985,18 @@ for(const[fx,fy,rx,ry] of cfg.pts)if(cut(b.x+fx*b.w,(b.y+b.h)-(1-fy)*visH,rx,ry,
 }
 }
 const sh=R.reduced?0:Math.floor(now/400);
+const sw=gm.switchOn,swRad=sw?(R.reduced?999:(sw.t/sw.max)*28):999;
+let litByRipple=0,totalHl=0;
 for(const m of gm.world.markers){
 if(m.show!=='hl')continue;
 const st=S.disp[m.id];if(!st||st.st!=='ok')continue;
+totalHl++;
+const dist=sw?Math.hypot(m.x+0.5-sw.x,m.y+0.5-sw.y):0;
+if(sw&&dist>swRad)continue;
+litByRipple++;
 const big=m.item==='hl:rose'?2.6:m.wrap?1.8:m.item==='hl:pole'?1.6:m.item==='hl:arch'?1.3:1.1;
-if(cut(m.x+0.5,m.y+(m.wrap||m.item==='hl:rose'||m.item==='hl:pole'?-0.6:0.3),big,big*0.9,HL_GLOW[(sh+m.x+m.y)%HL_GLOW.length],0.68))hlGlows++;
+const boost=sw&&!R.reduced?Math.max(0,1-(swRad-dist)/3.5)*0.28:0;
+if(cut(m.x+0.5,m.y+(m.wrap||m.item==='hl:rose'||m.item==='hl:pole'?-0.6:0.3),big,big*0.9,HL_GLOW[(sh+m.x+m.y)%HL_GLOW.length],Math.min(1,0.68+boost)))hlGlows++;
 }
 const cr=LIGHTING_CONFIG.beaconCutoutTiles;
 for(const bc of beacons)if(cut(bc.cutX,bc.cutY,cr,cr,null,0)|cut(bc.wx,bc.wy,cr,cr,null,0))beaconCutouts++;
@@ -990,8 +1008,15 @@ ctx.globalCompositeOperation='screen';
 const ds=Math.max(0.4,d);
 for(const[sx,sy,rx,ry,col,ga] of glows){ctx.globalAlpha=Math.min(1,ga*ds);ctx.drawImage(gradSprite(col),sx-rx*u*0.85,sy-ry*u*0.85,1.7*rx*u,1.7*ry*u);}
 }
-ctx.restore();
+if(sw&&!R.reduced&&swRad>0.3&&swRad<28){
+const rx=(sw.x-cam.x)*u,ry=(sw.y-cam.y)*u;
+ctx.globalCompositeOperation='screen';
+ctx.strokeStyle='#ffd860';ctx.globalAlpha=0.52*(1-sw.t/sw.max);ctx.lineWidth=Math.max(2,u*0.24);
+ctx.beginPath();ctx.arc(rx,ry,swRad*u,0,7);ctx.stroke();
 }
+ctx.restore();
+R.lastSwitchOn=sw?{active:true,rad:+swRad.toFixed(2),litByRipple,totalHl}:{active:false,rad:0,litByRipple:0,totalHl};
+}else R.lastSwitchOn={active:false,rad:0,litByRipple:0,totalHl:0};
 R.lastNight={darkness:+d.toFixed(3),lit,glows:glows.length,hlGlows,windowLights,beaconCutouts,beacons:beacons.length,compositeMode:'screen'};
 }
 function drawUrgentBeacons(ctx,beacons,cam,u){

@@ -28,6 +28,50 @@ if(S.weather==='snow'||S.weather==='ice')n*=0.3;
 if(S.day%7>=5)n*=1.3;
 return Math.round(n);
 }
+const VOL_LOOKS=[
+{shirt:'#d88c3a',pants:'#3a4a5a',hair:'#4a3220',skin:1,hat:'brim',hatColor:'#e8dcc0',dress:false},
+{shirt:'#4a7a52',pants:'#2e3438',hair:'#2a2420',skin:3,hat:'cap',hatColor:'#d8a848',dress:true},
+{shirt:'#5a7898',pants:'#4a4238',hair:'#9a8c80',skin:0,hat:'brim',hatColor:'#d8c8a8',dress:false},
+{shirt:'#b86848',pants:'#3a3a44',hair:'#5a3a22',skin:2,hat:'cap',hatColor:'#5a8a52',dress:true},
+];
+const VOL_SPOTS=[[68,12],[64,15],[73,14],[76,18]];
+export function syncVolunteers(gm){
+const S=gm.S,on=D.inEvent('trashBash',doy(S))&&S.time>=480&&S.time<1020;
+if(!on){gm.volunteers=[];return;}
+if(gm.volunteers&&gm.volunteers.length)return;
+gm.volunteers=[];
+for(let i=0;i<VOL_SPOTS.length;i++){
+let[sx,sy]=VOL_SPOTS[i],found=null;
+for(let r=0;r<=4&&!found;r++)for(let dy=-r;dy<=r&&!found;dy++)for(let dx=-r;dx<=r&&!found;dx++){
+const tx=sx+dx,ty=sy+dy;
+if(tx>=2&&ty>=2&&tx<W-2&&ty<H-2&&!blocked(gm,tx,ty)&&!isWater(ground(gm,tx,ty)))found=[tx,ty];
+}
+if(found)[sx,sy]=found;
+gm.volunteers.push({id:'vol'+i,hx:sx,hy:sy,x:sx+0.5,y:sy+0.9,tx:sx+0.5,ty:sy+0.9,face:'down',moving:false,stop:30+i*20,emote:null,emoteT:0,look:VOL_LOOKS[i]});
+}
+}
+function tickVolunteers(gm){
+syncVolunteers(gm);
+const S=gm.S,vols=gm.volunteers;
+if(!vols||!vols.length)return;
+for(let i=0;i<vols.length;i++){
+const v=vols[i];
+if(v.emoteT>0)v.emoteT--;
+if(v.stop>0){v.stop--;v.moving=false;continue;}
+const dx=v.tx-v.x,dy=v.ty-v.y,dist=Math.hypot(dx,dy);
+if(dist<=V_SPEED){
+v.x=v.tx;v.y=v.ty;v.moving=false;v.stop=ri(S.crs,80,170);
+if(!v.emoteT){v.emote=i%2?'✿':'♥';v.emoteT=110;}
+for(let t=0;t<8;t++){
+const nx=v.hx+ri(S.crs,-3,3),ny=v.hy+ri(S.crs,-2,2);
+if(nx>=2&&ny>=2&&nx<W-2&&ny<H-2&&!blocked(gm,nx,ny)&&!isWater(ground(gm,nx,ny))){v.tx=nx+0.5;v.ty=ny+0.9;break;}
+}
+}else{
+v.x+=dx/dist*V_SPEED;v.y+=dy/dist*V_SPEED;v.moving=true;
+v.face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
+}
+}
+}
 export function crowdTick(gm){
 const S=gm.S,h=hours(S),cap=D.inEvent('celebrateFall',doy(S))?30:MAX_VISITORS;
 if(S.tick===0&&h.mode!=='closed'&&S.time>=h.open&&S.time<h.close-60&&S.visitors.length<cap){
@@ -36,7 +80,28 @@ if(rnd(S.crs)<S.attend/Math.max(60,h.close-60-h.open))spawn(gm,h.mode);
 const z=S.visitors.length?zoneStats(gm):null;
 for(let i=S.visitors.length-1;i>=0;i--){const v=S.visitors[i];if(stepVisitor(gm,v,z)){finish(gm,v);S.visitors.splice(i,1);}}
 if(h.mode!=='closed'&&S.time>=h.close+30)for(const v of S.visitors)v.sp=V_SPEED*2.5;
+tickVolunteers(gm);
 peafowlTick(gm);
+}
+function nearBloomOrMum(gm,tx,ty,d){
+const S=gm.S;
+if(D.inEvent('tulips',d)){
+let best=null,bd=1e9;
+for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+const b=S.beds[key(tx+dx,ty+dy)],dd=dx*dx+dy*dy;
+if(b&&b.p==='tulip'&&!b.dmg&&dd<bd){bd=dd;best={x:tx+dx+0.5,y:ty+dy+0.5};}
+}
+return best;
+}
+if(D.inEvent('celebrateFall',d)){
+let best=null,bd=12.25;
+for(const m of gm.world.markers)if(m.show==='fall'&&S.disp[m.id]?.st==='ok'){
+const dd=(m.x-tx)*(m.x-tx)+(m.y-ty)*(m.y-ty);
+if(dd<=bd){bd=dd;best={x:m.x+0.5,y:m.y+0.5};}
+}
+return best;
+}
+return null;
 }
 function spawn(gm,mode){
 const S=gm.S,route=mode==='lights'?'lights':rnd(S.crs)<0.6?'loop':'short',pts=gm.world.routes[route],o=0.4+rnd(S.crs)*1.2,id=++S.vseq;
@@ -51,24 +116,39 @@ if(dist<=v.sp){v.x=tx;v.y=ty;v.i++;if(v.i>=pts.length)return true;if(rnd(S.crs)<
 else {v.x+=dx/dist*v.sp;v.y+=dy/dist*v.sp;v.face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}
 v.moving=true;
 if(S.tick===(v.id%D.TICKS_PER_MIN)){
-const tx0=Math.floor(v.x),ty0=Math.floor(v.y-0.1),score=sampleScore(gm,z,gm.world.zone[ty0*W+tx0],doy(S));
+const d=doy(S),tx0=Math.floor(v.x),ty0=Math.floor(v.y-0.1),score=sampleScore(gm,z,gm.world.zone[ty0*W+tx0],d);
 v.sat+=score;v.n++;
 if(rnd(S.crs)<0.006)dropLitter(gm,tx0,ty0,'litter');
 if(v.dog&&rnd(S.crs)<0.006)dropLitter(gm,tx0+(rnd(S.crs)<0.5?1:-1),ty0,'dog');
 if(!v.saw)for(const b of S.peafowl)if(Math.hypot(b.x-v.x,b.y-v.y)<3.2&&b.mode!=='roost'){v.saw=1;v.emote='♥';v.emoteT=120;break;}
+if(v.bloomCd>0)v.bloomCd--;
+else if(S.time<hours(S).close){
+const spot=nearBloomOrMum(gm,tx0,ty0,d);
+if(spot){
+const bdx=spot.x-v.x,bdy=spot.y-v.y;
+v.face=Math.abs(bdx)>Math.abs(bdy)?(bdx>0?'right':'left'):(bdy>0?'down':'up');
+v.stop=ri(S.crs,90,180);v.moving=false;v.emote='✿';v.emoteT=Math.max(v.stop,130);v.bloomCd=8;v.admired=(v.admired||0)+1;
+}
+}
 if(!v.emoteT&&score<45&&rnd(S.crs)<0.08){v.emote='…';v.emoteT=100;}
 else if(!v.emoteT&&score>88&&rnd(S.crs)<0.05){v.emote='✿';v.emoteT=100;}
 }
 return false;
 }
-export function spawnOpeningCrowd(gm,count=6){
+const OPENING_ARC=[[-3,0],[-3,1],[-2,2],[-1,2],[1,2],[2,2],[3,1],[3,0]];
+export function spawnOpeningCrowd(gm,count=8){
 const S=gm.S,pts=gm.world.routes.lights;
-if(!pts||pts.length<8)return 0;
+if(!pts||pts.length<9)return 0;
+const rose=gm.world.markers.find((m)=>m.id==='rose')||{x:63,y:43};
+const rx=rose.x+0.5,ry=rose.y+0.5;
 let made=0;
 for(let k=0;k<count&&S.visitors.length<MAX_VISITORS;k++){
-const idx=4+(k%5),o=0.3+((k*0.23)%1.1),id=++S.vseq;
-const[px,py]=pts[idx];
-S.visitors.push({id,route:'lights',i:Math.min(pts.length-1,idx+1),x:px+o,y:py+o,o,sp:V_SPEED*(0.85+(k%3)*0.1),stop:40+k*15,face:'up',dog:false,sat:0,n:0,saw:0,emote:'♥',emoteT:160});
+const[ox,oy]=OPENING_ARC[k%OPENING_ARC.length];
+let sx=rose.x+ox,sy=rose.y+oy;
+if(blocked(gm,sx,sy)||isWater(ground(gm,sx,sy))){sx=rose.x+Math.sign(ox||1);sy=rose.y+2;}
+const x=sx+0.5,y=sy+0.85,dx=rx-x,dy=ry-y,id=++S.vseq;
+const face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
+S.visitors.push({id,route:'lights',i:8,x,y,o:0.5,sp:V_SPEED*(0.85+(k%3)*0.1),stop:160+k*14,face,dog:false,sat:0,n:0,saw:0,emote:'♥',emoteT:220,ceremony:'opening'});
 made++;
 }
 return made;

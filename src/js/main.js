@@ -240,6 +240,7 @@ if (sum.yearEnd) app.modalQueue.unshift(() => yearCard(sum.yearEnd));
 break;
 }
 case 'heart': { const n = gm.S.npcs[e.npc]; if (n) scene.addHearts(n.x, n.y); break; }
+case 'fx': scene.addFx(e.kind, e.x, e.y); break;
 case 'autoAct': if (!app.ui.modal && app.ui.scene === 'game' && e.at) { doUse(e.at); drainEvents(); } break;
 default: break;
 }
@@ -559,7 +560,7 @@ inv: S.inv.filter(Boolean).map((i) => ({ id: i.id, n: i.n })), invSlots: S.inv.m
 wardrobe: (S.wardrobe || []).slice(), gear: (S.gear || []).slice(), sponsors: (S.sponsors || []).slice(),
 orders: S.orders.map((o) => ({ id: o.id, type: o.type, zone: o.zone, n: o.n, prog: o.prog, done: o.done, title: o.title })), onboardingRung: sim.onboardingRung(S),
 counts: { litter: Object.keys(S.litter).length, leaves: Object.keys(S.leaves).length, weeds: Object.keys(S.weeds).length, grass: Object.keys(S.grass).length, beds: Object.keys(S.beds).length, limbs: Object.values(S.objs).filter((o) => o.t === 'limb').length, disp: Object.keys(S.disp).length },
-visitors: S.visitors.length, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(3), y: +b.y.toFixed(3), mode: b.mode, shy: !!b.shy })), train: gm.train ? { pos: +gm.train.pos.toFixed(3), speed: +gm.train.speed.toFixed(4), blocked: !!gm.train.blocked, leaves: gm.train.leaves, whistleT: gm.train.whistleT } : null, wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
+visitors: S.visitors.length, volunteers: (gm.volunteers || []).length, switchOn: gm.switchOn ? { t: gm.switchOn.t, max: gm.switchOn.max } : null, peafowl: S.peafowl.map((b) => ({ id: b.id, x: +b.x.toFixed(3), y: +b.y.toFixed(3), mode: b.mode, shy: !!b.shy })), train: gm.train ? { pos: +gm.train.pos.toFixed(3), speed: +gm.train.speed.toFixed(4), blocked: !!gm.train.blocked, leaves: gm.train.leaves, whistleT: gm.train.whistleT } : null, wedding: S.wedding, nextWedding: sim.tomorrowWedding(S),
 npcs: Object.entries(S.npcs).map(([id, n]) => ({ id, x: +n.x.toFixed(2), y: +n.y.toFixed(2), tx: Math.floor(n.x), ty: Math.floor(n.y - 0.1), place: n.place, hidden: n.hidden, pts: n.pts, hearts: sim.hearts(n.pts) })),
 almanac: S.almanac.length, almanacIds: S.almanac, almanacBonus: sim.almanacBonus(S), ruthHotspot: sim.ruthHotspot(gm), crewPerks: Object.fromEntries(Object.keys(D.PEOPLE).map((id) => [id, sim.hasPerk(S, id)])), summary: S.summary, ys: S.ys,
 places: gm.world.places, buildings: gm.world.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, collY0: b.collY0, front: b.front, label: b.label })),
@@ -603,6 +604,7 @@ if (name && typeof name === 'object') {
 const gm = sim.newGame({ seed: app.seed ?? 1, day: name.day, money: name.money });
 startGame(gm, false);
 if (name.time != null) gm.S.time = name.time;
+sim.syncVolunteers(gm);
 if (name.weather) { gm.S.weather = name.weather; sim.hydrateForRain(gm); }
 if (name.at) { const p = gm.world.places[name.at]; if (p) { gm.S.player.x = p.x + 0.5; gm.S.player.y = p.y + 0.9; } }
 if (name.tx != null) { gm.S.player.x = name.tx + 0.5; gm.S.player.y = name.ty + 0.9; }

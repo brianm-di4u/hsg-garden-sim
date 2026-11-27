@@ -14,7 +14,7 @@ export const{season,dayOfSeason,yearNo,clock,clockOf,dateLabel,realDate,hours,is
 export const{zoneStats,plantLook,bedLook,tulipProgress,needsPrune,forecastDay,hydrateForRain}=garden;
 export const{phase,canInstall,counts,pieceState,lit,SHOWS}=disp;
 export const{goals,progressText,onboardingRung}=orders;
-export const{visitorLook,peafowlAt,attendance,livePulse,lowestVisitorZone}=crowd;
+export const{visitorLook,peafowlAt,attendance,livePulse,lowestVisitorZone,syncVolunteers}=crowd;
 export const{tulipDesign,BLD_VIS_H,buildingCollY0}=WORLD;
 export const ENCLOSED_BUILDINGS=new Set(['barn','greenhouse','storage','cafe','welcome']);
 export function canTriggerBuilding(gm,b,x,y){
@@ -120,6 +120,7 @@ indexObjs(gm);
 gm.navVersion++;
 gm.zcache=null;
 gm.train=gm.train||{pos:12.5,speed:0.032,blocked:false,leaves:0,whistleT:0};
+gm.volunteers=gm.volunteers||[];
 }
 export function trainPoint(pos){
 const p=((pos % 20)+ 20)% 20;
@@ -169,6 +170,7 @@ movePlayer(gm,input);
 moveNpcs(gm);
 crowd.crowdTick(gm);
 tickTrain(gm);
+if(gm.switchOn){gm.switchOn.t++;if(gm.switchOn.t>=gm.switchOn.max)gm.switchOn=null;}
 }
 function checkLightsOpening(gm){
 const S=gm.S;
@@ -184,6 +186,8 @@ if(w&&!w.checked&&S.time>=w.at){
 if(w.setup){
 w.checked=true;
 toast(gm,`A wedding is under way at ${w.name}. ♥`,'good');emit(gm,'sound',{id:'bells'});
+const vf=gm.world.fixed.find((x)=>x.t==='venue'&&x.k===w.venue);
+if(vf)emit(gm,'fx',{kind:'petal',x:vf.x,y:vf.y});
 }else{
 const grace=weddingGrace(S);
 if(!w.graceNotified){
@@ -204,7 +208,9 @@ checkLightsOpening(gm);
 if(h.mode==='lights'&&S.time===h.open){
 if(d===D.yd('fa',26)){
 S.flags=S.flags||{};S.flags.openingCeremonyDay=S.day;
-crowd.spawnOpeningCrowd(gm,6);
+crowd.spawnOpeningCrowd(gm,8);
+const roseM=gm.world.markers.find((m)=>m.id==='rose')||{x:63,y:43};
+gm.switchOn={x:roseM.x + 0.5,y:roseM.y + 0.5,t:0,max:180};
 emit(gm,'sound',{id:'bells'});
 toast(gm,'The Rose Tree chimes across the Great Lawn — Holiday Lights Opening Night is live!','quest');
 }else{
@@ -286,6 +292,7 @@ if(id==='dale'&&h.mode==='lights'&&S.time>=960&&S.time < 1320)place='lawnEast';
 if(id==='tomas'&&h.mode==='closed')place='staffLot';
 if(id==='opal'&&h.mode!=='day')place=h.mode==='lights'&&S.time>=990&&S.time < 1290?'welcomeFront':'staffLot';
 if(id==='mariana'&&S.wedding&&S.time>=600&&S.time < S.wedding.at + 120)place=S.wedding.venue + 'Venue';
+if(id==='bev'&&D.inEvent('trashBash',cal.doy(S))&&S.time>=480&&S.time < 1020)place='hixson';
 return place;
 }
 function spotFor(gm,id,place){
@@ -645,6 +652,7 @@ if(wo)wo.pay=Math.round(wo.pay / 2);
 orders.record(gm,'wedding',null,1);
 S.rateBonus-=1;
 emit(gm,'sound',{id:'bells'});
+emit(gm,'fx',{kind:'petal',x:f.x,y:f.y});
 }else{
 orders.record(gm,'wedding',null,1);
 }
@@ -1107,7 +1115,7 @@ garden.rollWeather(gm,first);
 garden.hydrateForRain(gm);
 garden.signatureDaySetup(gm);
 S.daystats={};S.rate={sum:0,n:0};S.rateBonus=0;
-S.visitors=[];S.peafowlInBeds={};
+S.visitors=[];S.peafowlInBeds={};gm.volunteers=[];gm.switchOn=null;
 for(const b of S.peafowl){const h=placeOf(gm,b.home);b.mode='peck';b.x=h.x + 0.5;b.y=h.y + 0.9;b.t=10;}
 S.attend=crowd.attendance(S);
 S.wedding=first?null:weddingForDay(S.seed,S.day);
