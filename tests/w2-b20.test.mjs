@@ -34,8 +34,8 @@ export const tests = [
       // 2) Verbatim historical provenance preserved & CD-WF0-03 AI-art disclosure intact.
       t.expect(/## 1\. Pilot: painted style set \(2026-10-29\)/.test(prompts) && /## 15\. Garvan batch:/.test(prompts),
         'art-src/PROMPTS.md retains verbatim historical prompt batches for provenance');
-      t.expect(/OpenAI's Codex image tool from prompts kept in the repository, and Blender character renders/.test(uiSrc) && !/finished by hand/i.test(uiSrc),
-        'src/js/ui.js preserves CD-WF0-03 AI-art disclosure verbatim');
+      t.expect(/painted art generated for the Hot Springs Games collection with AI image tools from prompts kept in the repository, and Blender character renders/.test(uiSrc) && !/finished by hand/i.test(uiSrc),
+        'src/js/ui.js carries the CD-WF0-03 AI-art disclosure as amended by Owner Decision 136 (generic "AI image tools")');
       t.expect(/OpenAI Codex CLI/.test(samples) && /bld-barn\.webp/.test(samples) && !/finished by hand/i.test(samples),
         'SAMPLES.md preserves CD-WF0-03 provenance wording');
 
