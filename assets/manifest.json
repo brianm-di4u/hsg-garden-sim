@@ -53,12 +53,6 @@
   "h": 384,
   "bytes": 48328
  },
- "bld-grooms": {
-  "file": "bld-grooms.webp",
-  "w": 448,
-  "h": 449,
-  "bytes": 46272
- },
  "bld-pavilion": {
   "file": "bld-pavilion.webp",
   "w": 640,

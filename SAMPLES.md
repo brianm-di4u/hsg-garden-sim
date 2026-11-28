@@ -222,9 +222,9 @@ in Blender (see the next section).
 
 | Art | Count | Made with | Record |
 |---|---|---|---|
-| Painted images in `assets/` (12 buildings, 14 terrain textures, 16 trees, 3 props, 3 peafowl, 1 title vista) | 49 WebP files | The image generation tool of the OpenAI Codex CLI (session model GPT-6.1 Sol), 14 prompts, 2026-10-29; replacement `bld-barn.webp` generated with Gemini image generation, 2026-11-27 | Every prompt, verbatim, in `art-src/PROMPTS.md`; per-image packing settings in `art-src/art.json` |
+| Painted images in `assets/` (11 buildings, 14 terrain textures, 16 trees, 3 props, 3 peafowl, 1 title vista) | 48 WebP files | The image generation tool of the OpenAI Codex CLI (session model GPT-6.1 Sol), 14 prompts, 2026-10-29; replacement `bld-barn.webp` generated with Gemini image generation, 2026-11-27 | Every prompt, verbatim, in `art-src/PROMPTS.md`; per-image packing settings in `art-src/art.json` |
 | Characters (three layered atlases) | 3 WebP files | Blender 5.2, rendered from a script (background mode) | `art-src/blender/characters.py` and `characters.blend` |
-| Packing | 52 WebP files total | `tools/pack-art.mjs` (keys out the white background, trims, resizes, makes textures seamless, encodes WebP) | `art-src/art.json` (`assets/manifest.json`) |
+| Packing | 51 WebP files total | `tools/pack-art.mjs` (keys out the white background, trims, resizes, makes textures seamless, encodes WebP) | `art-src/art.json` (`assets/manifest.json`) |
 
 - **Style references.** The first prompt (the style pilot) used none. Every later prompt names earlier generated
   images from `art-src/` (mostly the approved pilot) as its style reference; `PROMPTS.md` shows which.

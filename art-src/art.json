@@ -268,14 +268,6 @@
    "quality": 0.8
   },
   {
-   "name": "bld-grooms",
-   "src": "bld-brides.png",
-   "w": 448,
-   "keyWhite": 28,
-   "trim": true,
-   "quality": 0.8
-  },
-  {
    "name": "tree-jmaple",
    "src": "tree-jmaple.png",
    "w": 288,

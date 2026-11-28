@@ -37,12 +37,14 @@ export const tests = [
       t.equal(caRepo.status, 0, `check-assets.mjs passes on repo (${(caRepo.stdout || caRepo.stderr).trim()})`);
       t.expect(/PASS\s+check-assets/.test(caRepo.stdout), `check-assets prints PASS (${caRepo.stdout.trim()})`);
 
-      // 4) pack-art --verify-only stays green for W2-B04 compatibility, while --strict catches remaining pre-W2-B16 duplicate src (bld-barn width & aspect fixed in W2-B08).
+      // 4) pack-art --verify-only and --strict both pass on the repo: the duplicate bld-grooms.webp (src bld-brides.png) is gone
+      //    (CD-WF3-05; grooms is a runtime alias of bld-brides), and the W2-B08 bld-barn passes the width & aspect rules.
+      //    The duplicate-src rule itself stays covered by the isolated fixture in 5) below.
       const vRepo = spawnSync(process.execPath, [packScript, '--verify-only'], { encoding: 'utf8' });
       t.equal(vRepo.status, 0, `pack-art --verify-only exits 0 (${(vRepo.stdout || vRepo.stderr).trim()})`);
       const vStrict = spawnSync(process.execPath, [packScript, '--verify-only', '--strict'], { encoding: 'utf8' });
-      t.equal(vStrict.status, 1, 'pack-art --verify-only --strict still rejects pre-W2-B16 duplicate bld-brides.png');
-      t.expect(/duplicate src PNG/.test(vStrict.stderr), 'strict audit flags duplicate bld-brides.png');
+      t.equal(vStrict.status, 0, `pack-art --verify-only --strict exits 0 on the repo (${(vStrict.stdout || vStrict.stderr).trim()})`);
+      t.expect(!/duplicate src PNG/.test(vStrict.stderr), 'strict audit finds no duplicate src PNG (bld-grooms.webp removed)');
       t.expect(!/bld-barn width/.test(vStrict.stderr) && !/bld-barn aspect/.test(vStrict.stderr), 'W2-B08 replacement bld-barn passes strict width & aspect rules');
 
       // 5) Isolated temp checkouts verify each pack-art.mjs and check-assets.mjs rule independently.
