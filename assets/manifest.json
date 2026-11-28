@@ -167,12 +167,6 @@
   "h": 512,
   "bytes": 31608
  },
- "tex-pavers": {
-  "file": "tex-pavers.webp",
-  "w": 512,
-  "h": 512,
-  "bytes": 25432
- },
  "tex-pinestraw": {
   "file": "tex-pinestraw.webp",
   "w": 512,
@@ -196,12 +190,6 @@
   "w": 512,
   "h": 512,
   "bytes": 44842
- },
- "tex-soil": {
-  "file": "tex-soil.webp",
-  "w": 512,
-  "h": 512,
-  "bytes": 28638
  },
  "tree-cypress": {
   "file": "tree-cypress.webp",

@@ -102,13 +102,6 @@
    "quality": 0.74
   },
   {
-   "name": "tex-pavers",
-   "src": "tex-pavers.png",
-   "w": 512,
-   "seamless": true,
-   "quality": 0.74
-  },
-  {
    "name": "tex-flagstone",
    "src": "tex-flagstone.png",
    "w": 512,
@@ -133,13 +126,6 @@
    "name": "tex-lake",
    "src": "tex-lake.png",
    "w": 640,
-   "seamless": true,
-   "quality": 0.74
-  },
-  {
-   "name": "tex-soil",
-   "src": "tex-soil.png",
-   "w": 512,
    "seamless": true,
    "quality": 0.74
   },

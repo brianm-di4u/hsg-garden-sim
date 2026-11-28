@@ -7,7 +7,7 @@ import {cached,hasCached} from './art.js';
 const STEP=1/3,lerp=(a,b,t)=>a+(b-a)*t;
 function ih(x,y,k){let h=Math.imul(x|0,0x27d4eb2d)^Math.imul(y|0,0x165667b1)^Math.imul(k|0,0x9e3779b1);h=Math.imul(h^(h>>>15),0x85ebca6b);h=Math.imul(h^(h>>>13),0xc2b2ae35);return ((h^(h>>>16))>>>0)/4294967296;}
 export function vnoise(x,y,k){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);return lerp(lerp(ih(xi,yi,k),ih(xi+1,yi,k),sx),lerp(ih(xi,yi+1,k),ih(xi+1,yi+1,k),sx),sy);}
-const REPEAT={'tex-grass':5,'tex-forest':5,'tex-path':3,'tex-gravel':3,'tex-asphalt':4,'tex-pavers':2.5,'tex-flagstone':3,'tex-sand':4,'tex-creek':3,'tex-lake':6,'tex-soil':2,'tex-pinestraw':2.5,'tex-snow':4,'tex-rock':4};
+const REPEAT={'tex-grass':5,'tex-forest':5,'tex-path':3,'tex-gravel':3,'tex-asphalt':4,'tex-flagstone':3,'tex-sand':4,'tex-creek':3,'tex-lake':6,'tex-pinestraw':2.5,'tex-snow':4,'tex-rock':4};
 export const TERRAIN_TEX=Object.keys(REPEAT);
 export const terrainReady=()=>['tex-grass','tex-forest','tex-path','tex-creek'].every((n)=>img(n));
 export function texCanvas(name,u){
