@@ -3,8 +3,10 @@
 //   stereo reverb with per-zone sends -> 35 Hz HP -> compressor (-8 dB, knee 12, 12:1, 1 ms, 120 ms) -> tanh ceiling
 //   (<= 0.92) -> master gain (volume * 0.75); spatial cues (x, y) are attenuated, low-passed and panned from the keeper;
 //   ambience and music duck 6 dB under modals; a placed display piece sounds 'place' once, not twice.
+// - W4-S4-04: footsteps every 0.68 tiles walked on 7 surfaces (+ cart), silent against walls; raid, low energy, missed
+//   wedding, gates, empty can, tulip match/mismatch, heart, hat, feeder bird, parchment pages, hotbar ticks; plant/clink/drop revived.
 // Every render is offline (OfflineAudioContext) and seeded; live checks spy on node factories and wait on game state.
-import { garden, yd, standBy } from './helpers.mjs';
+import { garden, yd, standBy, useOn } from './helpers.mjs';
 
 const cuesDuring = async (t, fn) => {
   const b = await t.state(); await fn(); const a = await t.state();
@@ -143,6 +145,216 @@ export const tests = [
       const r = await cuesDuring(t, () => t.game('act', 'useAt', piece.x, piece.y));
       t.equal((await t.game('act', 'markers')).find((m) => m.id === piece.id).st, 'set', 'piece placed');
       t.equal(r.cues.filter((c) => c === 'place').length, 1, `placing a display piece plays 'place' once (${r.cues})`);
+    },
+  },
+  {
+    name: 'W4-S4-04: distance-integrated footsteps on 7 surfaces + cart, alternating feet, silent against a wall',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620, weather: 'clear' });
+      // Walk right for n ticks from (x, y) and return the footstep events and the distance walked.
+      const walk = async (x, y, ticks, setup, keep) => {
+        if (x != null) await t.game('act', 'teleport', x, y, 'right');
+        await t.page.evaluate(([s, keep]) => {
+          const gm = window.__gwApp.gm, seen = (window.__steps = []), push = gm.events.push;
+          Object.assign(gm.S, s || {}); if (!keep) gm.S.player.walkDist = 0;
+          gm.events.push = function (...a) { for (const e of a) if (e.type === 'sound' && e.id === 'step') seen.push(e); return push.apply(this, a); };
+        }, [setup || null, !!keep]);
+        await t.page.keyboard.down('ArrowRight'); await t.game('step', ticks); await t.page.keyboard.up('ArrowRight'); await t.game('step', 1);
+        return t.page.evaluate(() => { const gm = window.__gwApp.gm; delete gm.events.push; return { steps: window.__steps, dist: gm.S.player.walkDist }; });
+      };
+      // 1) Each ground type picks its surface (first 3-tile walkable run of that ground found on the map).
+      const runs = await t.page.evaluate(() => {
+        const g = window.__game, w = window.__gwApp.gm.world, at = (x, y) => w.g[y * w.W + x], found = {};
+        for (let y = 3; y < w.H - 2; y++) for (let x = 2; x < w.W - 4; x++) {
+          const k = at(x, y); if (found[k] || at(x + 1, y) !== k || at(x + 2, y) !== k) continue;
+          if (g.act('ground', x, y) === k && [0, 1, 2].every((d) => !g.act('blocked', x + d, y))) found[k] = [x, y];
+        }
+        return found;
+      });
+      // world.js G: GRASS 0, FOREST 1, PATH 2, ROAD 3, BOARDWALK 9, SAND 11, LAWN 13, STONE 14, BED 15, PARKING 16, GRAVEL 18.
+      const want = { 0: 'grass', 13: 'grass', 1: 'straw', 15: 'straw', 2: 'gravel', 18: 'gravel', 3: 'stone', 14: 'stone', 16: 'stone', 9: 'timber', 11: 'sand' };
+      const heard = new Set();
+      for (const [g, s] of Object.entries(want)) {
+        if (!runs[g]) { t.log(`no walkable run of ground ${g}`); continue; }
+        const r = await walk(runs[g][0], runs[g][1], 12, { tier: 1, weather: 'clear', walkDist: 0 });
+        t.expect(r.steps.length >= 1 && r.steps.every((e) => e.s === s), `ground ${g} steps sound as ${s} (${r.steps.map((e) => e.s)})`);
+        heard.add(s);
+      }
+      t.equal([...heard].sort().join(), 'grass,gravel,sand,stone,straw,timber', 'six terrain surfaces are reachable on the map');
+      const snow = await walk(runs[13][0], runs[13][1], 12, { tier: 1, weather: 'snow' });
+      t.expect(snow.steps.length >= 1 && snow.steps.every((e) => e.s === 'snow'), `snow covers the lawn (${snow.steps.map((e) => e.s)})`);
+      const cart = await walk(runs[2][0], runs[2][1], 12, { tier: 2, weather: 'clear' });
+      t.expect(cart.steps.length >= 1 && cart.steps.every((e) => e.s === 'cart'), `a Year-2 keeper on paving rides the cart (${cart.steps.map((e) => e.s)})`);
+      const offPath = await walk(runs[13][0], runs[13][1], 12, { tier: 2, weather: 'clear' });
+      t.expect(offPath.steps.every((e) => e.s === 'grass'), 'off the paving the Year-2 keeper walks on foot');
+
+      // 2) One step per 0.68 tiles of real displacement, feet alternating.
+      const long = await walk(runs[13][0], runs[13][1], 40, { tier: 1, weather: 'clear' });
+      t.equal(long.steps.length, Math.floor(long.dist / 0.68), `${long.steps.length} steps over ${long.dist.toFixed(2)} tiles walked`);
+      t.expect(long.steps.every((e, i) => i === 0 || e.lr !== long.steps[i - 1].lr), `feet alternate (${long.steps.map((e) => e.lr).join('')})`);
+
+      // 3) Pushing into a wall: no displacement, no footsteps.
+      const wall = await t.page.evaluate(() => {
+        const g = window.__game;
+        for (let y = 3; y < 88; y++) for (let x = 2; x < 116; x++) if (!g.act('blocked', x, y) && [-1, 0, 1].every((d) => g.act('blocked', x + 1, y + d))) return [x, y];
+        return null;
+      });
+      const reach = await walk(wall[0], wall[1], 30, { tier: 1, weather: 'clear' });
+      const pushed = await walk(null, null, 60, null, true);
+      t.expect(wall && reach.dist < 0.68 && reach.steps.length === 0, `walking up to the wall is under one stride (${reach.dist.toFixed(3)} tiles, ${reach.steps.length} steps)`);
+      t.expect(pushed.dist === reach.dist && pushed.steps.length === 0, `pressing into the wall for 60 more ticks adds no distance and no footsteps (${pushed.steps.length})`);
+
+      // 4) Offline: every surface renders audibly under 0.95, each is built differently, and the feet differ by the 4% tilt.
+      const v = await t.page.evaluate(async () => {
+        const P = OfflineAudioContext.prototype, of = P.createBiquadFilter, out = {}; let cur;
+        P.createBiquadFilter = function () { const b = of.call(this), fp = b.frequency, sv = fp.setValueAtTime.bind(fp); fp.setValueAtTime = (x, tt) => { cur.push(Math.round(x)); return sv(x, tt); }; return b; };
+        window.__FV = { volume: 1 };
+        try {
+          for (const s of ['stone', 'gravel', 'grass', 'straw', 'timber', 'sand', 'snow', 'cart']) for (const lr of [0, 1]) {
+            cur = []; const r = await window.__game.audioRender('step', 0.8, false, { seed: 12, s, lr }); out[s + lr] = { f: cur, peak: r.peak };
+          }
+        } finally { P.createBiquadFilter = of; delete window.__FV; }
+        return out;
+      });
+      const surfaces = ['stone', 'gravel', 'grass', 'straw', 'timber', 'sand', 'snow', 'cart'];
+      t.equal(new Set(surfaces.map((s) => JSON.stringify(v[s + '0'].f))).size, 8, 'eight distinct step voicings (7 surfaces + cart)');
+      for (const s of surfaces) {
+        t.expect(v[s + '0'].peak > 0.001 && v[s + '1'].peak < 0.95, `${s} step renders audibly under 0.95 (${v[s + '0'].peak})`);
+        const a = v[s + '0'].f, b = v[s + '1'].f, k = a.length ? b[0] / a[0] : 0;
+        t.expect(a.length === b.length && Math.abs(k - 1.04 / 0.96) < 0.01, `${s}: right foot is tilted 4% up, left 4% down (${a[0]} -> ${b[0]})`);
+      }
+    },
+  },
+  {
+    name: 'W4-S4-04: urgent and tactile cues: raid, low energy, missed wedding, gates, empty can, tulip match/mismatch, heart, hat, feeder bird, parchment, hotbar tick',
+    viewports: ['desktop'],
+    async run(t) {
+      // Sound events the sim emits during fn (read straight off gm.events, so nothing is lost to the 16-entry audio log).
+      const emitted = async (fn) => {
+        await t.page.evaluate(() => { const gm = window.__gwApp.gm, seen = (window.__ev = []), push = gm.events.push; gm.events.push = function (...a) { for (const e of a) if (e.type === 'sound') seen.push(e); return push.apply(this, a); }; });
+        try { await fn(); } finally { await t.page.evaluate(() => { delete window.__gwApp.gm.events.push; }); }
+        return t.page.evaluate(() => window.__ev);
+      };
+      const ids = (evs) => evs.map((e) => e.id);
+      await garden(t, { seed: 7, day: yd('sp', 3), at: 'gate', time: 620, weather: 'clear' });
+      const tpm = (await t.state()).ticksPerMin;
+
+      // George reaches the tulips: an alarmed, positioned raid cue with the order.
+      let ev = await emitted(async () => {
+        await t.page.evaluate(() => { const gm = window.__gwApp.gm, k = gm.tulipTiles.find((k) => gm.S.beds[k]), [x, y] = k.split(',').map(Number), b = gm.S.peafowl[0]; b.x = x + 0.5; b.y = y + 0.9; b.mode = 'peck'; b.t = 999; gm.S.peafowlInBeds = {}; });
+        await t.game('step', 3);
+      });
+      const raid = ev.filter((e) => e.id === 'raid');
+      t.expect(raid.length === 1 && Number.isFinite(raid[0].x) && Number.isFinite(raid[0].y), `a peafowl in the tulips raises one positioned raid cue (${JSON.stringify(raid)})`);
+
+      // Energy falling to 15 sighs once; further spending at <= 15 does not repeat it.
+      await t.game('setState', { energy: 16, leaves: { '88,50': 2, '89,50': 2 } });
+      ev = await emitted(async () => { await useOn(t, 'rake', 88, 50); await useOn(t, 'rake', 89, 50); });
+      t.expect((await t.state()).energy <= 15, 'energy is now at or below 15');
+      t.equal(ids(ev).filter((x) => x === 'low').length, 1, `crossing into low energy plays the weary cue once (${ids(ev)})`);
+
+      // A wedding that starts without its chairs plays the missed cue.
+      ev = await emitted(async () => {
+        await t.page.evaluate(() => { const S = window.__gwApp.gm.S; S.wedding = { venue: 'chapel', name: 'Anthony Chapel', at: S.time + 1, setup: false, checked: false }; });
+        for (let i = 0; i < 120 && !(await t.page.evaluate(() => window.__gwApp.gm.S.wedding.checked)); i++) await t.game('step', tpm);
+      });
+      t.expect(ids(ev).includes('missed'), `missed wedding sounds (${ids(ev).filter((x) => x !== 'peacock')})`);
+
+      // The gates chime at opening and at closing.
+      let s = await t.state();
+      await t.game('setState', { time: s.hours.open - 1, tick: 0 });
+      ev = await emitted(() => t.game('step', tpm + 1));
+      t.expect(ids(ev).includes('gates'), `opening gates chime (${ids(ev)})`);
+      await t.game('setState', { time: s.hours.close - 1, tick: 0 });
+      ev = await emitted(() => t.game('step', tpm + 1));
+      t.expect(ids(ev).includes('gates'), `closing gates chime (${ids(ev)})`);
+
+      // A dry can rattles.
+      await t.game('setState', { time: 700, can: 0, beds: { '90,52': { p: 'annual', c: 0 } }, watered: {} });
+      await standBy(t, 90, 52);
+      await t.game('act', 'selectItem', 'can');
+      ev = await emitted(() => t.game('act', 'useAt', 90, 52));
+      t.expect(ids(ev).includes('empty'), `using an empty can plays the tin rattle (${ids(ev)})`);
+
+      // Hat on: cloth rustle, from the pack and from the wardrobe.
+      await t.game('setState', { beds: {} });
+      await t.game('act', 'fill', [['hat:toque', 1]]);
+      await t.game('act', 'selectItem', 'hat:toque');
+      ev = await emitted(async () => { await t.game('act', 'useAt', 90, 52); await t.game('step', 1); });
+      t.expect(ids(ev).includes('hat'), `wearing a hat from the pack rustles (${ids(ev)})`);
+      ev = await emitted(async () => { await t.game('act', 'wear', 'hat:toque'); await t.game('step', 1); });
+      t.expect(ids(ev).includes('hat'), `wearing a hat from the wardrobe rustles (${ids(ev)})`);
+
+      // A friendship heart filling chimes.
+      const heart = await t.page.evaluate(() => {
+        const g = window.__game, gm = window.__gwApp.gm, n = gm.S.npcs.ruth, seen = [], push = gm.events.push;
+        gm.events.push = function (...a) { for (const e of a) if (e.type === 'sound') seen.push(e.id); return push.apply(this, a); };
+        try {
+          for (const item of ['sandwich', 'cocoa', 'seed', 'mulch', 'decor']) { n.pts = 19; n.giftDay = -1; g.act('fill', [[item, 1]]); const r = g.act('give', 'ruth', item); if (r && r.reaction && r.reaction !== 'dislike') return { item, r: r.reaction, seen }; seen.length = 0; }
+        } finally { delete gm.events.push; }
+        return { seen };
+      });
+      t.expect(heart.seen.includes('heart'), `a new friendship heart chimes (${heart.item} ${heart.r}: ${heart.seen})`);
+
+      // Hotbar Q / R / mouse wheel tick; opening and closing a modal turns parchment.
+      await t.page.mouse.click(5, 300);
+      for (const key of ['KeyQ', 'KeyR']) {
+        const b = (await t.state()).audioCalls; await t.page.keyboard.press(key);
+        await t.page.waitForFunction((n) => window.__game.getState().audioCalls > n, b, { timeout: 3000 }).catch(() => {});
+        t.equal((await t.state()).audioLog.slice(-1)[0], 'tick', `${key} hotbar move ticks`);
+      }
+      const box = await t.page.locator('#view').boundingBox(), b0 = (await t.state()).audioCalls;
+      await t.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await t.page.mouse.wheel(0, 120);
+      await t.page.waitForFunction((n) => window.__game.getState().audioCalls > n, b0, { timeout: 3000 }).catch(() => {});
+      t.equal((await t.state()).audioLog.slice(-1)[0], 'tick', 'mouse-wheel hotbar move ticks');
+      let r = await cuesDuring(t, () => t.page.keyboard.press('KeyL'));
+      t.expect((await t.state()).modal === 'journal' && r.cues.includes('page'), `opening the journal turns a page (${r.cues})`);
+      r = await cuesDuring(t, () => t.game('act', 'closeAll'));
+      t.expect(r.cues.includes('pageX'), `closing it turns the page back (${r.cues})`);
+
+      // Birdsong feeder: a bird answers (reviving 'bird'); display storage clinks; returned supplies drop.
+      await garden(t, { seed: 7, day: 10, at: 'hixson', time: 600 });
+      await t.game('act', 'fill', [['seed', 2]]);
+      const f0 = await t.page.evaluate(() => { const f = window.__gwApp.gm.feeders[0]; return { x: f.x, y: f.y }; });
+      await standBy(t, f0.x, f0.y);
+      ev = await emitted(async () => { await t.game('act', 'interact'); await t.game('step', 1); });
+      t.expect(ids(ev).includes('bird') && !ids(ev).includes('pickup'), `filling a feeder brings a bird call (${ids(ev)})`);
+      await t.game('act', 'supply', 'mulch', 1);
+      ev = await emitted(async () => { await t.game('act', 'returnSupplies'); await t.game('step', 1); });
+      t.expect(ids(ev).includes('drop'), `returning supplies sets them down (${ids(ev)})`);
+      await garden(t, { seed: 7, day: yd('fa', 26), at: 'storage', time: 600 });
+      await t.game('setState', { disp: {} });
+      ev = await emitted(async () => { await t.game('act', 'storageTake'); await t.game('step', 1); });
+      t.expect(ids(ev).includes('clink'), `taking display pieces clinks (${ids(ev)})`);
+      ev = await emitted(async () => { await t.game('act', 'storageReturn'); await t.game('step', 1); });
+      t.expect(ids(ev).includes('clink'), `putting them away clinks (${ids(ev)})`);
+
+      // January string-line tulips: a matching bulb and a mismatched bulb sound different; annuals use 'plant'.
+      await garden(t, { seed: 7, day: yd('wi', 12), at: 'gate', time: 700, weather: 'clear' });
+      const tiles = await t.page.evaluate(() => { const gm = window.__gwApp.gm, g = window.__game; return gm.tulipTiles.map((k) => k.split(',').map(Number)).filter(([x, y]) => !gm.S.beds[x + ',' + y] && !g.act('blocked', x, y + 1)).slice(0, 2); });
+      const plantAt = async ([x, y], match) => {
+        const want = await t.game('act', 'design', x, y), col = match ? want : (want === 'red' ? 'purple' : 'red');
+        await t.game('act', 'supply', 'bulb:' + col, 1); await standBy(t, x, y); await t.game('act', 'selectItem', 'bulb:' + col);
+        return cuesDuring(t, () => t.game('act', 'useAt', x, y));
+      };
+      const good = await plantAt(tiles[0], true), bad = await plantAt(tiles[1], false);
+      t.expect(good.cues.includes('tulip') && !good.cues.includes('place'), `a bulb that matches the design plays the match cue (${good.cues})`);
+      t.expect(bad.cues.includes('tulipX') && !bad.cues.includes('tulip'), `a mismatched bulb plays the dull mismatch cue (${bad.cues})`);
+      await garden(t, { seed: 7, day: yd('sp', 20), at: 'gate', time: 700, weather: 'clear' });
+      await t.game('setState', { beds: {} });
+      const bed = await t.page.evaluate(() => { const gm = window.__gwApp.gm, g = window.__game; return gm.tulipTiles.map((k) => k.split(',').map(Number)).find(([x, y]) => !gm.S.beds[x + ',' + y] && !g.act('blocked', x, y + 1)); });
+      await t.game('act', 'supply', 'annuals', 1); await standBy(t, bed[0], bed[1]); await t.game('act', 'selectItem', 'annuals');
+      r = await cuesDuring(t, () => t.game('act', 'useAt', bed[0], bed[1]));
+      t.expect(r.cues.includes('plant'), `planting annuals plays the revived 'plant' cue (${r.cues})`);
+
+      // Every new cue renders audibly and under 0.95 at full volume.
+      const peaks = await t.page.evaluate(async () => {
+        window.__FV = { volume: 1 }; const out = {};
+        try { for (const n of ['raid', 'low', 'missed', 'gates', 'empty', 'tulip', 'tulipX', 'heart', 'hat', 'page', 'pageX', 'tick', 'plant', 'clink', 'drop', 'bird']) out[n] = (await window.__game.audioRender(n, 2, false, { seed: 8 })).peak; } finally { delete window.__FV; }
+        return out;
+      });
+      for (const [n, p] of Object.entries(peaks)) t.expect(p > 0.001 && p < 0.95, `${n} renders audibly under 0.95 (${p})`);
     },
   },
 ];

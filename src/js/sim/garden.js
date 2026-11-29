@@ -61,7 +61,7 @@ if(!spend(gm,tier>=3?.5:'mower'))return{none:true};for(const[tx,ty]of tiles){del
 touchStats(gm);sound(gm,'mow',{tier});return{done:true,fx:'grass'}}case'can':{if(isWater(g)){S.can=D.CAN_CAP[tier];sound(gm,'splash');toast(gm,`${tier>=2?'Hose reel':'Can'} filled.`);return{done:true}}
 const reach=tier>=3?twoTiles(S,x,y):[[x,y]];const waterable=[];let anyTarget=false;for(const[tx,ty]of reach){const tk=key(tx,ty),to=S.objs[tk];const ph=to&&to.t==='plant'&&D.PLANTS[to.k]&&D.PLANTS[to.k].thirsty,an=S.beds[tk]&&S.beds[tk].p==='annual';if(!ph&&!an)continue;anyTarget=true;if(!S.watered[tk])waterable.push([tx,ty,tk,to,ph,an])}
 if(!anyTarget)return null;if(!waterable.length){toast(gm,'Already watered today.');return{none:true}}
-if(S.can<=0){toast(gm,'Empty. Refill at any pond, stream or the lake.','warn');return{none:true}}
+if(S.can<=0){toast(gm,'Empty. Refill at any pond, stream or the lake.','warn');sound(gm,'empty');return{none:true}}
 if(!spend(gm,'can'))return{none:true};for(const[tx,ty,tk,to,ph,an]of waterable){if(S.can<=0)break;S.can--;S.watered[tk]=1;if(an)S.beds[tk].dry=false;if(ph)to.hp=Math.min(100,(to.hp??80)+10);record(to&&to.k==='bonsai'?'bonsai':'water',zoneAt(gm,tx,ty).id,1)}
 touchStats(gm);sound(gm,'water',{tier});return{done:true,fx:'water'}}case'pruners':{const d=doy(S),yr=yearNo(S);if(tier>=3){const hits=twoTiles(S,x,y).map(([tx,ty])=>[tx,ty,S.objs[key(tx,ty)]]).filter(([,,to])=>to&&(to.t==='plant'||(to.t==='tree'&&to.k==='jmaple'))&&needsPrune(to,d,yr));if(hits.length){if(!spend(gm,'pruners'))return{none:true};for(const[tx,ty,to]of hits){to.pr=to.pry=yr;record('prune',zoneAt(gm,tx,ty).id,1)}
 touchStats(gm);sound(gm,'snip',{tier});return{done:true,fx:'leaf'}}}
@@ -82,11 +82,11 @@ if(!D.inWindow([D.yd('wi',1),D.yd('wi',19)],d)){toast(gm,'Tulips are planted in 
 if(S.beds[k]){toast(gm,'Something is already planted there.');return{none:true}}
 if(S.weeds[k]){toast(gm,'Weed the bed first.');return{none:true}}
 if(!spend(gm,'trowel'))return{none:true};const c=id.slice(5),yr=yearNo(S),want=tulipDesign(bed,x,y,yr);S.beds[k]={p:'tulip',c,ok:c===want};S.stats.bulbs++;if(c===want){S.bulbCredited=S.bulbCredited||{};S.bulbCreditedDay=S.bulbCreditedDay||{};if(S.bulbCredited[k]!==yr){S.bulbCredited[k]=yr;S.bulbCreditedDay[k]=S.day;record('plantBulbs',z.id,1)}}else{toast(gm,`That tile is marked for ${want} in this year's design. Use the trowel to lift it.`,'warn')}
-touchStats(gm);return{used:true,fx:'dirt'}}
+touchStats(gm);return{used:true,fx:'dirt',snd:c===want?'tulip':'tulipX'}}
 if(id==='annuals'){if(!bed){toast(gm,'Annuals go in the display beds.');return{none:true}}
 if(!D.inWindow([D.yd('sp',15),D.yd('su',20)],d)){toast(gm,'Summer annuals go in after the tulips come out (late spring).');return{none:true}}
 if(S.beds[k]){toast(gm,bedLook(S,S.beds[k],d).stage==='spent'?'Pull the spent tulips first (trowel).':'Something is already planted there.');return{none:true}}
-if(!spend(gm,'trowel'))return{none:true};S.beds[k]={p:'annual',c:(x*7+y*3)%4};record('plantAnnuals',z.id,1);touchStats(gm);return{used:true,fx:'dirt'}}
+if(!spend(gm,'trowel'))return{none:true};S.beds[k]={p:'annual',c:(x*7+y*3)%4};record('plantAnnuals',z.id,1);touchStats(gm);return{used:true,fx:'dirt',snd:'plant'}}
 if(id==='cloth'){const b=S.beds[k];if(!b||b.p!=='tulip'){toast(gm,'Frost cloth protects tulip beds.');return{none:true}}
 const bedTiles=bed
 ?bed.tiles.map(([tx,ty])=>key(tx,ty)).filter((tk)=>S.beds[tk]&&S.beds[tk].p==='tulip')

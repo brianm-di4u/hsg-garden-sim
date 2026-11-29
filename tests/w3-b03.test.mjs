@@ -93,10 +93,13 @@ export const tests = [
       await t.game('scene', 'shop');
       let r = await cuesDuring(t, () => click(t, 'buy', 'cafe|sandwich|1'));
       t.expect(r.cues.includes('coin') && !r.cues.includes('click'), `buy plays its coin without a stacked click (${r.cues})`);
+      // W3-B04 (W4-S4-04): closing a modal now turns the parchment page, so the plain-click check uses a settings toggle.
       r = await cuesDuring(t, () => click(t, 'close'));
-      t.equal(r.cues.join(), 'click', 'a button with no sound of its own still clicks');
+      t.equal(r.cues.join(), 'pageX', 'closing the shop turns the parchment page, with no click stacked on it');
       // 2) Volume and unmute confirm with the cedar tap, after the new level is applied.
       await t.game('scene', 'settings');
+      r = await cuesDuring(t, () => click(t, 'text', '1'));
+      t.equal(r.cues.join(), 'click', 'a button with no sound of its own still clicks');
       r = await cuesDuring(t, () => click(t, 'vol', '0.25'));
       t.equal(r.cues.join(), 'tap', 'a volume change confirms with one tap (no arcade coin, no click)');
       r = await cuesDuring(t, () => click(t, 'mute', 'on'));

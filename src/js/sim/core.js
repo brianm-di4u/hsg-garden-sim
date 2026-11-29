@@ -33,4 +33,4 @@ export const markerAt=(gm,x,y)=>gm.markerMap[key(x,y)]||null;
 export function actionCost(S,what){const c=typeof what==='number'?what:(D.ENERGY[what]||0);if(c>0&&(S.weather==='storm'||S.weather==='ice')&&!(S.gear&&S.gear.includes('slicker')))return c+.5;return c}
 export function canSpend(SOrGm,what){const S=SOrGm&&SOrGm.S?SOrGm.S:SOrGm;return S.energy>=actionCost(S,what)}
 export function spend(gm,what){const S=gm.S,c=actionCost(S,what);if(S.energy<c){toast(gm,'Too tired. Grab something at the Chipmunk Café, or clock out.','warn');sound(gm,'nope');return false}
-S.energy-=c;return true}
+const e0=S.energy;S.energy-=c;if(e0>15&&S.energy<=15)sound(gm,'low');return true}

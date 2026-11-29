@@ -15,7 +15,7 @@ cv.normalize=false;cv.buffer=ir;cv.connect(sum);m.b={sfx:n(BUS.sfx,sum),ui:n(BUS
 // Spatial cues carry their tile (x, y) and the listener (L, the keeper): distance gain 1/(1+(d-2)/5), a low-pass falling from
 // 9.5 kHz toward 600 Hz so highs fade before lows, and a stereo pan. World (non-UI) cues also send to the reverb: 0.09 glue,
 // or the listener's zone o.z (open lawn/overlook/parking 0.08, woods 0.14, pine wind/gorge 0.24, chapel/pavilion 0.34).
-const UI=new Set(['click','tap']),ZS={lawn:.08,perry:.08,parking:.08,woods:.14,hixson:.14,yard:.14,welcome:.14,pinewind:.24,canopy:.24,chapel:.34,pavilion:.34};
+const UI=new Set(['click','tap','tick','page','pageX']),ZS={lawn:.08,perry:.08,parking:.08,woods:.14,hixson:.14,yard:.14,welcome:.14,pinewind:.24,canopy:.24,chapel:.34,pavilion:.34};
 function route(ctx,m,id,o){const g=ctx.createGain(),dry=ctx.createGain(),ui=UI.has(id);let to=m.b[ui?'ui':'sfx'],k=1;
 if(o.x!=null&&o.L){const dx=o.x-o.L.x,d=Math.hypot(dx,o.y-o.L.y),lp=ctx.createBiquadFilter();k=1/(1+Math.max(0,d-2)/5);lp.frequency.value=Math.max(600,9500/(1+d/6));if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,dx/12))*.85;p.connect(to);to=p}lp.connect(to);to=lp}
 dry.gain.value=k;g.connect(dry);dry.connect(to);if(!ui){const s=ctx.createGain();s.gain.value=(ZS[o.z]??.09)*Math.sqrt(k);g.connect(s);s.connect(m.rv)}return g}
@@ -38,7 +38,7 @@ function pool(ctx){let P=POOLS.get(ctx);if(P)return P;const n=Math.floor(ctx.sam
 const bake=(fn)=>{const b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);let pk=1e-9;for(let i=0;i<n;i++){d[i]=fn();pk=Math.max(pk,Math.abs(d[i]))}for(let i=0;i<n;i++)d[i]/=pk;return b};
 P={w:bake(w),p:bake(()=>{const x=w();b0=.99765*b0+x*.099046;b1=.963*b1+x*.2965164;b2=.57*b2+x*1.0526913;return b0+b1+b2+x*.1848}),b:bake(()=>{br=(br+.02*w())/1.02;return br})};
 if(ctx===ac)A.pools++;POOLS.set(ctx,P);return P}
-const SIG=new Set(['quest','sleep','bells','whistle','gift','craft','passout','lights']);
+const SIG=new Set(['quest','sleep','bells','whistle','gift','craft','passout','lights','gates','missed','heart','tulip']);
 function jitter(rnd,id){const u=()=>rnd()*2-1;return{p:1+u()*(SIG.has(id)?.02:.07),f:1+u()*.12,e:1+u()*.08,o:rnd(),x:rnd()}}
 function synthFor(ctx,dest,t0,J){const P=pool(ctx),ny=ctx.sampleRate*.45;let k=0;
 const filt=(n,o,t,end)=>{for(const[key,ty]of[['hp','highpass'],['lp','lowpass'],['bp','bandpass']]){if(!o[key])continue;const b=ctx.createBiquadFilter(),f=Math.min(ny,o[key]*J.f);b.type=ty;b.Q.value=ty==='highpass'?.707:o.q??(ty==='bandpass'?1.2:.707);b.frequency.setValueAtTime(f,t);if(o.sw&&ty!=='highpass')b.frequency.exponentialRampToValueAtTime(Math.min(ny,f*o.sw),end);n.connect(b);n=b}return n};
@@ -49,6 +49,16 @@ const N=(o)=>{const s=ctx.createBufferSource();s.buffer=P[o.c||'w'];const[t,end]
 return{T,N,J}}
 // Bespoke foley in a 4-band mix budget: low 50-240 Hz (soil, timber, mower), low-mid 240-1000 (cedar knock, hollow oak,
 // placing), mid 1000-3500 (brass, plucks, crunch, leaves), high 3500-9500 (snips, birds, spray). The chain adds 45 Hz HP + 9.5 kHz LP.
+// W4-S4-04: one footstep per 0.68 tiles walked (o.s = surface; o.lr alternates a +/-4% spectral tilt between the feet).
+// On a Year-2/3 utility cart over paving the step is a soft electric hum + gravel roll instead.
+const STEP={stone:[{c:'p',len:.008,r:.04,vol:.09,bp:2300,q:1.6},{f:170,w:'triangle',len:.008,r:.04,vol:.07,lp:600}],
+gravel:[{c:'w',a:.003,len:.035,r:.05,vol:.09,bp:3300,q:.8},{c:'p',len:.03,r:.04,vol:.06,bp:1100,q:1}],
+grass:[{c:'p',a:.008,len:.035,r:.06,vol:.06,bp:1700,q:.7},{c:'b',len:.02,r:.04,vol:.07,lp:320}],
+straw:[{c:'p',a:.005,len:.045,r:.05,vol:.06,bp:2700,q:1.1},{c:'w',len:.012,r:.03,vol:.025,hp:4200,at:.015}],
+timber:[{f:132,w:'triangle',len:.015,r:.11,vol:.11,lp:480},{c:'p',len:.008,r:.03,vol:.07,bp:720,q:3}],
+sand:[{c:'p',a:.015,len:.05,r:.07,vol:.06,lp:1300},{c:'b',len:.03,r:.05,vol:.05,lp:400}],
+snow:[{c:'w',a:.01,len:.06,r:.05,vol:.07,bp:2100,q:1.3},{c:'b',a:.005,len:.04,r:.05,vol:.06,lp:520}],
+cart:[{f:118,w:'sawtooth',a:.03,len:.32,r:.08,vol:.025,lp:300},{f:236,a:.03,len:.32,r:.08,vol:.012},{c:'b',a:.03,len:.3,r:.08,vol:.05,lp:650,hp:90}]};
 const SOUNDS={
 till:({T,N})=>{N({c:'b',len:.07,r:.07,vol:.55,lp:900,hp:70});N({c:'p',len:.02,r:.04,vol:.12,bp:1800,q:1.5,at:.01});T({f:95,w:'triangle',len:.04,r:.06,vol:.22,sl:.7,lp:400})},
 // W4-S4-05: o.tier picks the tool's timbre (Year-2/3 tools sound like the machines they are).
@@ -82,12 +92,30 @@ passout:({T,N})=>{[196,165,131,110].forEach((f,i)=>T({f,w:'triangle',a:.01,len:.
 // lights: copper relay double-click + rising bulb shimmer for testing or repairing a strand (not the order fanfare).
 lights:({T,N})=>{for(const at of[0,.035])N({c:'w',len:.004,r:.012,vol:.16,bp:3000,q:3,at});[2637,3136,3951,4699].forEach((f,i)=>T({f,a:.03,dc:.2,s:.3,len:.05,r:.35,vol:.03,at:.07+i*.05}))},
 whistle:({T,N})=>{for(const[at,len]of[[0,.18],[.28,.24]]){T({f:587,w:'triangle',a:.02,len,r:.05,vol:.11,at});T({f:740,a:.02,len,r:.05,vol:.09,at})}N({c:'p',a:.02,len:.14,r:.05,vol:.05,hp:1600,at:.02})},
+step:(V,o)=>{const k=o.lr?1.04:.96;for(const v of STEP[o.s]||STEP.grass)(v.f?V.T:V.N)({...v,f:v.f&&v.f*k,bp:v.bp&&v.bp*k,lp:v.lp&&v.lp*k,hp:v.hp&&v.hp*k})},
+// W4-S4-04 gameplay cues: raid = alarmed peacock honks + wing beats as a bird reaches the tulips; low = weary sag at energy
+// <= 15; missed = slow quiet bell fall when a wedding starts without chairs; gates = bronze chime at opening and closing;
+// empty = hollow tin rattle from a dry can; tulip / tulipX = soil + a bright fifth for a bulb that matches the string line,
+// soil + a dull low knock for one that doesn't; heart = a friendship heart fills; hat = cloth rustle; page / pageX =
+// parchment open / close; tick = soft cedar tick for Q/R/wheel hotbar moves.
+raid:({T,N})=>{[[700,0],[760,.15],[820,.3]].forEach(([f,at])=>{T({f,w:'sawtooth',a:.015,len:.1,r:.06,vol:.1,bp:1300,q:3,sl:1.35,at});T({f,w:'sawtooth',a:.015,len:.1,r:.06,vol:.06,bp:2700,q:4,sl:1.35,at})});[.05,.12,.19].forEach((at)=>N({c:'p',a:.01,len:.03,r:.04,vol:.12,bp:700,q:1,at}))},
+low:({T,N})=>{[[294,0],[247,.22]].forEach(([f,at])=>T({f,w:'triangle',a:.02,len:.14,r:.25,vol:.12,lp:700,sl:.92,at}));N({c:'p',a:.08,len:.18,r:.2,vol:.05,bp:650,q:.8,at:.05})},
+missed:({T})=>[523,415,349].forEach((f,i)=>{T({f,a:.01,dc:.3,s:.3,len:.08,r:.6,vol:.07,at:i*.32});T({f:f*2.76,dc:.1,s:.1,len:.02,r:.2,vol:.01,at:i*.32})}),
+gates:({T})=>[[659,0],[988,.3]].forEach(([f,at])=>{T({f,dc:.25,s:.3,len:.06,r:.7,vol:.08,at});T({f:f*2.76,dc:.1,s:.1,len:.02,r:.25,vol:.015,at});T({f:f*4.07,dc:.05,s:.1,len:.01,r:.12,vol:.006,at})}),
+empty:({T,N})=>{[0,.07,.15].forEach((at,i)=>{N({c:'w',len:.006,r:.05,vol:.1-.025*i,bp:1900,q:6,at});T({f:640,w:'triangle',len:.006,r:.09,vol:.05-.012*i,lp:2400,at})});T({f:1510,len:.005,r:.12,vol:.02})},
+tulip:({T,N})=>{N({c:'b',len:.03,r:.05,vol:.2,lp:700});T({f:784,a:.005,len:.04,r:.18,vol:.08,at:.05});T({f:1175,a:.005,len:.05,r:.22,vol:.07,at:.12})},
+tulipX:({T,N})=>{N({c:'b',len:.03,r:.05,vol:.2,lp:700});[[233,.05],[208,.15]].forEach(([f,at])=>T({f,w:'triangle',len:.03,r:.1,vol:.11,lp:600,at}))},
+heart:({T})=>[880,1109,1319].forEach((f,i)=>T({f,a:.008,dc:.08,s:.35,len:.05,r:.2,vol:.07,at:i*.07})),
+hat:({N})=>{N({c:'p',a:.02,len:.07,r:.06,vol:.12,bp:1500,q:.9,sw:1.3});N({c:'p',a:.015,len:.05,r:.05,vol:.08,bp:2400,q:1,at:.1})},
+page:({N})=>{N({c:'p',a:.02,len:.08,r:.06,vol:.1,bp:3000,q:.8,sw:.6});N({c:'b',len:.02,r:.05,vol:.08,lp:400,at:.07})},
+pageX:({T,N})=>{N({c:'p',a:.015,len:.06,r:.05,vol:.09,bp:2000,q:.8,sw:1.6});T({f:260,w:'triangle',len:.01,r:.05,vol:.08,lp:800,at:.06})},
+tick:({T,N})=>{N({c:'p',len:.003,r:.015,vol:.05,bp:2200,q:3});T({f:880,w:'triangle',len:.004,r:.02,vol:.03,lp:2600})},
 };
 // A.calls/A.log record every cue the game asks for (main.js gates its generic click on them). o.wake resumes a
 // suspended context first, so the unmute confirmation is heard.
 const keyOf=(id,o)=>id+((o.tier||1)>1?':'+o.tier:'')+(o.hit?'#'+o.hit:'')+(o.broken?'!':'');
-let chopAt=null,chopN=0;
-export function play(id,o={}){const f=SOUNDS[id];if(!f)return;if(id==='chop'&&o.at!=null){chopN=o.at===chopAt?chopN+1:0;chopAt=o.broken?null:o.at;o={...o,hit:chopN}}A.calls++;A.log.push(keyOf(id,o));if(A.log.length>16)A.log.shift();if(A.mute||!ensure())return;const go=()=>{try{f(synthFor(ac,route(ac,master,id,o),ac.currentTime,jitter(Math.random,id)),o);A.played++}catch{}};if(ac.state==='running')go();else if(o.wake&&(typeof document==='undefined'||!document.hidden))ac.resume().then(()=>{if(ac.state==='running'&&!A.mute)go()}).catch(()=>{})}
+let chopAt=null,chopN=0;const GAP={step:.12,tick:.03},LAST={};
+export function play(id,o={}){const f=SOUNDS[id];if(!f)return;if(id==='chop'&&o.at!=null){chopN=o.at===chopAt?chopN+1:0;chopAt=o.broken?null:o.at;o={...o,hit:chopN}}A.calls++;A.log.push(keyOf(id,o));if(A.log.length>16)A.log.shift();if(A.mute||!ensure())return;if(GAP[id]){if(ac.currentTime-(LAST[id]??-9)<GAP[id])return;LAST[id]=ac.currentTime}const go=()=>{try{f(synthFor(ac,route(ac,master,id,o),ac.currentTime,jitter(Math.random,id)),o);A.played++}catch{}};if(ac.state==='running')go();else if(o.wake&&(typeof document==='undefined'||!document.hidden))ac.resume().then(()=>{if(ac.state==='running'&&!A.mute)go()}).catch(()=>{})}
 export function audioList(){return{music:[],ambience:[],sfx:Object.keys(SOUNDS)};}
 function encodeWav16(L,R,rate){const n=L.length,bytes=new Uint8Array(44+n*4),v=new DataView(bytes.buffer);const str=(at,s)=>{for(let i=0;i<s.length;i++)bytes[at+i]=s.charCodeAt(i)};str(0,'RIFF');v.setUint32(4,36+n*4,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,rate,true);v.setUint32(28,rate*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*4,true);for(let i=0;i<n;i++){v.setInt16(44+i*4,Math.max(-1,Math.min(1,L[i]))*32767,true);v.setInt16(46+i*4,Math.max(-1,Math.min(1,R[i]))*32767,true);}
 let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin);}
