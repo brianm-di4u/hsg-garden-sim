@@ -1,12 +1,12 @@
-let ac=null,master=null;const A={volume:.5,mute:false,played:0,pools:0};
+let ac=null,master=null;const A={volume:.5,mute:false,played:0,pools:0,calls:0,log:[]};
 // Master chain shared by live play() and offline audioRender(): volume gain -> 45 Hz HP + 9.5 kHz LP -> DynamicsCompressor limiter (-6 dB, 12:1,
 // 3 ms attack; its automatic makeup gain is about x1.28, so TRIM is 0.35/1.28) -> WaveShaper soft-clip ceiling (linear to 0.6, tanh knee to <= 0.88), so nothing reaches 0.95 at full volume.
 const TRIM=.275;let CLIP=null;
 function chain(ctx,level){const g=ctx.createGain(),c=ctx.createDynamicsCompressor(),w=ctx.createWaveShaper();g.gain.value=level;c.threshold.value=-6;c.knee.value=6;c.ratio.value=12;c.attack.value=.003;c.release.value=.12;if(!CLIP){CLIP=new Float32Array(2049);for(let i=0;i<2049;i++){const x=i/1024-1,a=Math.abs(x);CLIP[i]=Math.sign(x)*(a<=.6?a:.6+.34*Math.tanh((a-.6)/.34))}}w.curve=CLIP;const hp=ctx.createBiquadFilter(),lp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=45;lp.type='lowpass';lp.frequency.value=9500;g.connect(hp);hp.connect(lp);lp.connect(c);c.connect(w);w.connect(ctx.destination);return g}
-export const audioState=A;function ensure(){if(ac)return true;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;ac=new C();master=chain(ac,0);setVolume(A.volume,A.mute);return true;}catch{return false}}
+export const audioState=A;function ensure(){if(ac)return true;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;ac=new C();master=chain(ac,A.mute?0:A.volume*TRIM);setVolume(A.volume,A.mute);return true;}catch{return false}}
 function setGain(target,smooth=false){if(!master||!ac)return;try{master.gain.cancelScheduledValues(ac.currentTime);if(smooth)master.gain.setTargetAtTime(target,ac.currentTime,.015);else master.gain.setValueAtTime(target,ac.currentTime);}catch{master.gain.value=target;}}
-export function setVolume(v,mute){A.volume=v;A.mute=mute;setGain(mute?0:v*TRIM,false);if(!mute&&ac&&ac.state!=='running'&&(typeof document==='undefined'||!document.hidden)){ac.resume().catch(()=>{});}}
-export function unlock(){if(!ensure())return;setGain(A.mute?0:A.volume*TRIM,false);if(!A.mute&&ac.state!=='running')ac.resume().catch(()=>{});}
+export function setVolume(v,mute){A.volume=v;A.mute=mute;setGain(mute?0:v*TRIM,true);if(!mute&&ac&&ac.state!=='running'&&(typeof document==='undefined'||!document.hidden)){ac.resume().catch(()=>{});}}
+export function unlock(){if(!ensure())return;setGain(A.mute?0:A.volume*TRIM,true);if(!A.mute&&ac.state!=='running')ac.resume().catch(()=>{});}
 export function suspend(){if(!ac||ac.state!=='running')return Promise.resolve();setGain(0,true);return ac.suspend().catch(()=>{});}
 export function resume(){if(!ac||A.mute)return Promise.resolve();setGain(A.volume*TRIM,true);if(ac.state!=='running')return ac.resume().catch(()=>{});return Promise.resolve();}
 export function audioContextState(){return ac?ac.state:'uninitialized';}
@@ -21,7 +21,7 @@ function pool(ctx){let P=POOLS.get(ctx);if(P)return P;const n=Math.floor(ctx.sam
 const bake=(fn)=>{const b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);let pk=1e-9;for(let i=0;i<n;i++){d[i]=fn();pk=Math.max(pk,Math.abs(d[i]))}for(let i=0;i<n;i++)d[i]/=pk;return b};
 P={w:bake(w),p:bake(()=>{const x=w();b0=.99765*b0+x*.099046;b1=.963*b1+x*.2965164;b2=.57*b2+x*1.0526913;return b0+b1+b2+x*.1848}),b:bake(()=>{br=(br+.02*w())/1.02;return br})};
 if(ctx===ac)A.pools++;POOLS.set(ctx,P);return P}
-const SIG=new Set(['quest','sleep','bells','whistle','gift','craft']);
+const SIG=new Set(['quest','sleep','bells','whistle','gift','craft','passout']);
 function jitter(rnd,id){const u=()=>rnd()*2-1;return{p:1+u()*(SIG.has(id)?.02:.07),f:1+u()*.12,e:1+u()*.08,o:rnd(),x:rnd()}}
 function synthFor(ctx,dest,t0,J){const P=pool(ctx),ny=ctx.sampleRate*.45;let k=0;
 const filt=(n,o,t,end)=>{for(const[key,ty]of[['hp','highpass'],['lp','lowpass'],['bp','bandpass']]){if(!o[key])continue;const b=ctx.createBiquadFilter(),f=Math.min(ny,o[key]*J.f);b.type=ty;b.Q.value=ty==='highpass'?.707:o.q??(ty==='bandpass'?1.2:.707);b.frequency.setValueAtTime(f,t);if(o.sw&&ty!=='highpass')b.frequency.exponentialRampToValueAtTime(Math.min(ny,f*o.sw),end);n.connect(b);n=b}return n};
@@ -57,9 +57,14 @@ snip:({T,N})=>{N({c:'w',len:.01,r:.03,vol:.16,hp:4200,lp:9500});T({f:1800,len:.0
 peacock:({T})=>[[620,0,1.55],[640,.42,1.6]].forEach(([f,at,sl])=>{T({f,w:'sawtooth',a:.02,len:.24,r:.1,vol:.1,bp:1150,q:3,sl,at});T({f,w:'sawtooth',a:.02,len:.24,r:.1,vol:.065,bp:2500,q:4,sl,at})}),
 bells:({T})=>[784,659,523,659,784,1047].forEach((f,i)=>{T({f,dc:.2,s:.3,len:.06,r:.4,vol:.07,at:i*.22});T({f:f*2.76,dc:.08,s:.1,len:.02,r:.15,vol:.012,at:i*.22})}),
 bird:({T})=>{T({f:2200,len:.05,r:.04,vol:.05,sl:1.18});T({f:2600,len:.06,r:.05,vol:.05,sl:.88,at:.12})},
+// W4-P-N03: tap = warm cedar confirmation after a volume/unmute change; passout = weary low-wood descent (2:00 AM).
+tap:({T,N})=>{N({c:'p',len:.006,r:.03,vol:.07,bp:900,q:3});T({f:392,w:'triangle',len:.02,r:.09,vol:.15,lp:1100,sl:.85});T({f:784,len:.01,r:.06,vol:.04})},
+passout:({T,N})=>{[196,165,131,110].forEach((f,i)=>T({f,w:'triangle',a:.01,len:.14,r:.22,vol:.15,lp:520,sl:.94,at:i*.2}));N({c:'b',a:.01,len:.06,r:.25,vol:.35,lp:220,at:.82})},
 whistle:({T,N})=>{for(const[at,len]of[[0,.18],[.28,.24]]){T({f:587,w:'triangle',a:.02,len,r:.05,vol:.11,at});T({f:740,a:.02,len,r:.05,vol:.09,at})}N({c:'p',a:.02,len:.14,r:.05,vol:.05,hp:1600,at:.02})},
 };
-export function play(id,o={}){if(A.mute||!ensure()||ac.state!=='running')return;const f=SOUNDS[id];if(f){try{f(synthFor(ac,master,ac.currentTime,jitter(Math.random,id)),o);A.played++}catch{}}}
+// A.calls/A.log record every cue the game asks for (main.js gates its generic click on them). o.wake resumes a
+// suspended context first, so the unmute confirmation is heard.
+export function play(id,o={}){const f=SOUNDS[id];if(!f)return;A.calls++;A.log.push(id);if(A.log.length>16)A.log.shift();if(A.mute||!ensure())return;const go=()=>{try{f(synthFor(ac,master,ac.currentTime,jitter(Math.random,id)),o);A.played++}catch{}};if(ac.state==='running')go();else if(o.wake&&(typeof document==='undefined'||!document.hidden))ac.resume().then(()=>{if(ac.state==='running'&&!A.mute)go()}).catch(()=>{})}
 export function audioList(){return{music:[],ambience:[],sfx:Object.keys(SOUNDS)};}
 function encodeWav16(L,R,rate){const n=L.length,bytes=new Uint8Array(44+n*4),v=new DataView(bytes.buffer);const str=(at,s)=>{for(let i=0;i<s.length;i++)bytes[at+i]=s.charCodeAt(i)};str(0,'RIFF');v.setUint32(4,36+n*4,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,rate,true);v.setUint32(28,rate*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*4,true);for(let i=0;i<n;i++){v.setInt16(44+i*4,Math.max(-1,Math.min(1,L[i]))*32767,true);v.setInt16(46+i*4,Math.max(-1,Math.min(1,R[i]))*32767,true);}
 let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin);}
