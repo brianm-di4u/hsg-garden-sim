@@ -4,8 +4,10 @@
 // - W4-S4-02: pooled noise, ramped ADSR onsets, filtered voices, seeded anti-repetition jitter.
 // - W4-P-N03: no generic click on top of an action's own sound, a tap after volume/unmute, a distinct pass-out cue,
 //   and George's shoo order paid through orders.complete() (chime, rate bonus, all-done).
+// - W4-S4-05: tier and break metadata reach play(): Year-2/3 tool timbres, +12% chop pitch per strike with a timber-snap
+//   + debris break layer, and a copper-relay + bulb-shimmer 'lights' cue for strands (the harp triad stays for orders).
 // Every render is offline (OfflineAudioContext) and seeded where the cue has jitter; nothing waits on the wall clock.
-import { garden, standBy, click } from './helpers.mjs';
+import { garden, standBy, click, useOn, yd } from './helpers.mjs';
 
 // The cues the game asked for during fn() (compact().audioLog keeps the last 16, audioCalls counts them all).
 const cuesDuring = async (t, fn) => {
@@ -134,6 +136,59 @@ export const tests = [
       t.equal(after.bonus - before.bonus, 6, 'order (+2) and all-done board (+4) rate bonuses apply');
       t.expect(r.cues.includes('quest') && r.cues.includes('peacock'), `order chime and George's call both sound (${r.cues})`);
       t.expect(s.toasts.some((x) => /Every order on the board is done/.test(x)), 'all-done board celebration fires');
+    },
+  },
+  {
+    name: 'W4-S4-05: tier timbres, escalating chop with a break layer, and a dedicated strand cue',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 700 });
+      // 1) Offline, with the oscillator and buffer-source factories spied: what each variant is built from.
+      const specs = ['chop', 'chop#1', 'chop#3', 'chop!', 'chop:2', 'swish', 'swish:2', 'swish:3', 'mow', 'mow:2', 'mow:3', 'water', 'water:2', 'water:3', 'snip', 'snip:2', 'snip:3', 'lights', 'quest'];
+      const v = await t.page.evaluate(async (list) => {
+        const P = OfflineAudioContext.prototype, oc = P.createOscillator, ob = P.createBufferSource, of = P.createBiquadFilter, out = {}; let cur;
+        P.createOscillator = function () { const o = oc.call(this), fp = o.frequency, sv = fp.setValueAtTime.bind(fp); fp.setValueAtTime = (x, tt) => { cur.f.push(x); return sv(x, tt); }; cur.o.push(o); return o; };
+        P.createBufferSource = function () { cur.n++; return ob.call(this); };
+        P.createBiquadFilter = function () { const b = of.call(this); cur.b.push(b); return b; };
+        window.__FV = { volume: 1 };
+        try {
+          for (const sp of list) { cur = { f: [], o: [], n: 0, b: [] }; const r = await window.__game.audioRender(sp, 1.2, false, { seed: 21 }); out[sp] = { f: cur.f, types: cur.o.map((o) => o.type), n: cur.n, filters: cur.b.map((b) => b.type).join(), peak: r.peak, keys: r.built.keys }; }
+        } finally { P.createOscillator = oc; P.createBufferSource = ob; P.createBiquadFilter = of; delete window.__FV; }
+        return out;
+      }, specs);
+      const near = (a, b) => Math.abs(a - b) < 1e-3;
+      t.expect(near(v['chop#1'].f[0] / v.chop.f[0], 1.12) && near(v['chop#3'].f[0] / v.chop.f[0], 1.12 ** 3), `chop pitch rises 12% per strike (${v.chop.f[0].toFixed(1)} -> ${v['chop#1'].f[0].toFixed(1)} -> ${v['chop#3'].f[0].toFixed(1)})`);
+      t.expect(v['chop!'].n > v.chop.n && v['chop!'].f.length > v.chop.f.length, `the final cut adds the timber snap and debris layer (${v.chop.n}+${v.chop.f.length} -> ${v['chop!'].n}+${v['chop!'].f.length} voices)`);
+      t.expect(v['chop:2'].types.includes('sawtooth') && !v.chop.types.includes('sawtooth'), `the chainsaw bites with a filtered saw voice (${v['chop:2'].types})`);
+      const sig = (x) => JSON.stringify([x.types, x.n, x.filters, x.f.map((f) => Math.round(f))]);
+      for (const tool of ['swish', 'mow', 'water', 'snip']) {
+        const set = new Set([tool, tool + ':2', tool + ':3'].map((k) => sig(v[k])));
+        t.equal(set.size, 3, `${tool}: hand tool, Year-2 and Year-3 tools are built differently`);
+      }
+      t.expect(v.lights.keys[0] === 'lights' && sig(v.lights) !== sig(v.quest), 'the strand cue is its own sound, not the order fanfare');
+      const worst = Object.entries(v).reduce((a, [k, x]) => (x.peak > a[1] ? [k, x.peak] : a), ['', 0]);
+      t.expect(worst[1] < 0.95, `every tier/break variant stays under 0.95 at full volume (${worst[0]} ${worst[1]})`);
+
+      // 2) Live: the sim tells the audio layer which tier struck and when a limb breaks.
+      await t.game('setState', { orders: [], objs: { '90,52': { t: 'limb', hp: 2 } } });
+      await standBy(t, 90, 52); await t.game('act', 'selectItem', 'saw');
+      let r = await cuesDuring(t, () => t.game('act', 'useAt', 90, 52));
+      t.equal(r.cues.join(), 'chop', 'first saw strike on a limb');
+      r = await cuesDuring(t, () => t.game('act', 'useAt', 90, 52));
+      t.equal(r.cues.join(), 'chop#1!', 'second strike is pitched up and breaks the limb');
+      await t.game('setState', { tier: 2, orders: [], leaves: { '86,50': 2 } });
+      r = await cuesDuring(t, () => useOn(t, 'rake', 86, 50));
+      t.expect(r.cues.includes('swish:2'), `Year-2 leaf blower sounds as tier 2 (${r.cues})`);
+
+      // 3) Testing or repairing a strand plays the relay + shimmer cue, never the order fanfare.
+      await garden(t, { seed: 7, day: yd('fa', 27) - 1, time: 1140, at: 'lawnEast' });
+      const all = await t.game('act', 'markers');
+      const d0 = all.find((x) => x.show === 'hl');
+      await t.game('setState', { orders: [], disp: { [d0.id]: { st: 'dark' } } });
+      await standBy(t, d0.x, d0.y); await t.game('act', 'selectItem', 'reel');
+      r = await cuesDuring(t, () => t.game('act', 'useAt', d0.x, d0.y));
+      t.equal((await t.game('act', 'markers')).find((x) => x.id === d0.id).st, 'ok', 'dark strand repaired');
+      t.expect(r.cues.includes('lights') && !r.cues.includes('quest'), `strand repair plays the strand cue only (${r.cues})`);
     },
   },
   {

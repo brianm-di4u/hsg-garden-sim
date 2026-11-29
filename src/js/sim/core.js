@@ -10,7 +10,7 @@ export const INV_SIZE=24;
 export const HOTBAR=8;
 export const emit=(gm,type,data={})=>{gm.events.push({type,...data})};
 export const toast=(gm,text,kind='info')=>emit(gm,'toast',{text,kind});
-export const sound=(gm,id)=>emit(gm,'sound',{id});
+export const sound=(gm,id,o)=>emit(gm,'sound',{...o,id});
 export function matches(itemId,want){if(want.startsWith('kind:'))return D.ITEMS[itemId]&&D.ITEMS[itemId].kind===want.slice(5);return itemId===want}
 export function count(S,id){let n=0;for(const it of S.inv)if(it&&matches(it.id,id))n+=it.n;return n}
 export function canFit(S,id,n=1){const def=D.ITEMS[id];const max=def&&def.kind==='tool'?1:99;let cap=0;for(const it of S.inv){if(!it)cap+=max;else if(it.id===id&&it.n<max)cap+=max-it.n;if(cap>=n)return true}return false}
