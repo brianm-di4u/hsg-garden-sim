@@ -183,6 +183,92 @@ export const tests = [
     },
   },
   {
+    name: 'W5-S3-04: body.touch-ui hides keycaps and [Esc] chips on touch, headers stay on one row, modals hide hotbar and touch, 150% text caps hold',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const keys = () => t.page.evaluate(() => {
+        const k = document.querySelector('#hotbar .slot .k');
+        const cs = getComputedStyle(k);
+        return { touchUi: document.body.classList.contains('touch-ui'), kShown: cs.display !== 'none', kSize: parseFloat(cs.fontSize), kBg: cs.backgroundColor };
+      });
+      const header = () => t.page.evaluate(() => {
+        const row = document.querySelector('#screen .panel > .row.spread:first-child');
+        const h2 = row.querySelector('h2'), btn = row.querySelector('[data-act="close"]'), kbd = btn.querySelector('.kbd');
+        const r = (e) => e.getBoundingClientRect();
+        return { wrap: getComputedStyle(row).flexWrap, h2: { top: r(h2).top, bottom: r(h2).bottom }, btn: { top: r(btn).top, bottom: r(btn).bottom, right: r(btn).right, h: r(btn).height }, rowRight: r(row).right, kbdShown: !!kbd && getComputedStyle(kbd).display !== 'none', btnText: btn.innerText.trim(), btnFits: btn.scrollWidth <= btn.clientWidth + 1 };
+      });
+      let k = await keys();
+      if (t.viewport === 'mobile') {
+        t.equal(k.touchUi, true, 'touch phone sets body.touch-ui');
+        t.equal(k.kShown, false, 'hotbar keycaps hide on touch');
+      } else {
+        t.equal(k.touchUi, false, 'mouse-and-keyboard desktop has no touch-ui');
+        t.equal(k.kShown, true, 'desktop keeps hotbar keycaps');
+        t.equal(k.kSize, 10, 'desktop .slot .k is 10px');
+        t.expect(k.kBg !== 'rgba(0, 0, 0, 0)' && k.kBg !== 'transparent', `desktop keycap has a dark pill backing (${k.kBg})`);
+      }
+
+      // Panel headers (Supplies / Pack) keep the title and Close on one row at 390 and 320 px.
+      const widths = t.viewport === 'mobile' ? [390, 320] : [1280];
+      for (const w of widths) {
+        if (t.viewport === 'mobile') await t.page.setViewportSize({ width: w, height: w === 320 ? 568 : 844 });
+        for (const sc of ['supplies', 'inventory']) {
+          await t.game('scene', sc);
+          await t.waitFrames(2);
+          const h = await header();
+          t.equal(h.wrap, 'nowrap', `${w}px ${sc} header does not wrap`);
+          t.expect(h.btn.top < h.h2.bottom && h.h2.top < h.btn.bottom, `${w}px ${sc} title and Close share one row`);
+          t.expect(h.btn.right <= h.rowRight + 0.5 && h.btn.h <= 50, `${w}px ${sc} Close stays on the row (${h.btn.h.toFixed(1)}px tall)`);
+          t.expect(h.btnFits, `${w}px ${sc} Close label fits inside its button`);
+          t.equal(h.kbdShown, t.viewport === 'desktop', `${w}px ${sc} Close shows its [Esc] chip only off touch`);
+          const sw = await t.page.evaluate(() => document.documentElement.scrollWidth);
+          t.expect(sw <= w, `${w}px ${sc} no horizontal overflow`);
+          if (w === 320 && sc === 'supplies') await t.shot('w3-b05-s304-supplies-320');
+          await t.game('act', 'closeAll');
+        }
+      }
+      if (t.viewport === 'mobile') await t.page.setViewportSize({ width: 390, height: 844 });
+
+      // Any open modal (dialogue included) hides the hotbar, its label and the touch controls.
+      await t.game('act', 'talk', 'opal');
+      const hidden = await t.page.evaluate(() => ['hotbar', 'hotbar-label', 'touch'].map((id) => getComputedStyle(document.getElementById(id)).display));
+      t.equal(hidden, ['none', 'none', 'none'], 'dialogue hides #hotbar, #hotbar-label and #touch');
+      await t.game('act', 'closeAll');
+
+      // Touch layout forced on (desktop) adds touch-ui; 150% text keeps keycaps, touch buttons and #h-quest capped.
+      await t.game('scene', 'settings');
+      await click(t, 'touch', 'on');
+      await click(t, 'text', '1.5');
+      await t.game('act', 'closeAll');
+      await t.waitFrames(3);
+      const big = await t.page.evaluate(() => {
+        const q = document.getElementById('h-quest');
+        const vis = [...q.querySelectorAll('.q-list .q')].filter((e) => getComputedStyle(e).display !== 'none').length;
+        const a = getComputedStyle(document.getElementById('btn-a')), small = getComputedStyle(document.querySelector('#btn-a small'));
+        return { touchUi: document.body.classList.contains('touch-ui'), kSize: parseFloat(getComputedStyle(document.querySelector('#hotbar .slot .k')).fontSize), qW: q.getBoundingClientRect().width, vw: innerWidth, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), vis, total: q.querySelectorAll('.q-list .q').length, aSize: parseFloat(a.fontSize), smallSize: parseFloat(small.fontSize) };
+      });
+      t.equal(big.touchUi, true, 'Touch layout "Always show" sets body.touch-ui');
+      t.equal(big.kSize, 10, '150% text leaves .slot .k at 10px');
+      t.equal(big.aSize, 20, '150% text leaves the A letter at 20px');
+      t.equal(big.smallSize, 11, '150% text leaves the A sub-label at 11px');
+      if (t.viewport === 'desktop') {
+        t.expect(big.qW <= Math.min(22 * big.rem, 0.34 * big.vw) + 1, `desktop 150% #h-quest ${big.qW.toFixed(1)}px <= min(22rem, 34vw)`);
+        t.expect(big.vis <= 2 && big.total >= 3, `desktop 150% #h-quest collapses to 2 orders (${big.vis}/${big.total})`);
+        await t.page.click('#h-quest');
+        const exp = await t.page.evaluate(() => ({ attr: document.getElementById('h-quest').getAttribute('aria-expanded'), vis: [...document.querySelectorAll('#h-quest .q-list .q')].filter((e) => getComputedStyle(e).display !== 'none').length }));
+        t.equal(exp.attr, 'true', 'desktop 150% #h-quest toggles open');
+        t.equal(exp.vis, big.total, 'expanded #h-quest shows every order');
+        await t.page.click('#h-quest');
+      }
+      await t.shot('w3-b05-s304-150');
+      await t.game('scene', 'settings');
+      await click(t, 'touch', 'auto');
+      await click(t, 'text', '1');
+      await t.game('act', 'closeAll');
+    },
+  },
+  {
     name: 'W3-B05: page size stays under the 625 KB runtime guard',
     viewports: ['desktop'],
     async run(t) {
