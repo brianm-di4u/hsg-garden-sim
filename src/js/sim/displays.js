@@ -11,7 +11,7 @@ export function counts(gm,show){const S=gm.S,out={total:0,up:0,ok:0,dark:0,set:0
 export function placePiece(gm,m,itemId,record){const S=gm.S,d=doy(S),ph=phase(m.show,d);if(!count(S,itemId))return{none:true};if(m.item!==itemId){toast(gm,`This spot is marked for a ${D.itemName(m.item).toLowerCase()}.`);return{none:true}}
 if(!canInstall(S,m.show,d)){toast(gm,ph==='live'&&m.show==='hl'?'Holiday Lights pieces go out during the day (before 5:00 PM opening).':`${SHOWS[m.show].name} pieces go out during the install window.`);return{none:true}}
 if(S.disp[m.id]){toast(gm,'That piece is already in place.');return{none:true}}
-if(!spend(gm,'place'))return{none:true};S.disp[m.id]={st:m.show==='fall'?'ok':'set'};gm.navVersion++;record('install',null,1);sound(gm,'place');return{used:true,fx:'spark'}}
+if(!spend(gm,'place'))return{none:true};S.disp[m.id]={st:m.show==='fall'?'ok':'set'};gm.navVersion++;record('install',null,1);return{used:true,fx:'spark'}}
 export function reelOn(gm,m,record){const S=gm.S,d=doy(S),ph=phase(m.show,d),st=S.disp[m.id];if(ph==='strike'&&st){if(!spend(gm,'reel'))return{none:true};delete S.disp[m.id];gm.navVersion++;const overflow=!m.wrap?addItem(S,m.item,1):0;if(overflow>0)toast(gm,`Pack full — sent ${D.itemName(m.item).toLowerCase()} straight to Lights Storage.`);record('strike',null,1);sound(gm,'pickup');return{done:true,fx:'spark',overflow}}
 if(m.wrap&&!st){if(!canInstall(S,m.show,d)){toast(gm,ph==='live'&&m.show==='hl'?'Wrap trees during the day (before 5:00 PM opening).':'Trees are wrapped during the Holiday Lights install (from mid-September).');return{none:true}}
 if(!spend(gm,'reel'))return{none:true};S.disp[m.id]={st:'set'};record('install',null,1);sound(gm,'place');return{done:true,fx:'spark'}}
