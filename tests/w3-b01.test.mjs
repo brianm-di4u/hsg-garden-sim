@@ -3,6 +3,7 @@
 //   touch pad reset on blur, continuous analog touch vectors, horizontal-preserving diagonal facing
 // - W4-S2-04: dt-normalised camera damping + 0.35-tile look-ahead, inferred turn lean / cart bank, staff proximity look-at
 // - W4-S2-01: render-side two-layer R.anim state machine (act_impact/act_recover/interact_nod/nope_nudge)
+// - W4-S2-02: 120 ms use buffer, opt-in hold-to-work cadence, corner-slide nudge, open-quad auto-walk smoothing
 // All checks step the paused game or read state; none waits on the wall clock.
 import { garden } from './helpers.mjs';
 
@@ -11,6 +12,8 @@ const P = (t) => t.page.evaluate(() => { const p = window.__gwApp.gm.S.player; r
 // Fixed spots in the (seed-independent) world, re-validated in-page before use:
 // OPEN = centre of a 9x3 strip of one unblocked ground type; WALL = tile column blocked for rows y-2..y+2 with 2 free columns west.
 const OPEN = { x: 102, y: 50 }, WALL = { x: 71, y: 40 };
+// CORNER = blocked tile whose south row and two west tiles are free; BOARDWALK = open 2x2 boardwalk quad.
+const CORNER = { x: 65, y: 32 }, BOARDWALK = { x: 41, y: 30 };
 async function openPatch(t) {
   const ok = await t.page.evaluate(([x, y]) => { const g = window.__game, g0 = g.act('ground', x, y); for (let dy = -1; dy <= 1; dy++) for (let dx = -4; dx <= 4; dx++) if (g.act('blocked', x + dx, y + dy) || g.act('ground', x + dx, y + dy) !== g0) return false; return true; }, [OPEN.x, OPEN.y]);
   return ok ? OPEN : null;
@@ -277,6 +280,90 @@ export const tests = [
       t.equal([fsm.reducedNope.ox, fsm.reducedNope.oy], [0, 0], 'reduced motion: no nudge offset');
       // R.anim lives in the renderer only, never in the saved state.
       t.expect(!(await t.page.evaluate(() => 'anim' in window.__gwApp.gm.S)), 'R.anim is not serialized in gm.S');
+    },
+  },
+  {
+    name: 'W4-S2-02: 120 ms use buffer + 140 ms retap, opt-in hold-to-work cadence (220/320 ms), hooks bypass the cooldown',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, tx: OPEN.x, ty: OPEN.y, time: 620 });
+      t.equal((await t.state()).settings.holdRepeat, false, 'hold-to-repeat stays opt-in (default off, Owner Decision 113)');
+      const cad = await t.page.evaluate(() => ['saw', 'pruners', 'reel', 'rake', 'grabber', 'can', 'bulb:red', 'straw'].map((id) => window.__gwApp.useCadence(id)));
+      t.equal(cad, [320, 320, 320, 220, 220, 220, 220, 220], 'cadence: 320 ms saw/pruners/reel, 220 ms light tools and materials');
+
+      // Key presses with a primed "last use" time (all decisions are taken synchronously at keydown).
+      const press = (agoMs) => t.page.evaluate((ago) => {
+        const app = window.__gwApp; app.useBuf = 0; app.queue.length = 0; app.useT = performance.now() - ago;
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }));
+        const r = { queued: app.queue.length, buffered: app.useBuf > 0 };
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }));
+        return r;
+      }, agoMs);
+      t.equal(await press(1000), { queued: 1, buffered: false }, 'press 1 s after the last use fires at once');
+      await t.game('step', 1);
+      t.equal(await press(60), { queued: 0, buffered: true }, 'press 60 ms after a use is buffered (within 120 ms of the 140 ms retap)');
+      const u0 = await t.page.evaluate(() => window.__gwApp.uses);
+      await t.page.waitForFunction((u0) => window.__gwApp.useBuf === 0 && window.__gwApp.uses > u0, u0, { timeout: 5000 });
+      t.expect(true, 'buffered press fires once the 140 ms retap has passed');
+      t.equal(await press(2), { queued: 0, buffered: false }, 'a bounce 2 ms after a use is ignored');
+      const n = await t.page.evaluate(() => { const a = window.__gwScene.R.anim, n0 = a.n || 0; window.__gwApp.useT = performance.now(); window.__game.act('use'); window.__game.act('use'); return a.n - n0; });
+      t.equal(n, 2, 'window.__game.act("use") bypasses the manual retap cooldown');
+
+      // Hold-to-work: off by default (no repeats), on when opted in.
+      const holdFor = async (on) => {
+        const before = await t.page.evaluate((on) => { const app = window.__gwApp; app.settings.holdRepeat = on; app.useHeld = true; app.useT = performance.now() - 1000; app.queue.length = 0; return app.uses; }, on);
+        await t.game('resume');
+        if (on) await t.page.waitForFunction((b) => window.__gwApp.uses >= b + 2, before, { timeout: 5000 });
+        else await t.waitFrames(12);
+        const after = await t.page.evaluate(() => { const app = window.__gwApp; app.useHeld = false; app.settings.holdRepeat = false; return app.uses; });
+        await t.game('pause');
+        return after - before;
+      };
+      await t.game('act', 'selectItem', 'rake');
+      t.equal(await holdFor(false), 0, 'holding use with hold-to-repeat off does not repeat');
+      t.expect((await holdFor(true)) >= 2, 'holding use with hold-to-repeat on repeats the action');
+      const dropped = await t.page.evaluate(() => {
+        const app = window.__gwApp; app.useHeld = true; app.useBuf = performance.now() + 5000;
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', key: 'i', bubbles: true }));
+        return [app.ui.modal, app.useHeld, app.useBuf];
+      });
+      t.equal(dropped, ['inventory', false, 0], 'opening a modal drops a held or buffered use');
+      await t.game('act', 'closeAll');
+    },
+  },
+  {
+    name: 'W4-S2-02: 0.24-tile corner-slide nudge, and auto-walk smoothing only across open 2x2 quads (never on the boardwalk)',
+    viewports: ['desktop'],
+    async run(t) {
+      // 1) Grazing a corner by 0.1 tile no longer snags: the keeper slides past it.
+      await garden(t, { seed: 7, day: 3, tx: CORNER.x - 2, ty: CORNER.y + 1, time: 620 });
+      const okC = await t.page.evaluate(([x, y]) => { const g = window.__game; return g.act('blocked', x, y) && !g.act('blocked', x - 1, y) && !g.act('blocked', x - 2, y) && [-2, -1, 0, 1, 2].every((d) => !g.act('blocked', x + d, y + 1)); }, [CORNER.x, CORNER.y]);
+      t.expect(okC, 'corner fixture still valid');
+      await t.page.evaluate(([x, y]) => { const p = window.__gwApp.gm.S.player; p.x = x - 1.5; p.y = y + 1.1; p.face = 'right'; }, [CORNER.x, CORNER.y]);
+      await t.page.keyboard.down('ArrowRight'); await t.game('step', 40); await t.page.keyboard.up('ArrowRight');
+      const pc = await P(t);
+      t.expect(pc.x > CORNER.x + 0.6, `keeper slid past the corner (x ${pc.x.toFixed(2)} > ${CORNER.x + 0.6})`);
+      t.expect(pc.y >= CORNER.y + 1.2 && pc.y < CORNER.y + 1.4, `nudged ${(pc.y - CORNER.y - 1.1).toFixed(3)} tiles off the corner (<= 0.24)`);
+
+      // 2) A staircase auto-walk across an open quad cuts the corner diagonally.
+      const walkPath = async (x, y, path) => {
+        await t.game('act', 'teleport', x, y, 'down');
+        await t.game('setState', { autoPath: path, autoAct: null });
+        return t.page.evaluate(() => {
+          const p = window.__gwApp.gm.S.player; let diag = 0, px = p.x, py = p.y, n = 0;
+          while (window.__gwApp.gm.S.autoPath && n < 200) { window.__game.step(1); n++; if (Math.abs(p.x - px) > 0.01 && Math.abs(p.y - py) > 0.01) diag++; px = p.x; py = p.y; }
+          return { diag, n, x: p.x, y: p.y };
+        });
+      };
+      await garden(t, { seed: 7, day: 3, tx: OPEN.x, ty: OPEN.y, time: 620 });
+      const o = await walkPath(OPEN.x, OPEN.y, [{ x: OPEN.x + 1, y: OPEN.y }, { x: OPEN.x + 1, y: OPEN.y + 1 }, { x: OPEN.x + 2, y: OPEN.y + 1 }]);
+      t.expect(o.diag >= 3, `open-quad staircase walked diagonally for ${o.diag} ticks`);
+      t.expect(Math.abs(o.x - (OPEN.x + 2.5)) < 0.1 && Math.abs(o.y - (OPEN.y + 1.9)) < 0.1, 'auto-walk still arrives on the goal tile');
+      const okB = await t.page.evaluate(([x, y]) => { const g = window.__game, b = g.act('ground', x, y); return [[0, 0], [1, 0], [0, 1], [1, 1]].every(([dx, dy]) => !g.act('blocked', x + dx, y + dy) && g.act('ground', x + dx, y + dy) === b); }, [BOARDWALK.x, BOARDWALK.y]);
+      t.expect(okB, 'boardwalk fixture still valid');
+      const b = await walkPath(BOARDWALK.x, BOARDWALK.y, [{ x: BOARDWALK.x + 1, y: BOARDWALK.y }, { x: BOARDWALK.x + 1, y: BOARDWALK.y + 1 }]);
+      t.equal(b.diag, 0, 'boardwalk staircase is never cut diagonally (CD-WF2-04)');
+      t.expect(Math.abs(b.x - (BOARDWALK.x + 1.5)) < 0.1 && Math.abs(b.y - (BOARDWALK.y + 1.9)) < 0.1, 'boardwalk auto-walk arrives on its goal tile');
     },
   },
 ];
