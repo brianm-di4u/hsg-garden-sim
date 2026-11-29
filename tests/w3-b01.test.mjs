@@ -2,6 +2,7 @@
 // - W4-P-N01: displacement-driven walk (no wall-push treadmill), stale auto-walk cleared by manual use/talk/modals,
 //   touch pad reset on blur, continuous analog touch vectors, horizontal-preserving diagonal facing
 // - W4-S2-04: dt-normalised camera damping + 0.35-tile look-ahead, inferred turn lean / cart bank, staff proximity look-at
+// - W4-S2-01: render-side two-layer R.anim state machine (act_impact/act_recover/interact_nod/nope_nudge)
 // All checks step the paused game or read state; none waits on the wall clock.
 import { garden } from './helpers.mjs';
 
@@ -201,6 +202,81 @@ export const tests = [
       t.equal((await npc()).face, 'left', 'still glancing 333 ms after the keeper left');
       await t.game('step', 30);                        // 833 ms
       t.equal((await npc()).face, 'down', 'looks back to its rest facing 600 ms after the keeper left 4 tiles');
+    },
+  },
+  {
+    name: 'W4-S2-01: render-side R.anim state machine — act_impact on Frame 1 (use1, 0 ms SFX), walk-cancelable act_recover, interact_nod and nope_nudge without phantom swings',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, tx: OPEN.x, ty: OPEN.y, time: 620 });
+      // 1) Confirmed tool action: sim mutation, sound event drained and contact pose all on the same frame.
+      await t.game('setState', { weeds: { [`${OPEN.x + 1},${OPEN.y}`]: 1 }, leaves: {}, litter: {}, grass: {} });
+      await t.game('act', 'teleport', OPEN.x, OPEN.y, 'right');
+      await t.game('act', 'selectItem', 'trowel');
+      const hit = await t.page.evaluate(([x, y]) => {
+        const gm = window.__gwApp.gm, R = window.__gwScene.R, ev = gm.events, seen = [];
+        ev.push = function (...a) { for (const e of a) seen.push(e.type + (e.id ? ':' + e.id : '')); return Array.prototype.push.apply(this, a); };
+        const before = Object.keys(gm.S.weeds).length;
+        window.__game.act('useAt', x, y);
+        delete ev.push;
+        return { before, after: Object.keys(gm.S.weeds).length, seen, queued: gm.events.length, last: R.anim.last, id: R.anim.id, frame: R.anim.frame, phase: R.anim.phase, n: R.anim.n };
+      }, [OPEN.x + 1, OPEN.y]);
+      t.equal(hit.before - hit.after, 1, 'weed pulled on the action frame (Frame-1 sim mutation)');
+      t.expect(hit.seen.some((e) => e.startsWith('sound:')) && hit.queued === 0, `impact sound emitted and drained in the same call (${hit.seen.join(', ')})`);
+      t.equal([hit.last, hit.id], ['act', 'trowel'], 'confirmed trowel action opens act overlay');
+      t.equal(hit.frame, 'use1', 'first drawn frame is the use1 contact pose (no use0 windup)');
+
+      // 2) Talking to a staff member nods (no tool swing); an empty use gives the nope nudge.
+      const nope = await t.page.evaluate(([x, y]) => { window.__game.act('selectItem', 'pruners'); window.__game.act('useAt', x, y); const a = window.__gwScene.R.anim; return { last: a.last, frame: a.frame }; }, [OPEN.x, OPEN.y - 1]);
+      t.equal(nope.last, 'nope', 'pruners on bare ground give nope_nudge, not a swing');
+      t.expect(nope.frame !== 'use1' && nope.frame !== 'use0', `no strike pose on a nope (${nope.frame})`);
+      const talk = await t.page.evaluate(([x, y]) => {
+        const S = window.__gwApp.gm.S;
+        const id = Object.keys(S.npcs).find((k) => !S.npcs[k].hidden) || Object.keys(S.npcs)[0];
+        Object.assign(S.npcs[id], { x: x + 0.5, y: y + 0.9, path: null, placeArrived: S.npcs[id].place, hidden: false });
+        window.__game.act('useAt', x, y);
+        const a = window.__gwScene.R.anim; return { id, last: a.last, frame: a.frame, modal: window.__gwApp.ui.modal };
+      }, [OPEN.x - 1, OPEN.y]);
+      t.equal(talk.last, 'interact', `using on ${talk.id} plays interact_nod`);
+      t.expect(talk.frame !== 'use1' && talk.frame !== 'use0', 'no phantom tool swing on a staff member');
+      await t.game('act', 'closeAll');
+
+      // 3) Phase timing and walk-cancel, stepped with synthetic timestamps (no wall clock).
+      const fsm = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, keep = { ...R.anim }, kr = R.reduced, out = {};
+        const idle = { moving: false, walk: 0 }, walk = { moving: true, walk: 14 };
+        const at = (kind, id, t0, pl, s) => { sc.animAction(kind, id, t0); const r = sc.animStep(pl, t0 + s, false); return { ov: R.anim.ov, phase: R.anim.phase, ...r }; };
+        R.reduced = false;
+        out.impact = at('act', 'saw', 1000, idle, 50);          // heavy: impact 0-125 ms
+        out.impactWalk = at('act', 'saw', 1000, walk, 50);      // contact is kept while walking
+        out.recover = at('act', 'saw', 1000, idle, 190);        // recovery 125-260 ms
+        out.recoverWalk = at('act', 'saw', 1000, walk, 190);    // walking cancels recovery at once
+        out.done = at('act', 'saw', 1000, idle, 400);
+        out.light = at('act', 'pruners', 1000, idle, 150);      // light: impact 0-95 ms
+        out.nod = at('interact', null, 1000, idle, 60);
+        out.nope = at('nope', null, 1000, idle, 30);
+        out.nopeWalk = at('nope', null, 1000, walk, 30);
+        R.reduced = true;
+        out.reduced = at('act', 'saw', 1000, idle, 50);
+        out.reducedNope = at('nope', null, 1000, idle, 30);
+        Object.assign(R.anim, keep); R.reduced = kr;
+        return out;
+      });
+      t.equal([fsm.impact.phase, fsm.impact.frame], ['act_impact', 'use1'], 'saw at 50 ms: act_impact on use1');
+      t.expect(fsm.impact.swing >= 0, 'saw at 50 ms draws the tool swing');
+      t.equal(fsm.impactWalk.phase, 'act_impact', 'walking during the 0-125 ms contact keeps the impact');
+      t.equal(fsm.recover.phase, 'act_recover', 'saw at 190 ms: act_recover');
+      t.equal([fsm.recoverWalk.ov, fsm.recoverWalk.swing], [null, -1], 'walking cancels act_recover immediately (0 ms lockout)');
+      t.expect(/^walk[0-3]$/.test(fsm.recoverWalk.frame), `cancelled recovery shows the walk cycle (${fsm.recoverWalk.frame})`);
+      t.equal([fsm.done.ov, fsm.done.frame], [null, 'idle'], 'overlay ends after 260 ms');
+      t.equal(fsm.light.phase, 'act_recover', 'pruners (light) are already recovering at 150 ms');
+      t.expect(fsm.nod.phase === 'interact_nod' && fsm.nod.oy < 0 && fsm.nod.swing === -1 && fsm.nod.frame === 'idle', 'interact_nod: 0.04u nod, no swing');
+      t.expect(fsm.nope.phase === 'nope_nudge' && fsm.nope.ox !== 0 && Math.abs(fsm.nope.ox) <= 0.05 && fsm.nope.swing === -1, 'nope_nudge: lateral shake <= 0.05u, no swing');
+      t.equal(fsm.nopeWalk.ov, null, 'walking cancels nope_nudge');
+      t.expect(fsm.reduced.frame === 'use1' && fsm.reduced.swing === -1, 'reduced motion: static use1 contact frame, no swing travel');
+      t.equal([fsm.reducedNope.ox, fsm.reducedNope.oy], [0, 0], 'reduced motion: no nudge offset');
+      // R.anim lives in the renderer only, never in the saved state.
+      t.expect(!(await t.page.evaluate(() => 'anim' in window.__gwApp.gm.S)), 'R.anim is not serialized in gm.S');
     },
   },
 ];

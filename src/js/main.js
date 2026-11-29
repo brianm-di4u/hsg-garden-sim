@@ -60,8 +60,9 @@ if(r.fx&&t)scene.addFx(r.fx,t.x,t.y);}
 function openTalk(id){const d=sim.talk(app.gm,id);if(d)openModal('dialog',d);}
 function stopAuto(gm){gm.S.autoPath=null;gm.S.autoAct=null;}
 function doUse(at){const gm=app.gm;stopAuto(gm);if(at){const p=gm.S.player;const dx=at.x+0.5-p.x,dy=at.y+0.5-(p.y-0.3);p.face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}
-const t=at||sim.target(gm);scene.R.useT=performance.now();handleResult(sim.use(gm,at?{x:at.x,y:at.y}:undefined),t);}
-function doTalk(){const gm=app.gm;stopAuto(gm);const t=sim.target(gm);const npc=sim.npcAt(gm,t.x,t.y);if(npc)return openTalk(npc);const r=sim.interactAt(gm,t.x,t.y);if(r)return handleResult(r,t);const bird=sim.peafowlAt(gm,t.x,t.y);if(bird)return handleResult(sim.use(gm,{x:t.x,y:t.y}),t);const sel=sim.selected(gm.S);if(sel&&D.ITEMS[sel.id].energy)sim.eat(gm,sel.id);}
+const t=at||sim.target(gm),sel=sim.selected(gm.S);const r=sim.use(gm,at?{x:at.x,y:at.y}:undefined);scene.animAction(animKind(r),sel&&sel.id);handleResult(r,t);}
+function animKind(r){return!r||r.none?'nope':r.via==='item'&&!r.eat&&(r.fx||r.used||r.done)?'act':'interact';}
+function doTalk(){const gm=app.gm;stopAuto(gm);const t=sim.target(gm);const npc=sim.npcAt(gm,t.x,t.y);if(npc){scene.animAction('interact');return openTalk(npc);}const r=sim.interactAt(gm,t.x,t.y);if(r){scene.animAction('interact');return handleResult(r,t);}const bird=sim.peafowlAt(gm,t.x,t.y);if(bird){scene.animAction('interact');return handleResult(sim.use(gm,{x:t.x,y:t.y}),t);}const sel=sim.selected(gm.S);if(sel&&D.ITEMS[sel.id].energy)sim.eat(gm,sel.id);}
 function tickOnce(){const gm=app.gm;while(app.queue.length){const a=app.queue.shift();if(app.ui.modal)continue;if(a.k==='use')doUse(a.at);else if(a.k==='talk')doTalk();drainEvents();}
 if(app.ui.modal)return;let mx=0,my=0;const k=app.settings.keys,held=(a)=>k[a].some((c)=>app.held.has(c));if(held('left'))mx-=1;if(held('right'))mx+=1;if(held('up'))my-=1;if(held('down'))my+=1;if(!mx&&!my){mx=app.pad.x;my=app.pad.y;}
 sim.tick(gm,{mx,my});drainEvents();}
