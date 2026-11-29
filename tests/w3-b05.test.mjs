@@ -85,6 +85,104 @@ export const tests = [
     },
   },
   {
+    name: 'W5-S3-03: #hotbar-label pill fuses atop the hotbar (name, tier, water, Auto), rating sits delimited in .h-stats, and toast lanes split by platform',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      await t.page.evaluate(() => {
+        const s = window.__game.getState();
+        window.__game.setState({ litter: { [`${s.target.x},${s.target.y}`]: 'litter' } });
+      });
+      await t.game('act', 'selectItem', 'can');
+      await t.waitFrames(2);
+      const label = () => t.page.evaluate(() => {
+        const el = document.getElementById('hotbar-label');
+        return { text: el.textContent, tier: el.querySelector('.hl-b')?.textContent || null, water: el.querySelector('.hl-w')?.textContent || null, auto: !!el.querySelector('.hl-a'), hidden: el.hidden || getComputedStyle(el).display === 'none', aria: el.getAttribute('aria-hidden') };
+      });
+      let lb = await label();
+      const s0 = await t.state();
+      t.expect(!lb.hidden && lb.text.includes('Watering can'), `label names the selected tool ("${lb.text}")`);
+      t.equal(lb.water, `${s0.can}/10`, 'label shows the can water count S.can/cap');
+      t.equal(lb.tier, null, 'no tier badge at Tier 1');
+      t.equal(lb.auto, true, 'Smart-Auto badge shows while auto-use is on (default)');
+      t.equal(lb.aria, 'true', 'label is aria-hidden (slots already carry the name)');
+      await t.game('setState', { tier: 2, can: 12 });
+      await t.waitFrames(2);
+      lb = await label();
+      t.expect(lb.text.includes('Hose reel'), `Tier 2 name ("${lb.text}")`);
+      t.equal(lb.tier, 'T2', 'Tier 2 badge');
+      t.equal(lb.water, '12/30', 'Tier 2 water count uses the Tier 2 cap');
+      await t.game('act', 'selectItem', 'grabber');
+      await t.game('scene', 'settings');
+      await click(t, 'smartAuto', 'off');
+      await t.game('act', 'closeAll');
+      await t.waitFrames(2);
+      lb = await label();
+      t.equal(lb.auto, false, 'Smart-Auto badge hides when auto-use is off');
+      t.equal(lb.tier, null, 'untiered tool shows no tier badge');
+      await t.game('scene', 'settings');
+      await click(t, 'smartAuto', 'on');
+      await t.game('act', 'closeAll');
+      for (const [msg, k] of [['First toast.', 'info'], ['Second toast.', 'good'], ['Third toast.', 'quest']]) await t.game('act', 'toast', msg, k);
+      await t.waitFrames(3);
+
+      const m = await rects(t.page, { label: '#hotbar-label', hb: '#hotbar', prompt: '#prompt', toasts: '#toasts', quest: '#h-quest', hud: '#hud', pad: '#pad', ab: '#touch .abtns', stats: '#hud .h-stats', rate: '#h-money .h-rate', cash: '#h-money .h-cash' });
+      t.expect(Math.abs(m.label.bottom - m.hb.top) <= 0.5, `label fuses to the hotbar at 0px gap (${m.label.bottom.toFixed(1)} vs ${m.hb.top.toFixed(1)})`);
+      t.expect(Math.abs((m.label.left + m.label.right) / 2 - (m.hb.left + m.hb.right) / 2) <= 1, 'label is centered on the hotbar');
+      t.expect(m.prompt.shown && m.prompt.bottom <= m.label.top - 2, `#prompt (${m.prompt.bottom.toFixed(1)}) sits above the label (${m.label.top.toFixed(1)})`);
+      t.expect(m.stats.left <= m.rate.left && m.rate.right <= m.stats.right + 0.5 && m.rate.left >= m.cash.right, 'rating sits inside .h-stats, after the cash');
+      const rateCss = await t.page.evaluate(() => { const cs = getComputedStyle(document.querySelector('#h-money .h-rate')); return { bw: parseFloat(cs.borderLeftWidth), text: document.getElementById('h-money').textContent }; });
+      t.expect(rateCss.bw >= 1, 'rating is visually delimited from cash by a rule');
+      t.expect(/\$[\d,]+ [\d.]+★/.test(rateCss.text), `#h-money reads cash then rating ("${rateCss.text}")`);
+      const vis = await t.page.evaluate(() => [...document.querySelectorAll('#toasts .toast')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.text));
+      if (t.viewport === 'desktop') {
+        t.expect(m.toasts.bottom <= m.prompt.top - 4, `desktop #toasts (${m.toasts.bottom.toFixed(1)}) rise above #prompt (${m.prompt.top.toFixed(1)})`);
+        t.expect(m.toasts.top >= m.quest.bottom + 4, 'desktop #toasts stay clear of #h-quest');
+        t.equal(vis.length, 3, 'desktop shows up to 3 toasts');
+      } else {
+        t.expect(m.toasts.top >= m.hud.bottom + 1 && m.toasts.top <= m.hud.bottom + 10, `mobile #toasts dock just beneath #hud (${m.toasts.top.toFixed(1)} vs ${m.hud.bottom.toFixed(1)})`);
+        t.equal(vis, ['Second toast.', 'Third toast.'], 'mobile shows the newest 2 toasts');
+        t.expect(!overlap(m.label, m.pad) && !overlap(m.label, m.ab), 'label clears the touch pad and A/B buttons');
+        t.expect(m.prompt.bottom <= m.pad.top + 1, '#prompt still sits above the pad');
+      }
+      await t.shot('w3-b05-s303-label');
+
+      // Behind a modal the label hides with the hotbar.
+      await t.game('scene', 'pause');
+      lb = await label();
+      t.equal(lb.hidden, true, 'label hides behind an open modal');
+      await t.game('act', 'closeAll');
+
+      if (t.viewport === 'desktop') {
+        // 150% text: the stack prompt / label / hotbar still clears.
+        await t.game('scene', 'settings');
+        await click(t, 'text', '1.5');
+        await t.game('act', 'closeAll');
+        await t.game('act', 'toast', 'Big text toast.', 'info');
+        await t.waitFrames(3);
+        const b = await rects(t.page, { label: '#hotbar-label', hb: '#hotbar', prompt: '#prompt', toasts: '#toasts' });
+        t.expect(Math.abs(b.label.bottom - b.hb.top) <= 0.5, '150% label stays fused to the hotbar');
+        t.expect(b.prompt.bottom <= b.label.top - 2 && b.toasts.bottom <= b.prompt.top - 4, '150% prompt and toasts stack above the label');
+        await t.shot('w3-b05-s303-label-150');
+        await t.game('scene', 'settings');
+        await click(t, 'text', '1');
+        await t.game('act', 'closeAll');
+      } else {
+        for (const [w, h] of [[320, 568], [844, 390]]) {
+          await t.page.setViewportSize({ width: w, height: h });
+          await t.waitFrames(3);
+          const c = await rects(t.page, { label: '#hotbar-label', hb: '#hotbar', prompt: '#prompt', pad: '#pad', ab: '#touch .abtns' });
+          t.expect(Math.abs(c.label.bottom - c.hb.top) <= 0.5, `${w}x${h} label fused to the hotbar`);
+          t.expect(!overlap(c.label, c.pad) && !overlap(c.label, c.ab), `${w}x${h} label clears pad and A/B`);
+          t.expect(c.prompt.bottom <= c.label.top - 2, `${w}x${h} prompt above the label`);
+          const sw = await t.page.evaluate(() => document.documentElement.scrollWidth);
+          t.expect(sw <= w, `${w}x${h} no horizontal overflow`);
+          await t.shot(`w3-b05-s303-label-${w}x${h}`);
+        }
+      }
+    },
+  },
+  {
     name: 'W3-B05: page size stays under the 625 KB runtime guard',
     viewports: ['desktop'],
     async run(t) {
