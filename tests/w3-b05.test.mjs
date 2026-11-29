@@ -269,6 +269,69 @@ export const tests = [
     },
   },
   {
+    name: 'W5-P-N05: supply and shop rows stack actions under the text at <= 520px and 150% text; desktop orders scan on one line',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620, money: 5000 });
+      const rows = (sel) => t.page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((li) => li.querySelector(':scope > .btn')).map((li) => {
+        const r = (e) => e.getBoundingClientRect();
+        const grow = li.querySelector(':scope > .grow'), btns = [...li.querySelectorAll(':scope > .btn')];
+        const cs = getComputedStyle(li);
+        const muted = grow.querySelector('.muted');
+        return { li: { left: r(li).left, right: r(li).right - parseFloat(cs.paddingRight) }, grow: { top: r(grow).top, bottom: r(grow).bottom, w: r(grow).width }, liW: r(li).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+          mutedLines: muted ? Math.round(r(muted).height / (parseFloat(getComputedStyle(muted).lineHeight) || parseFloat(getComputedStyle(muted).fontSize) * 1.36)) : 0,
+          btns: btns.map((b) => ({ top: r(b).top, left: r(b).left, right: r(b).right, h: r(b).height })) };
+      }), sel);
+      const check = (label, list, stacked) => {
+        t.expect(list.length >= 2, `${label}: rows with action buttons found (${list.length})`);
+        for (const [i, row] of list.entries()) {
+          const first = row.btns[0], last = row.btns[row.btns.length - 1];
+          if (stacked) {
+            t.expect(first.top >= row.grow.bottom - 1, `${label} row ${i + 1}: buttons sit on row 2 under the text`);
+            t.expect(row.grow.w >= row.liW - 46 - 1, `${label} row ${i + 1}: text gets the full width beside the icon (${row.grow.w.toFixed(0)} of ${row.liW.toFixed(0)})`);
+            t.expect(Math.abs(last.right - row.li.right) <= 1, `${label} row ${i + 1}: buttons are right-aligned`);
+            t.expect(row.mutedLines <= 2, `${label} row ${i + 1}: detail line wraps to <= 2 lines (${row.mutedLines})`);
+          } else {
+            t.expect(first.top < row.grow.bottom, `${label} row ${i + 1}: buttons stay beside the text`);
+          }
+          for (let j = 1; j < row.btns.length; j++) t.expect(row.btns[j].left - row.btns[j - 1].right >= 8, `${label} row ${i + 1}: >= 8px between buttons`);
+          for (const b of row.btns) t.expect(b.h >= 44, `${label} row ${i + 1}: button >= 44px tall`);
+        }
+      };
+      const sizes = t.viewport === 'mobile' ? [[390, 844], [320, 568]] : [[1280, 800]];
+      for (const [w, h] of sizes) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.game('scene', 'supplies');
+        await t.waitFrames(2);
+        check(`${w}px supplies`, await rows('#screen .li'), t.viewport === 'mobile');
+        if (w === 320) await t.shot('w3-b05-n05-supplies-320');
+        await t.game('scene', 'shop');
+        await t.waitFrames(2);
+        check(`${w}px shop`, await rows('#screen .li'), t.viewport === 'mobile');
+        await t.game('act', 'closeAll');
+      }
+      if (t.viewport === 'desktop') {
+        // 100% text: every visible order is one line with a truncating title and a separate count.
+        const q = await t.page.evaluate(() => [...document.querySelectorAll('#h-quest .q-list .q')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => {
+          const qt = e.querySelector('.q-t'), qp = e.querySelector('.q-p');
+          return { h: e.getBoundingClientRect().height, lh: qt.getBoundingClientRect().height, ws: getComputedStyle(qt).whiteSpace, to: getComputedStyle(qt).textOverflow, hasP: !!qp };
+        }));
+        t.expect(q.length >= 2, `desktop shows ${q.length} orders`);
+        for (const [i, o] of q.entries()) t.expect(o.ws === 'nowrap' && o.to === 'ellipsis' && o.hasP && o.h <= o.lh + 1, `order ${i + 1} is one truncating line with its own count`);
+        // 150% text stacks the supply rows on desktop too.
+        await t.game('scene', 'settings');
+        await click(t, 'text', '1.5');
+        await t.game('scene', 'supplies');
+        await t.waitFrames(2);
+        check('desktop 150% supplies', await rows('#screen .li'), true);
+        await t.shot('w3-b05-n05-supplies-150');
+        await t.game('scene', 'settings');
+        await click(t, 'text', '1');
+        await t.game('act', 'closeAll');
+      }
+    },
+  },
+  {
     name: 'W3-B05: page size stays under the 625 KB runtime guard',
     viewports: ['desktop'],
     async run(t) {
