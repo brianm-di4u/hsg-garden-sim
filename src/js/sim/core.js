@@ -28,9 +28,8 @@ export function objAt(gm,x,y){return gm.S.objs[key(x,y)]||gm.fixed[key(x,y)]||nu
 export function objBlocks(o){if(!o)return false;if(o.t==='tree'||o.t==='rock'||o.t==='limb')return true;if(o.t==='plant')return D.PLANTS[o.k]&&D.PLANTS[o.k].size!=='low';return BLOCK_FIXED.has(o.t)}
 export function blocked(gm,x,y){if(x<0||y<0||x>=W||y>=H)return true;if(groundBlocks(gm.world.g[y*W+x]))return true;if(gm.bmap[y*W+x]>=0)return true;const m=gm.markerMap&&gm.markerMap[key(x,y)];if(m&&!m.wrap&&gm.S.disp&&gm.S.disp[m.id]&&SOLID_DISPLAYS.has(m.item))return true;return objBlocks(objAt(gm,x,y))}
 export const placeOf=(gm,name)=>gm.world.places[name]||gm.world.places.gate;
-export function target(gm){const p=gm.S.player;const tx=Math.floor(p.x),ty=Math.floor(p.y-.1);const[dx,dy]=DIR[p.face];return {x:tx+dx,y:ty+dy,px:tx,py:ty}}
+export function target(gm){const p=gm.S.player;const tx=Math.floor(p.x),ty=Math.floor(p.y-.1);const[dx,dy]=DIR[p.face];return{x:tx+dx,y:ty+dy,px:tx,py:ty}}
 export const markerAt=(gm,x,y)=>gm.markerMap[key(x,y)]||null;
-export const tulipBedAt=(gm,x,y)=>gm.bedMap[key(x,y)]||null;
 export function actionCost(S,what){const c=typeof what==='number'?what:(D.ENERGY[what]||0);if(c>0&&(S.weather==='storm'||S.weather==='ice')&&!(S.gear&&S.gear.includes('slicker')))return c+.5;return c}
 export function canSpend(SOrGm,what){const S=SOrGm&&SOrGm.S?SOrGm.S:SOrGm;return S.energy>=actionCost(S,what)}
 export function spend(gm,what){const S=gm.S,c=actionCost(S,what);if(S.energy<c){toast(gm,'Too tired. Grab something at the Chipmunk Café, or clock out.','warn');sound(gm,'nope');return false}

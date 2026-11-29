@@ -10,7 +10,6 @@ export const isWalkway=(g)=>isPaved(g)||g===G.LAWN;
 export const ZONES=[
 {id:'yard',name:'Maintenance yard',r:[98,58,119,89]},{id:'parking',name:'Parking lot',r:[96,42,119,57],visitor:true},{id:'chapel',name:'Anthony Chapel',r:[94,21,119,41],visitor:true,sign:'chapel'},{id:'welcome',name:'Welcome Center and Bonsai Garden',r:[78,45,95,56],visitor:true,sign:'welcome'},{id:'cafe',name:'Chipmunk Café and Train Garden',r:[76,29,94,44],visitor:true,sign:'train'},{id:'pavilion',name:'Garvan Pavilion and Sensory Garden',r:[69,36,77,48],visitor:true,sign:'pavilion'},{id:'lawn',name:'Great Lawn and Amphitheater',r:[46,34,68,52],visitor:true,sign:'klipsch'},{id:'pinewind',name:'Garden of the Pine Wind',r:[57,53,82,78],visitor:true,sign:'pinewind'},{id:'southern',name:'Southern Inspiration Garden',r:[41,53,56,68],visitor:true,sign:'southern'},{id:'children',name:'Children\'s Adventure Garden',r:[55,16,72,34],visitor:true,sign:'children'},{id:'canopy',name:'Singing Springs Gorge',r:[34,12,54,36],visitor:true,sign:'canopy'},{id:'perry',name:'Perry Wildflower Overlook',r:[0,26,26,66],visitor:true,sign:'perry'},{id:'hixson',name:'Hixson Nature Preserve',r:[28,0,94,22],visitor:true,sign:'hixson'},{id:'woods',name:'Woodland Walk',r:[0,0,119,89],visitor:true},];
 export const ZONE_INDEX=Object.fromEntries(ZONES.map((z,i)=>[z.id,i]));
-export const zoneOfIndex=(i)=>ZONES[i];
 const DEVELOPED=new Set(['parking','chapel','welcome','cafe','pavilion','lawn','pinewind','southern','children','perry','yard']);
 export function landAt(x,y){
 if(x>=100)return y>=1&&y<=H-2;const wob=Math.sin(x*.33)*1.3+Math.sin(x*.11+2)*1.6+((hash(x>>1,'shore')%100)/100-.5)*.9;const wob2=Math.sin(x*.29+1)*1.4+Math.sin(x*.13)*1.5+((hash(x>>1,'shore2')%100)/100-.5)*.9;let top=3+(100-x)*.22+wob,bot=87-(100-x)*.3+wob2;if(x<16){const k=(16-x)*(16-x)*.16;top+=k;bot-=k}
@@ -52,4 +51,3 @@ const THEMES=[
 (i,j)=>(Math.floor(i/2)%3),(i,j)=>((i+j)%3===0?0:(i+2*j)%5<2?1:2),(i,j)=>((i^j)&1?1:(i%4===0?2:0)),(i,j,cx,cy)=>Math.floor(Math.hypot(i-cx,j-cy)*.9)%3,];const PALETTES=[['red','yellow','white'],['pink','purple','white'],['orange','yellow','red'],['purple','yellow','pink'],['white','red','pink']];
 export function tulipDesign(bed,x,y,year){
 const xs=bed.tiles.map((t)=>t[0]),ys=bed.tiles.map((t)=>t[1]);const x0=Math.min(...xs),y0=Math.min(...ys),cx=(Math.max(...xs)-x0)/2,cy=(Math.max(...ys)-y0)/2;const th=THEMES[(year+bed.id.length)%THEMES.length];const pal=PALETTES[(year*2+bed.id.length)%PALETTES.length];return pal[th(x-x0,y-y0,cx,cy)]}
-export const TULIP_KEYS=Object.keys(TULIP_COLORS);

@@ -67,7 +67,7 @@ const f=ctx.createBiquadFilter();f.type='highpass';f.frequency.value=hp;
 const g=ctx.createGain();g.gain.value=vol;
 s.connect(f);f.connect(g);g.connect(dest);s.start(t);
 };
-return {tone,noiseBurst};
+return{tone,noiseBurst};
 }
 const SOUNDS={
 till:({tone,noiseBurst})=>{noiseBurst(.12,.25,200);tone(90,.1,'triangle',.2)},
@@ -106,7 +106,7 @@ const f=SOUNDS[id];
 if(f){try{f(synthFor(ac,master,ac.currentTime));A.played++}catch{}}
 }
 export function audioList(){
-return {music:[],ambience:[],sfx:Object.keys(SOUNDS)};
+return{music:[],ambience:[],sfx:Object.keys(SOUNDS)};
 }
 function encodeWav16(L,R,rate){
 const n=L.length,bytes=new Uint8Array(44+n*4),v=new DataView(bytes.buffer);
@@ -128,7 +128,7 @@ const OC=typeof window!=='undefined'&&(window.OfflineAudioContext||window.webkit
 if(!OC)throw new Error('OfflineAudioContext unavailable');
 const spec=String(name||'').split('+').map((part)=>{
 const[id,at]=part.split('@');
-return {id:id.trim(),delay:at?Math.max(0,Number(at)||0):0};
+return{id:id.trim(),delay:at?Math.max(0,Number(at)||0):0};
 }).filter((p)=>p.id);
 if(!spec.length||spec.some((p)=>!SOUNDS[p.id]))throw new Error('unknown audio cue: '+name);
 const dur=Math.max(.25,Number(seconds)||4);
@@ -158,7 +158,7 @@ if(r<.001){run++;longest=Math.max(longest,run)}else run=0;
 }
 const rms=Math.sqrt(mid/n);
 const db=(x)=>+(20*Math.log10(Math.max(x,1e-9))).toFixed(1);
-return {
+return{
 seconds:dur,
 peak:+peak.toFixed(4),
 peakDb:db(peak),

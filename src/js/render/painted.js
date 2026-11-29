@@ -36,12 +36,12 @@ const aspect=(name)=>{const im=img(name);return im?im.naturalHeight/im.naturalWi
 export function buildingBounds(b,u){
 const a=buildingArt(b);if(!a||!img(a.name))return null;
 const vw=BLD_VISUAL[b.id]||b.w,w=vw*u,h=w*aspect(a.name);
-return {a,x:(b.x+(b.w-vw)/2)*u,y:(b.y+b.h)*u-h,w,h};
+return{a,x:(b.x+(b.w-vw)/2)*u,y:(b.y+b.h)*u-h,w,h};
 }
 export function buildingSprite(b,u,snow=false){
 const bb=buildingBounds(b,u);if(!bb)return null;
-const {a,x,y,w,h}=bb,tint=a.tint||b.tint||null,ra=SURFACE_SHADER_CONFIG.snowRoof[b.id]??SURFACE_SHADER_CONFIG.snowRoof.default;
-return {c:snow?snowy(a.name,w,h,a.flip,tint,ra):scaled(a.name,w,h,a.flip,tint),x,y,w,h};
+const{a,x,y,w,h}=bb,tint=a.tint||b.tint||null,ra=SURFACE_SHADER_CONFIG.snowRoof[b.id]??SURFACE_SHADER_CONFIG.snowRoof.default;
+return{c:snow?snowy(a.name,w,h,a.flip,tint,ra):scaled(a.name,w,h,a.flip,tint),x,y,w,h};
 }
 export function snowy(name,w,h,flip=false,tint=null,ra=SURFACE_SHADER_CONFIG.snowRoof.default){
 const base=scaled(name,w,h,flip,tint);if(!base)return null;
@@ -57,10 +57,10 @@ export const TREE={pine:{w:2.15},oak:{w:2.55},hickory:{w:2.45},cypress:{w:1.85},
 const TREE_VARY=[.88,.94,1,1.06,1.12];
 export const FALL_GLAZE={'tree-jmaple-fa':[['#7c1a18',.16,-.06],null,['#f06c28',.16,.06]],'tree-oak-fa':[['#7e401a',.16,-.06],null,['#eab034',.16,.06]],'tree-dogwood-fa':[['#761e1c',.16,-.06],null,['#dc5e30',.16,.06]]};
 export function treeArt(kind,sea){
-if(kind==='oak'||kind==='hickory')return 'tree-oak-'+(sea||'su');
-if(kind==='pine')return 'tree-pine';
-if(kind==='magnolia')return 'tree-magnolia';
-if(hasArt(`tree-${kind}-${sea}`))return `tree-${kind}-${sea}`;
+if(kind==='oak'||kind==='hickory')return'tree-oak-'+(sea||'su');
+if(kind==='pine')return'tree-pine';
+if(kind==='magnolia')return'tree-magnolia';
+if(hasArt(`tree-${kind}-${sea}`))return`tree-${kind}-${sea}`;
 return hasArt('tree-'+kind)?'tree-'+kind:null;
 }
 export function treeSprite(kind,sea,u,x=0,y=0){
@@ -68,24 +68,24 @@ const name=treeArt(kind,sea);if(!name||!img(name))return null;
 const vary=TREE_VARY[Math.abs(x*7+y*13)%TREE_VARY.length],w=(TREE[kind]||TREE.oak).w*u*vary,h=w*aspect(name);
 const flip=(Math.abs(x*5+y*3)&1)===1,fg=FALL_GLAZE[name],gi=fg?Math.abs(x*11+y*17)%3:-1;
 const tint=name==='tree-oak-su'?['#3f7a2a',.38]:name==='tree-oak-sp'?['#7cc048',.45]:fg?fg[gi]:null;
-return {c:scaled(name,w,h,false,tint),ox:-w/2,oy:-h,flip,glaze:gi};
+return{c:scaled(name,w,h,false,tint),ox:-w/2,oy:-h,flip,glaze:gi};
 }
 const PROP_IMG={bench:'street-bench'};
 export const PROP={rock:.95,sign:.95,bench:1.25};
 export function rockTransform(x=0,y=0){
-return {flip:(Math.abs(x*5+y*3)&1)===1,rot:[-12,0,12][Math.abs(x*11+y*7)%3]*Math.PI/180,sx:+(.85+(Math.abs(x*7+y*13)%12)*(.33/11)).toFixed(3),sy:+(.82+(Math.abs(x*13+y*5)%11)*(.3/10)).toFixed(3),moss:Math.abs(x*17+y*19)%3===0};
+return{flip:(Math.abs(x*5+y*3)&1)===1,rot:[-12,0,12][Math.abs(x*11+y*7)%3]*Math.PI/180,sx:+(.85+(Math.abs(x*7+y*13)%12)*(.33/11)).toFixed(3),sy:+(.82+(Math.abs(x*13+y*5)%11)*(.3/10)).toFixed(3),moss:Math.abs(x*17+y*19)%3===0};
 }
 export function propSprite(t,u,x=0,y=0){
 const w0=PROP[t],name=PROP_IMG[t]||t;if(!w0||!img(name))return null;
 const w=w0*u,h=w*aspect(name);
-if(t==='rock'){const tf=rockTransform(x,y);return {c:scaled(name,w,h,false,tf.moss?['#5a6e38',.24,-.04]:null),ox:-w/2,oy:-h,...tf}}
-return {c:scaled(name,w,h,false),ox:-w/2,oy:-h,flip:t!=='sign'&&(Math.abs(x+y)&1)===1};
+if(t==='rock'){const tf=rockTransform(x,y);return{c:scaled(name,w,h,false,tf.moss?['#5a6e38',.24,-.04]:null),ox:-w/2,oy:-h,...tf}}
+return{c:scaled(name,w,h,false),ox:-w/2,oy:-h,flip:t!=='sign'&&(Math.abs(x+y)&1)===1};
 }
 export const ANIMAL_W={peacock:1,'peacock-fan':1.45,peahen:.78};
 export function animalSprite(kind,face,u){
 const name='animal-'+kind;if(!img(name))return null;
 const w=(ANIMAL_W[kind]||1)*u,h=w*aspect(name);
-return {c:scaled(name,w,h,false),ox:-w/2,oy:-h,flip:face==='left'};
+return{c:scaled(name,w,h,false),ox:-w/2,oy:-h,flip:face==='left'};
 }
 export const peopleReady=()=>!!(img('chars-trousers')&&img('chars-dress')&&img('chars-overlay'));
 export const FEET=164/192;
@@ -98,6 +98,6 @@ let src=cell,sw=CELL_W;
 while(sw/2>=w){const t=document.createElement('canvas');t.width=Math.ceil(src.width/2);t.height=Math.ceil(src.height/2);const tg=t.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(src,0,0,t.width,t.height);src=t;sw=t.width}
 g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,h);
 });
-return {c,ox:-w/2,oy:-h*FEET,flip};
+return{c,ox:-w/2,oy:-h*FEET,flip};
 }
-export {hasArt};
+export{hasArt};

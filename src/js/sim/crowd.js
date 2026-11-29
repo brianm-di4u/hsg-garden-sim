@@ -11,7 +11,7 @@ const HAIR=['#2a2420','#5a3a22','#c8a060','#8a8078','#1f1a16','#a8502a'];
 const HATS=['none','none','none','cap','brim'];
 export function visitorLook(n){
 const h=(k)=>((n*2654435761+k*40503)>>>0)%1000;
-return {shirt:SHIRTS[h(1)%SHIRTS.length],pants:PANTS[h(2)%PANTS.length],hair:HAIR[h(3)%HAIR.length],skin:h(4)%5,hat:HATS[h(5)%HATS.length],dress:h(6)%3===0,glasses:h(7)%5===0};
+return{shirt:SHIRTS[h(1)%SHIRTS.length],pants:PANTS[h(2)%PANTS.length],hair:HAIR[h(3)%HAIR.length],skin:h(4)%5,hat:HATS[h(5)%HATS.length],dress:h(6)%3===0,glasses:h(7)%5===0};
 }
 export function attendance(S){
 const d=doy(S),h=hours(S);
@@ -113,7 +113,7 @@ if(v.emoteT>0)v.emoteT--;
 if(v.stop>0){v.stop--;v.moving=false;return false}
 const[px,py]=pts[v.i],tx=px+v.o,ty=py+v.o,dx=tx-v.x,dy=ty-v.y,dist=Math.hypot(dx,dy);
 if(dist<=v.sp){v.x=tx;v.y=ty;v.i++;if(v.i>=pts.length)return true;if(rnd(S.crs)<.22)v.stop=ri(S.crs,60,300)}
-else {v.x+=dx/dist*v.sp;v.y+=dy/dist*v.sp;v.face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up')}
+else{v.x+=dx/dist*v.sp;v.y+=dy/dist*v.sp;v.face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up')}
 v.moving=true;
 if(S.tick===(v.id%D.TICKS_PER_MIN)){
 const d=doy(S),tx0=Math.floor(v.x),ty0=Math.floor(v.y-.1),score=sampleScore(gm,z,gm.world.zone[ty0*W+tx0],d);
@@ -177,7 +177,7 @@ return total?Math.round(ok/total*100):0;
 }
 function routeScore(gm,z,routeName,d){
 const pts=gm.world.routes[routeName];if(!pts||!pts.length)return 0;
-let sum=0;for(const[x,y] of pts)sum+=sampleScore(gm,z,gm.world.zone[y*W+x],d);
+let sum=0;for(const[x,y]of pts)sum+=sampleScore(gm,z,gm.world.zone[y*W+x],d);
 return sum/pts.length;
 }
 export function closingScore(gm){
@@ -201,22 +201,17 @@ export function livePulse(gm){
 const S=gm.S;if(S.rate.n<3)return null;
 const rating=Math.max(0,Math.min(5,Math.round((S.rate.sum/S.rate.n/20+S.rateBonus/40)*10)/10)),diff=rating-S.rating;
 const trend=diff>=.15?'up':diff<=-.15?'down':'flat';
-return {rating,trend,arrow:trend==='up'?'↑':trend==='down'?'↓':'→',visitors:S.rate.n};
-}
-export function dayRating(gm){
-const S=gm.S,h=hours(S);let sum=S.rate.sum,n=S.rate.n;
-if(h.mode!=='closed'&&n<3){sum+=closingScore(gm)*(3-n);n=3}
-return n?Math.max(0,Math.min(5,Math.round((sum/n/20+S.rateBonus/40)*10)/10)):null;
+return{rating,trend,arrow:trend==='up'?'↑':trend==='down'?'↓':'→',visitors:S.rate.n};
 }
 export function dayRatingBreakdown(gm,earnedBonus=0,openPenalty=0){
 const S=gm.S,h=hours(S);let sum=S.rate.sum,n=S.rate.n;
 const sweepUsed=h.mode!=='closed'&&n<3;
 if(sweepUsed){sum+=closingScore(gm)*(3-n);n=3}
 const lowestZone=lowestVisitorZone(gm);
-if(!n)return {rating:null,lowestZone};
+if(!n)return{rating:null,lowestZone};
 const base=sum/n,baseStars=Math.round((base/20)*100)/100,bonusStars=Math.round((S.rateBonus/40)*100)/100;
 const rating=Math.max(0,Math.min(5,Math.round((base/20+S.rateBonus/40)*10)/10));
-return {rating,visitorAvg:Math.round(base),baseStars,earnedBonus,openPenalty,bonusStars,lightsPct:h.mode==='lights'?lightsScore(gm):null,almanacBonus:almanacBonus(S),sweepUsed,lowestZone};
+return{rating,visitorAvg:Math.round(base),baseStars,earnedBonus,openPenalty,bonusStars,lightsPct:h.mode==='lights'?lightsScore(gm):null,almanacBonus:almanacBonus(S),sweepUsed,lowestZone};
 }
 export function peafowlTick(gm){
 const S=gm.S;if(S.tick%3)return;
@@ -230,9 +225,9 @@ if(b.sex==='f'){
 const pl=S.player,pdx=b.x-pl.x,pdy=b.y-pl.y,pdist=Math.hypot(pdx,pdy);
 if(pl.moving&&pdist<1.5){
 const len=pdist||.01,ux=pdx/len,uy=pdy/len;
-for(const[vx,vy] of [[ux,uy],[-uy,ux],[uy,-ux]]){
+for(const[vx,vy]of[[ux,uy],[-uy,ux],[uy,-ux]]){
 let found=false;
-for(const dist of [2.5,1.8,1.2]){
+for(const dist of[2.5,1.8,1.2]){
 const tx=Math.floor(b.x+vx*dist),ty=Math.floor(b.y+vy*dist);
 if(!blocked(gm,tx,ty)&&!isWater(ground(gm,tx,ty))){b.tx=tx+.5;b.ty=ty+.9;b.mode='walk';b.shy=true;b.t=0;found=true;break}
 }
@@ -260,7 +255,7 @@ if(rnd(S.crs)<.04)emit(gm,'sound',{id:'peacock',x:b.x,y:b.y});
 }
 const out={};
 for(const b of S.peafowl){if(b.mode==='roost')continue;const tx=Math.floor(b.x),ty=Math.floor(b.y-.1),k=key(tx,ty);if(S.beds[k]&&S.beds[k].p==='tulip')out[b.id]={zone:zoneAt(gm,tx,ty)}}
-for(const[id,info] of Object.entries(out))if(!S.peafowlInBeds[id]){
+for(const[id,info]of Object.entries(out))if(!S.peafowlInBeds[id]){
 S.peafowlInBeds[id]=true;
 const opal=hasPerk(S,'opal'),who=id==='george'?'George':'a peahen',whoCap=id==='george'?'George is':'A peahen is';
 const where=opal&&info.zone?` (${info.zone.name})`:'';
@@ -291,9 +286,9 @@ export function newPeafowl(gm){
 const S=gm.S;
 return D.PEAFOWL.map((p)=>{
 const h=placeOf(gm,p.home);let best=null,bd=1e9;
-for(const[k,o] of Object.entries(S.objs))if(o.t==='tree'){const[x,y]=k.split(',').map(Number);const dd=Math.hypot(x-h.x,y-h.y);if(dd<bd&&!blocked(gm,x,y+1)&&!isWater(ground(gm,x,y+1))){bd=dd;best=[x,y]}}
+for(const[k,o]of Object.entries(S.objs))if(o.t==='tree'){const[x,y]=k.split(',').map(Number);const dd=Math.hypot(x-h.x,y-h.y);if(dd<bd&&!blocked(gm,x,y+1)&&!isWater(ground(gm,x,y+1))){bd=dd;best=[x,y]}}
 const[rx,ry]=best||[h.x,h.y-1];
-return {id:p.id,name:p.name,sex:p.sex,home:p.home,x:h.x+.5,y:h.y+.9,tx:h.x+.5,ty:h.y+.9,mode:'peck',t:20,face:'left',rx,ry};
+return{id:p.id,name:p.name,sex:p.sex,home:p.home,x:h.x+.5,y:h.y+.9,tx:h.x+.5,ty:h.y+.9,mode:'peck',t:20,face:'left',rx,ry};
 });
 }
 export function peafowlAt(gm,x,y){for(const b of gm.S.peafowl)if(b.mode!=='roost'&&Math.abs(b.x-(x+.5))<.8&&Math.abs(b.y-.4-(y+.5))<.8)return b;return null}

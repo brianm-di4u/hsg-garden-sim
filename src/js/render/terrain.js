@@ -5,7 +5,7 @@ import {img} from './assets.js';
 import {rgba,mix,shade,SURFACE_SHADER_CONFIG} from './palette.js';
 import {cached,hasCached} from './art.js';
 const STEP=1/3,lerp=(a,b,t)=>a+(b-a)*t;
-function ih(x,y,k){let h=Math.imul(x|0,0x27d4eb2d)^Math.imul(y|0,0x165667b1)^Math.imul(k|0,0x9e3779b1);h=Math.imul(h^(h>>>15),0x85ebca6b);h=Math.imul(h^(h>>>13),0xc2b2ae35);return ((h^(h>>>16))>>>0)/4294967296}
+function ih(x,y,k){let h=Math.imul(x|0,0x27d4eb2d)^Math.imul(y|0,0x165667b1)^Math.imul(k|0,0x9e3779b1);h=Math.imul(h^(h>>>15),0x85ebca6b);h=Math.imul(h^(h>>>13),0xc2b2ae35);return((h^(h>>>16))>>>0)/4294967296}
 export function vnoise(x,y,k){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);return lerp(lerp(ih(xi,yi,k),ih(xi+1,yi,k),sx),lerp(ih(xi,yi+1,k),ih(xi+1,yi+1,k),sx),sy)}
 const REPEAT={'tex-grass':5,'tex-forest':5,'tex-path':3,'tex-gravel':3,'tex-asphalt':4,'tex-flagstone':3,'tex-sand':4,'tex-creek':3,'tex-lake':6,'tex-pinestraw':2.5,'tex-snow':4,'tex-rock':4};
 export const TERRAIN_TEX=Object.keys(REPEAT);
@@ -29,7 +29,7 @@ const patterns=new WeakMap(),tulipMasks=new WeakMap();
 function tulipMask(world){
 let m=tulipMasks.get(world);if(m)return m;
 m=new Uint8Array(W*H);
-for(const b of world.beds||[])for(const[x,y] of b.tiles)if(x>=0&&y>=0&&x<W&&y<H&&world.g[y*W+x]===G.BED)m[y*W+x]=1;
+for(const b of world.beds||[])for(const[x,y]of b.tiles)if(x>=0&&y>=0&&x<W&&y<H&&world.g[y*W+x]===G.BED)m[y*W+x]=1;
 tulipMasks.set(world,m);return m;
 }
 export function pattern(ctx,name,u){const c=texCanvas(name,u);if(!c)return null;let p=patterns.get(c);if(!p){p=ctx.createPattern(c,'repeat');patterns.set(c,p)}return p}
@@ -61,7 +61,7 @@ if(pts.length>2){fill.moveTo(pts[0][0],pts[0][1]);for(let q=1;q<pts.length;q++)f
 for(let q=0;q+1<cross.length;q+=2){edge.moveTo(cross[q][0],cross[q][1]);edge.lineTo(cross[q+1][0],cross[q+1][1])}
 }
 }
-return {fill,edge};
+return{fill,edge};
 }
 function fieldRegion(x0,y0,n,u,f){const F=new Float32Array((n+1)*(n+1));for(let j=0;j<=n;j++)for(let i=0;i<=n;i++)F[j*(n+1)+i]=f(x0+i*STEP,y0+j*STEP);return contour(F,x0,y0,n,u)}
 const region=(ctx,x0,y0,n,u,mask,amp,k)=>contour(sampleField(mask,x0,y0,n,amp,k),x0,y0,n,u);
@@ -101,7 +101,7 @@ if(fillTex(gorge.fill,'tex-rock','#4a463e',.55,'multiply')){ctx.save();ctx.clip(
 ctx.save();ctx.translate(0,u*.12);stroke(gorge.edge,'rgba(20,16,12,0.55)',u*.3);ctx.restore();stroke(gorge.edge,'#9a9080',u*.08,.8);
 const bed=R(is(G.BED),0,17);stroke(bed.edge,'#4a3622',u*.16,.55);
 if(fillTex(bed.fill,'tex-pinestraw',null,0)){ctx.save();ctx.globalCompositeOperation='color';ctx.globalAlpha=winter?.3:.1;ctx.fillStyle='#8a5a32';ctx.fill(bed.fill);ctx.restore()}
-else {ctx.fillStyle='#a8642a';ctx.fill(bed.fill);straw(ctx,world,tx0,ty0,size,u)}
+else{ctx.fillStyle='#a8642a';ctx.fill(bed.fill);straw(ctx,world,tx0,ty0,size,u)}
 const tm=tulipMask(world),tbed=R((x,y)=>tm[y*W+x],0,18);
 stroke(tbed.edge,'#3a2c1e',u*.19,.48);stroke(tbed.edge,'#b9aa90',u*.11,.92);stroke(tbed.edge,'#e6decb',u*.04,.62);
 const T=SURFACE_SHADER_CONFIG.terrain;
@@ -147,4 +147,4 @@ if(n(30)<.05){ctx.fillStyle='#9a968c';ctx.beginPath();ctx.ellipse((x+n(31))*u,(y
 }
 }
 let lowC=null;function lowres(w){if(!lowC||lowC.width<w){lowC=document.createElement('canvas');lowC.width=lowC.height=w}return lowC}
-export {rgba};
+export{rgba};
