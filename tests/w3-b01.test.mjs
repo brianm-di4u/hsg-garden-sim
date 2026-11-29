@@ -1,6 +1,7 @@
 // Wave 3 Batch W3-B01 regression tests (WF-4 state-machine feel):
 // - W4-P-N01: displacement-driven walk (no wall-push treadmill), stale auto-walk cleared by manual use/talk/modals,
 //   touch pad reset on blur, continuous analog touch vectors, horizontal-preserving diagonal facing
+// - W4-S2-04: dt-normalised camera damping + 0.35-tile look-ahead, inferred turn lean / cart bank, staff proximity look-at
 // All checks step the paused game or read state; none waits on the wall clock.
 import { garden } from './helpers.mjs';
 
@@ -123,6 +124,83 @@ export const tests = [
       };
       const full = await walkWith(1), half = await walkWith(0.5);
       t.expect(full > 0.5 && Math.abs(half / full - 0.5) < 0.02, `half analog push walks ${(half / full).toFixed(3)}x as far as a full push`);
+    },
+  },
+  {
+    name: 'W4-S2-04: dt-normalised camera damping + 0.35-tile look-ahead (0 in reduced motion) and inferred +/-2.5 deg walk lean / +/-4 deg cart bank',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, tx: OPEN.x, ty: OPEN.y, time: 620 });
+      const cam = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, gm = window.__gwApp.gm, p = gm.S.player, keep = R.reduced;
+        R.reduced = false; p.moving = false; sc.snapCamera(gm);
+        const tx = R.cam.x;
+        // One 50 ms frame closes 1 - e^-0.5 = 39% of a 2-tile gap (old fixed lerp: 25% per frame at any frame rate).
+        R.cam.x = tx - 2; R.camT = performance.now() - 50; sc.camera(gm);
+        const frac = (R.cam.x - (tx - 2)) / 2;
+        // Two 120 Hz frames damp exactly like one 60 Hz frame: frame-rate independent.
+        const k1 = sc.camK(1 / 60), k2 = sc.camK(1 / 120);
+        const indep = Math.abs((1 - k2) * (1 - k2) - (1 - k1));
+        // Look-ahead: moving east builds a forward offset toward +0.35 tiles; idle has none.
+        sc.snapCamera(gm); const idleLA = { ...R.camLA };
+        p.moving = true; R.camPX = p.x - 0.1; R.camPY = p.y; R.camT = performance.now() - 200; sc.camera(gm);
+        const la = { ...R.camLA };
+        R.reduced = true; R.camPX = p.x - 0.1; R.camPY = p.y; sc.camera(gm);
+        const red = { ...R.camLA };
+        R.reduced = keep; p.moving = false; sc.snapCamera(gm);
+        return { frac, indep, idleLA, la, red };
+      });
+      t.expect(cam.frac > 0.37 && cam.frac < 0.45, `50 ms camera frame closes ${(cam.frac * 100).toFixed(1)}% of the gap (exp(-10 dt) damping)`);
+      t.expect(cam.indep < 1e-12, 'two 120 Hz frames damp exactly like one 60 Hz frame');
+      t.equal([cam.idleLA.x, cam.idleLA.y], [0, 0], 'standing still: no camera look-ahead');
+      t.expect(cam.la.x > 0.1 && cam.la.x <= 0.35 && Math.abs(cam.la.y) < 1e-9, `walking east leads the camera ${cam.la.x.toFixed(3)} tiles ahead (<= 0.35)`);
+      t.equal([cam.red.x, cam.red.y], [0, 0], 'reduced motion: 0 look-ahead');
+
+      const lean = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, a = R.anim, keep = { ...a }, kr = R.reduced;
+        const run = (onCart, reduced) => {
+          R.reduced = reduced; Object.assign(a, { lean: 0, turn: 0, h: null, px: null, py: null, lt: 0 });
+          const pl = { x: 50.5, y: 50.9, moving: true }; let now = 1000, peak = 0;
+          for (let i = 0; i < 10; i++) { pl.x += 0.075; now += 1000 / 60; sc.playerLean(pl, now, onCart); }   // east
+          for (let i = 0; i < 12; i++) { pl.y -= 0.075; now += 1000 / 60; const l = sc.playerLean(pl, now, onCart); if (Math.abs(l) > Math.abs(peak)) peak = l; } // turn north
+          for (let i = 0; i < 120; i++) { now += 1000 / 60; sc.playerLean(pl, now, onCart); }               // stand still 2 s
+          return { peak: peak * 180 / Math.PI, settled: a.lean };
+        };
+        const walk = run(false, false), cart = run(true, false), red = run(false, true);
+        Object.assign(a, keep); R.reduced = kr;
+        return { walk, cart, red };
+      });
+      t.expect(lean.walk.peak < -1 && lean.walk.peak >= -2.5 - 1e-9, `east-to-north turn leans the keeper ${lean.walk.peak.toFixed(2)} deg (<= 2.5)`);
+      t.expect(lean.cart.peak < -2.5 && lean.cart.peak >= -4 - 1e-9, `the cart banks ${lean.cart.peak.toFixed(2)} deg on the same turn (<= 4)`);
+      t.equal(lean.walk.settled, 0, 'lean settles back to upright when standing still');
+      t.equal(lean.red.peak, 0, 'reduced motion: 0 lean');
+    },
+  },
+  {
+    name: 'W4-S2-04: idle staff glance at the keeper within 3.2 tiles after 250 ms, and look back 600 ms after the keeper leaves 4 tiles',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, tx: OPEN.x - 1, ty: OPEN.y, time: 620 });
+      await t.game('step', 1);
+      // Park one on-shift staff member 2 tiles east of the keeper (idle, arrived at its current place).
+      const id = await t.page.evaluate(([x, y]) => {
+        const S = window.__gwApp.gm.S;
+        for (const [id, n] of Object.entries(S.npcs)) { if (n.hidden) continue; Object.assign(n, { x: x + 0.5, y: y + 0.9, path: null, placeArrived: n.place, moving: false, face: 'down' }); return id; }
+        return null;
+      }, [OPEN.x + 1, OPEN.y]);
+      t.expect(!!id, 'an on-shift staff member is available');
+      const npc = () => t.page.evaluate((id) => { const n = window.__gwApp.gm.S.npcs[id]; return { face: n.face, path: !!n.path, hidden: n.hidden }; }, id);
+      await t.game('step', 8);                         // 8 ticks = 133 ms < 250 ms
+      t.equal((await npc()).face, 'down', 'no glance before the 250 ms hysteresis');
+      await t.game('step', 12);                        // 20 ticks = 333 ms
+      const n = await npc();
+      t.equal(n.face, 'left', `${id} turns toward the keeper standing 2 tiles west`);
+      t.equal([n.path, n.hidden], [false, false], 'staff member stayed idle at its spot');
+      await t.game('act', 'teleport', OPEN.x - 4, OPEN.y, 'left');   // 5 tiles away (> 4)
+      await t.game('step', 20);                        // 333 ms < 600 ms
+      t.equal((await npc()).face, 'left', 'still glancing 333 ms after the keeper left');
+      await t.game('step', 30);                        // 833 ms
+      t.equal((await npc()).face, 'down', 'looks back to its rest facing 600 ms after the keeper left 4 tiles');
     },
   },
 ];
