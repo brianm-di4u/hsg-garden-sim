@@ -15,14 +15,14 @@ return d*PER_DIR+f;
 function tintCell(out,img,row,col,color,tmp){
 const t=tmp.getContext('2d');t.globalCompositeOperation='source-over';t.clearRect(0,0,CELL_W,CELL_H);
 t.drawImage(img,col*CELL_W,row*CELL_H,CELL_W,CELL_H,0,0,CELL_W,CELL_H);
-if(color){t.globalCompositeOperation='multiply';t.fillStyle=color;t.fillRect(0,0,CELL_W,CELL_H);t.globalCompositeOperation='destination-in';t.drawImage(img,col*CELL_W,row*CELL_H,CELL_W,CELL_H,0,0,CELL_W,CELL_H);}
+if(color){t.globalCompositeOperation='multiply';t.fillStyle=color;t.fillRect(0,0,CELL_W,CELL_H);t.globalCompositeOperation='destination-in';t.drawImage(img,col*CELL_W,row*CELL_H,CELL_W,CELL_H,0,0,CELL_W,CELL_H)}
 out.drawImage(tmp,0,0);
 }
 let tmpCanvas=null;
 export function composeCell(imgs,look,skinHex,face,frame){
 const base=look.dress?imgs.dress:imgs.trousers,c=document.createElement('canvas');c.width=CELL_W;c.height=CELL_H;
 const g=c.getContext('2d');
-if(!tmpCanvas){tmpCanvas=document.createElement('canvas');tmpCanvas.width=CELL_W;tmpCanvas.height=CELL_H;}
+if(!tmpCanvas){tmpCanvas=document.createElement('canvas');tmpCanvas.width=CELL_W;tmpCanvas.height=CELL_H}
 const col=cellIndex(face,frame),tints={skin:skinHex,hair:look.hair,shirt:look.shirt,legs:look.pants,fixed:null};
 BASE_LAYERS.forEach((L,row)=>tintCell(g,base,row,col,tints[L],tmpCanvas));
 if(look.beard)tintCell(g,imgs.overlay,8,col,look.hair,tmpCanvas);
@@ -33,6 +33,6 @@ const og=o.getContext('2d'),r=2.4;
 for(let a=0;a<8;a++)og.drawImage(c,Math.round(Math.cos(a*Math.PI/4)*r),Math.round(Math.sin(a*Math.PI/4)*r));
 og.drawImage(c,0,0);og.globalCompositeOperation='source-in';og.fillStyle=OUTLINE;og.fillRect(0,0,CELL_W,CELL_H);
 og.globalCompositeOperation='source-over';og.drawImage(c,0,0);
-if(face==='right'){const m=document.createElement('canvas');m.width=CELL_W;m.height=CELL_H;const mg=m.getContext('2d');mg.translate(CELL_W,0);mg.scale(-1,1);mg.drawImage(o,0,0);return m;}
+if(face==='right'){const m=document.createElement('canvas');m.width=CELL_W;m.height=CELL_H;const mg=m.getContext('2d');mg.translate(CELL_W,0);mg.scale(-1,1);mg.drawImage(o,0,0);return m}
 return o;
 }

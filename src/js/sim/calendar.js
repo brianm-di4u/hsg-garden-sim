@@ -3,8 +3,8 @@ export const doy=(S)=>S.day%D.YEAR_DAYS;
 export const yearNo=(S)=>Math.floor(S.day/D.YEAR_DAYS)+1;
 export const season=(S)=>D.SEASONS[Math.floor(doy(S)/D.DAYS_PER_SEASON)];
 export const dayOfSeason=(S)=>(doy(S)%D.DAYS_PER_SEASON)+1;
-export const clock=(S)=>{const m=S.time%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
-export const clockOf=(m)=>{const h=Math.floor(m/60)%24,mm=m%60;return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;};
+export const clock=(S)=>{const m=S.time%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+export const clockOf=(m)=>{const h=Math.floor(m/60)%24,mm=m%60;return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`};
 export const dateLabel=(S)=>`${D.SEASON_NAME[season(S)]} ${dayOfSeason(S)}, Year ${yearNo(S)}`;
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MDAYS=[31,28,31,30,31,30,31,31,30,31,30,31];
@@ -13,7 +13,7 @@ const sea=D.SEASONS[Math.floor(d/D.DAYS_PER_SEASON)],ds=d%D.DAYS_PER_SEASON;
 let m=D.SEASON_MONTH[sea];
 const span=[0,1,2].reduce((a,i)=>a+MDAYS[(m+i)%12],0);
 let off=Math.floor(ds*span/D.DAYS_PER_SEASON);
-while(off>=MDAYS[m%12]){off-=MDAYS[m%12];m++;}
+while(off>=MDAYS[m%12]){off-=MDAYS[m%12];m++}
 return `${MONTHS[m % 12]} ${off + 1}`;
 }
 export const weekday=(S)=>S.day%7;
@@ -24,7 +24,7 @@ if(D.inEvent('closed',d)||D.inEvent('thanksgiving',d)||D.inEvent('christmas',d))
 if(D.inEvent('lights',d))return {mode:'lights',open:1020,close:1290};
 return {mode:'day',open:540,close:1080};
 }
-export function isOpen(S){const h=hours(S);return h.mode!=='closed'&&S.time>=h.open&&S.time<h.close;}
+export function isOpen(S){const h=hours(S);return h.mode!=='closed'&&S.time>=h.open&&S.time<h.close}
 export function shopOpen(S,id){
 const h=hours(S);
 if(id==='cafe'){
@@ -36,17 +36,17 @@ return h.mode!=='closed'&&S.time>=(h.mode==='lights'?1000:D.SHOPS.gift.open[0])&
 export function darkness(S){
 const sea=season(S),t=S.time,d=doy(S);
 const dawn={sp:410,su:380,fa:420,wi:450}[sea];
-if(t<dawn)return 0.85-(t-360)/Math.max(1,dawn-360)*0.85;
+if(t<dawn)return .85-(t-360)/Math.max(1,dawn-360)*.85;
 if(D.inEvent('lights',d)){
 if(t<990)return 0;
-if(t<1020)return (t-990)/30*0.38;
-if(t<1065)return 0.38+(t-1020)/45*(0.86-0.38);
-return 0.86;
+if(t<1020)return (t-990)/30*.38;
+if(t<1065)return .38+(t-1020)/45*(.86-.38);
+return .86;
 }
 const dusk={sp:1170,su:1230,fa:1110,wi:1050}[sea];
 if(t<dusk)return 0;
-if(t<dusk+90)return (t-dusk)/90*0.88;
-return 0.88;
+if(t<dusk+90)return (t-dusk)/90*.88;
+return .88;
 }
 export function eventsAround(S,ahead=30){
 const d=doy(S),out=[];
