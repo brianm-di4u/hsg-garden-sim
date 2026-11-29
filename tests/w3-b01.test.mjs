@@ -139,17 +139,18 @@ export const tests = [
         const sc = window.__gwScene, R = sc.R, gm = window.__gwApp.gm, p = gm.S.player, keep = R.reduced;
         R.reduced = false; p.moving = false; sc.snapCamera(gm);
         const tx = R.cam.x;
+        // Camera frames are stepped with explicit timestamps (no wall clock).
         // One 50 ms frame closes 1 - e^-0.5 = 39% of a 2-tile gap (old fixed lerp: 25% per frame at any frame rate).
-        R.cam.x = tx - 2; R.camT = performance.now() - 50; sc.camera(gm);
+        R.cam.x = tx - 2; R.camT = 10000; sc.camera(gm, 10050);
         const frac = (R.cam.x - (tx - 2)) / 2;
         // Two 120 Hz frames damp exactly like one 60 Hz frame: frame-rate independent.
         const k1 = sc.camK(1 / 60), k2 = sc.camK(1 / 120);
         const indep = Math.abs((1 - k2) * (1 - k2) - (1 - k1));
         // Look-ahead: moving east builds a forward offset toward +0.35 tiles; idle has none.
         sc.snapCamera(gm); const idleLA = { ...R.camLA };
-        p.moving = true; R.camPX = p.x - 0.1; R.camPY = p.y; R.camT = performance.now() - 200; sc.camera(gm);
+        p.moving = true; R.camPX = p.x - 0.1; R.camPY = p.y; R.camT = 20000; sc.camera(gm, 20200);
         const la = { ...R.camLA };
-        R.reduced = true; R.camPX = p.x - 0.1; R.camPY = p.y; sc.camera(gm);
+        R.reduced = true; R.camPX = p.x - 0.1; R.camPY = p.y; sc.camera(gm, 20250);
         const red = { ...R.camLA };
         R.reduced = keep; p.moving = false; sc.snapCamera(gm);
         return { frac, indep, idleLA, la, red };
