@@ -32,7 +32,7 @@ async function px(t, pts) {
   return t.page.evaluate(async ([b64, r, pts]) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-    return pts.map(([sx, sy, dx, dy]) => { const X = Math.floor(sx > 0 ? r.l + dx : r.r - 1 - dx), Y = Math.floor(sy > 0 ? r.t + dy : r.b - 1 - dy); const d = x.getImageData(X, Y, 1, 1).data; return [d[0], d[1], d[2]]; });
+    return pts.map(([sx, sy, dx, dy]) => { const X = Math.floor(sx > 0 ? r.l + dx : r.r - dx), Y = Math.floor(sy > 0 ? r.t + dy : r.b - dy); const d = x.getImageData(X, Y, 1, 1).data; return [d[0], d[1], d[2]]; });
   }, [buf.toString('base64'), r, pts]);
 }
 const brass = ([r, g, b]) => r > 150 && g > 110 && b < 130 && r - b > 70;
