@@ -18,7 +18,7 @@ export const tests = [
         hint: document.querySelector('#screen .pack-hint')?.textContent.trim() || '',
         hasMoveBtn: !!document.querySelector('#screen [data-act="tohotbar"]'),
       }));
-      t.equal(initPack.hint, 'Tap two slots to swap · Top row = hotbar', 'permanent swap hint renders even when hotbar slot 0 is selected');
+      t.equal(initPack.hint, 'Tap two slots to swap · Hotbar on top', 'permanent swap hint renders even when hotbar slot 0 is selected');
       t.equal(initPack.hasMoveBtn, false, 'Move to hotbar is hidden for hotbar slots 0..7');
 
       // 3) Selecting Pack slot 8 (Pine straw) reveals 1-tap Move to hotbar; passes WCAG contrast and layout.
@@ -28,7 +28,7 @@ export const tests = [
         moveText: document.querySelector('#screen [data-act="tohotbar"]')?.textContent.trim() || '',
         moveArg: document.querySelector('#screen [data-act="tohotbar"]')?.dataset?.arg || '',
       }));
-      t.equal(packSel.hint, 'Tap two slots to swap · Top row = hotbar', 'swap hint stays visible when Pack slot 8 is selected');
+      t.equal(packSel.hint, 'Tap two slots to swap · Hotbar on top', 'swap hint stays visible when Pack slot 8 is selected');
       t.equal(packSel.moveText, 'Move to hotbar', '1-tap Move to hotbar button renders for Pack slot 8');
       t.equal(packSel.moveArg, '8', 'Move to hotbar targets slot 8');
       t.equal((await contrastReport(t.page)).fails.length, 0, 'Pack screen with Move to hotbar and swap hint passes WCAG contrast');
