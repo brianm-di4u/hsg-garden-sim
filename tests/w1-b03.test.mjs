@@ -230,12 +230,13 @@ export const tests = [
 
       // 5) Outside tulipPlanting (wi 10), describeTarget does NOT show January design tags or Match/Mismatch.
       await garden(t, { seed: 7, day: yd('wi', 10), at: 'gate', time: 700, weather: 'clear' });
-      await t.game('act', 'supply', 'bulb:' + want, 1);
+      // W4-B01 W1-P-N05: the bench stocks bulbs only from wi 11, so a bulb held over from earlier tests the prompt.
+      await t.game('act', 'fill', [['bulb:' + want, 1]]);
       await standBy(t, bx, by);
       await t.game('act', 'selectItem', 'grabber');
       const descWi10Tool = await t.game('act', 'describe');
       t.equal(descWi10Tool, '', `wi 10 non-bulb tool shows no tulip design prompt (got "${descWi10Tool}")`);
-      await t.game('act', 'selectItem', 'bulb:' + want);
+      t.equal(await t.game('act', 'selectItem', 'bulb:' + want), true, 'wi 10: the held bulb is selected');
       const descWi10Bulb = await t.game('act', 'describe');
       t.expect(!/Match|Mismatch/.test(descWi10Bulb), `wi 10 bulb prompt does not claim January design match (got "${descWi10Bulb}")`);
     },
