@@ -117,12 +117,19 @@ export const tests = [
       k = await ticks(t);
       t.expect(allTicks(k), `the intro postcard has brass ticks in all four corners (${k.map((c) => `${+c.armV}${+c.armH}${+c.inner}`).join(' ')})`);
       await t.shot('w5-s2-05-postcard');
-      // Scrolled to its end, the ticks are still at the panel's four corners (scroll-attached, not content).
-      const sc = await t.page.evaluate(() => { const p = document.querySelector('#screen .panel'); p.querySelector('details')?.setAttribute('open', ''); p.scrollTop = p.scrollHeight; return p.scrollHeight - p.clientHeight; });
+      // On a 320x568 screen with its Source open the postcard scrolls; scrolled half way and to its end, the ticks are
+      // still at the panel's four corners (scroll-attached background, not content), and the bottom cover leaves them.
+      await t.page.setViewportSize({ width: 320, height: 568 });
+      await t.page.evaluate(() => document.querySelector('#screen .panel details')?.setAttribute('open', ''));
       await t.waitIdle();
-      k = await ticks(t);
-      t.expect(allTicks(k), `after scrolling the postcard ${sc}px the ticks stay in the four corners (${k.map((c) => `${+c.armV}${+c.armH}${+c.inner}`).join(' ')})`);
-      if (sc > 0) await t.shot('w5-s2-05-postcard-scrolled');
+      for (const f of [0.5, 1]) {
+        const sc = await t.page.evaluate((f) => { const p = document.querySelector('#screen .panel'); p.scrollTop = Math.round((p.scrollHeight - p.clientHeight) * f); return { top: p.scrollTop, max: p.scrollHeight - p.clientHeight }; }, f);
+        t.expect(sc.max > 40, `at 320x568 the open postcard scrolls (${sc.max}px)`);
+        await t.waitIdle();
+        k = await ticks(t);
+        t.expect(allTicks(k), `scrolled ${sc.top}/${sc.max}px, the ticks stay in the four corners (${k.map((c) => `${+c.armV}${+c.armH}${+c.inner}`).join(' ')})`);
+      }
+      await t.shot('w5-s2-05-postcard-scrolled-320');
       // High contrast keeps its own background layers and the ticks.
       await t.page.evaluate(() => document.body.classList.add('hc'));
       k = await ticks(t);
