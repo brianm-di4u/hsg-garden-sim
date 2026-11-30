@@ -5,11 +5,16 @@
 // snow), and sparse fallen petals under blooming dogwoods, redbuds and azaleas in spring (the fallen-leaf decal,
 // garden.js drawLeaves, in the bloom colour; SURFACE_SHADER_CONFIG.petals). The winter snow tufts and the 2px meadow
 // wildflowers (CD-WF2-02) are left exactly as they were.
+// W3-S3-04: flagstone and gravel entrance spurs (world.js ENTRANCE_SPURS) join Anthony Chapel's SW stoop to
+// CHAPEL_WALK and the Tree House's SW ramp foot to TREEHOUSE_WALK; Groom's Quarters already met GROOMS_WALK (W2-B14).
+// The spurs are laid after every placement and gardenPlantings reads the ground as it was, so plantings, NPC and visitor
+// routes and the seeded daily sim are unchanged outside the spur tiles: the seeded daily spawns (leaf fall, the crew's
+// tidy, Celebrate Fall's walkway leaves) read a spur tile as the grass it was (core.js seedGround).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { garden, yd } from './helpers.mjs';
+import { garden, yd, holdKey } from './helpers.mjs';
 import { pageSize } from './page-guard.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -156,6 +161,82 @@ export const tests = [
         t.equal(r.rec.petals.length, 0, `${label}: no fallen petals`);
       }
       await pageSize(t, 'in play');
+    },
+  },
+  {
+    name: 'W3-S3-04: flagstone and gravel spurs join the chapel stoop and the Tree House ramp foot to their walks; walkable, plantings unchanged (node)',
+    node: true,
+    async run(t) {
+      const [Wm, core] = await Promise.all([imp('sim', 'world.js'), imp('sim', 'core.js')]);
+      const sim = await imp('sim', 'sim.js');
+      const { W, G } = Wm;
+      t.equal(Wm.ENTRANCE_SPURS, [[104, 36, G.STONE], [105, 36, G.STONE], [59, 22, G.PATH], [59, 23, G.PATH]], 'four spur tiles: chapel stoop flagstone (104-105,36), Tree House ramp gravel (59,22-23)');
+      for (const seed of [3, 7, 11]) {
+        const w = Wm.buildWorld(seed);
+        t.equal(w.spurs.map(([x, y, v]) => [x, y, v, w.g[y * W + x]]), [[104, 36, G.GRASS, G.STONE], [105, 36, G.GRASS, G.STONE], [59, 22, G.GRASS, G.PATH], [59, 23, G.GRASS, G.PATH]], `seed ${seed}: each spur was grass and is now paved`);
+        // Joined: 4-neighbour paved steps from the spur tiles to CHAPEL_WALK (106,40) and TREEHOUSE_WALK (60,27).
+        const paved = (x, y) => Wm.isPaved(w.g[y * W + x]);
+        const reach = (sx, sy, gx, gy) => { const seen = new Set([sx + ',' + sy]), q = [[sx, sy]]; while (q.length) { const [x, y] = q.shift(); if (x === gx && y === gy) return true; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + dx) + ',' + (y + dy); if (!seen.has(k) && paved(x + dx, y + dy)) { seen.add(k); q.push([x + dx, y + dy]); } } } return false; };
+        t.expect(reach(104, 36, 106, 40) && reach(105, 36, 106, 40) && reach(59, 22, 60, 27) && reach(59, 23, 60, 27), `seed ${seed}: the spurs join CHAPEL_WALK and TREEHOUSE_WALK over paved tiles`);
+        // Plantings read the ground as it was: identical to the same world with the spurs taken out.
+        const bare = { ...w, g: Uint8Array.from(w.g), spurs: [] };
+        for (const [x, y, v] of w.spurs) bare.g[y * W + x] = v;
+        t.equal(JSON.stringify(Wm.gardenPlantings(w, seed)), JSON.stringify(Wm.gardenPlantings(bare, seed)), `seed ${seed}: gardenPlantings is unchanged by the spurs`);
+        // Walkable: the keeper and NPCs can stand on the chapel and Tree House spurs outside the building footprints.
+        const gm = sim.newGame({ seed, day: 0 });
+        t.equal([[104, 36], [105, 36], [59, 23]].map(([x, y]) => core.blocked(gm, x, y)), [false, false, false], `seed ${seed}: (104,36), (105,36) and (59,23) are walkable`);
+        t.equal(core.blocked(gm, 59, 22), true, `seed ${seed}: (59,22) lies inside the Tree House footprint, under the painted ramp foot, and stays building-blocked as before`);
+      }
+      // Plantings across many seeds: none ever lands on a spur tile (they sit in building margins).
+      let onSpur = 0;
+      for (let seed = 1; seed <= 60; seed++) { const w = Wm.buildWorld(seed), objs = Wm.gardenPlantings(w, seed); for (const [x, y] of w.spurs) if (objs[x + ',' + y]) onSpur++; }
+      t.equal(onSpur, 0, 'seeds 1-60: no planting on a spur tile');
+    },
+  },
+  {
+    name: 'W3-S3-04: NPC and visitor routes, peafowl and the seeded daily sim run exactly as without the spurs outside those tiles (node)',
+    node: true,
+    async run(t) {
+      const [sim, D, Wm] = await Promise.all([imp('sim', 'sim.js'), imp('sim', 'data.js'), imp('sim', 'world.js')]);
+      const W = Wm.W, SP = new Set(Wm.ENTRANCE_SPURS.map(([x, y]) => x + ',' + y));
+      const drop = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !SP.has(k)).sort());
+      const snap = (S) => JSON.stringify([S.day, S.time, S.crs.rs, S.weather, S.visitors.map((v) => [v.id, v.x.toFixed(3), v.y.toFixed(3)]), S.peafowl.map((b) => [b.id, b.mode, b.x.toFixed(3), b.y.toFixed(3)]),
+        Object.entries(S.npcs).map(([id, n]) => [id, n.place, (+n.x).toFixed(3), (+n.y).toFixed(3)]), drop(S.leaves), drop(S.litter), drop(S.weeds), drop(S.grass), Object.keys(S.objs).length]);
+      // Fall 12 to 18: Trash Bash is past, Celebrate Fall (fall 14) builds its walkway leaf spots, leaf season starts fall 16.
+      const run = (seed, keepSpurs) => {
+        const gm = sim.newGame({ seed, day: yd('fa', 12) });
+        if (!keepSpurs) { for (const [x, y, v] of gm.world.spurs) gm.world.g[y * W + x] = v; gm.navVersion++; }
+        const S = gm.S; let acc = '';
+        for (let day = 0; day < 6; day++) {
+          for (let i = 0; i < 480 * D.TICKS_PER_MIN; i++) { sim.tick(gm, {}); if (S.tick === 0 && S.time % 30 === 0) acc += snap(S); }
+          sim.sleep(gm); acc += snap(S);
+        }
+        return acc;
+      };
+      for (const seed of [3, 7]) {
+        const a = run(seed, true), b = run(seed, false);
+        t.expect(a.length > 1000 && a === b, `seed ${seed}, fall 12-18: visitors, peafowl, NPCs, crowd RNG, leaves, litter, weeds and grass match the no-spur world every 30 game minutes and after each night (${a.length} chars)`);
+      }
+    },
+  },
+  {
+    name: 'W3-S3-04: in the game, the chapel stoop and the Tree House ramp foot stand on their spurs, and the keeper can walk onto them',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: yd('su', 6), at: 'chapel', time: 720, weather: 'clear' });
+      const at = await t.page.evaluate(() => { const g = window.__gwApp.gm.world.g; return [[104, 36], [105, 36], [59, 22], [59, 23]].map(([x, y]) => [g[y * 120 + x], window.__game.act('blocked', x, y)]); });
+      t.equal(at, [[14, false], [14, false], [2, true], [2, false]], 'flagstone at (104-105,36), gravel at (59,22-23); only the ramp-foot tile inside the Tree House footprint is blocked');
+      for (const [x, y, name] of [[106, 39, 'chapel'], [60, 26, 'treehouse']]) {
+        await t.game('act', 'teleport', x, y, 'up');
+        await t.page.evaluate(() => window.__gwScene.snapCamera(window.__gwApp.gm));
+        await t.waitForStable();
+        await t.shot(`w4-b07-spur-${name}`);
+      }
+      // Walk from CHAPEL_WALK onto the spur (held keys on the paused game, as the keeper plays it).
+      await t.game('act', 'teleport', 106, 36, 'left');
+      await holdKey(t, 'ArrowLeft', 20);
+      const p = (await t.state()).player;
+      t.expect(p.tx <= 105 && p.ty === 36, `the keeper walks west from the chapel front onto the spur (${p.x},${p.y})`);
     },
   },
 ];

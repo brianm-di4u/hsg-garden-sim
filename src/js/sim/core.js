@@ -20,6 +20,8 @@ export function removeItem(S,id,n=1){for(let i=S.inv.length-1;i>=0&&n>0;i--){con
 export const selected=(S)=>S.inv[S.sel]||null;
 export function swapSlots(S,a,b){const t=S.inv[a];S.inv[a]=S.inv[b];S.inv[b]=t}
 export const ground=(gm,x,y)=>(x<0||y<0||x>=W||y>=H?G.DEEP:gm.world.g[y*W+x]);
+// W3-S3-04: seeded daily spawns read a spur tile as the ground it was, so dated content is unchanged.
+export const seedGround=(gm,x,y)=>gm.world.spurPre?.get(y*W+x)??ground(gm,x,y);
 export const zoneAt=(gm,x,y)=>(x<0||y<0||x>=W||y>=H?ZONES[ZONES.length-1]:ZONES[gm.world.zone[y*W+x]]);const BLOCK_FIXED=new Set(['sign','feeder','fairy','falls','bench','fingerpost']);
 export const SOLID_DISPLAYS=new Set(['hl:rose','hl:cocoa','hl:pole','hl:set']);
 export function railBlocks(gm,x0,y0,x1,y1){if(y0!==y1){if((ground(gm,x0,y0)===G.BOARDWALK)!==(ground(gm,x1,y1)===G.BOARDWALK))return true;const ya=Math.min(y0,y1),yb=Math.max(y0,y1);if(ya===58&&yb===59&&x0>=102&&x0<=117&&(x0<105||x0>107))return true;if(ya===74&&yb===75&&x0>=102&&x0<=114)return true}
