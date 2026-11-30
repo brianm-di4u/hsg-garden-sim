@@ -4,6 +4,8 @@
 // W1-S5-05: the saw ladder. A privet's hp is its plant health (80-99), so it used to take ~90 cuts; it now counts as
 // 2 cuts like a storm limb (an ice limb is 3). Pruning saw 1 cut a swing, chainsaw 2, Tier-3 chainsaw clears any limb
 // or privet in one swing for 2 energy instead of 3. (Tier-3 blower cone, mower, pole pruner and hose: tests/w2-b09.)
+// W1-S5-04: sim.roseShow(gm, x, y) is the Rose Tree show state: the distance to the Rose Tree while it is lit ('ok')
+// in Holiday Lights hours (17:00-21:30), else -1. The music engine's show phrases (W3-B12) read it.
 import { garden, yd, useOn, standBy } from './helpers.mjs';
 
 const firstBed = (t) => t.page.evaluate(() => { const gm = window.__gwApp.gm; return gm.tulipTiles.map((k) => k.split(',').map(Number)).find(([x, y]) => !gm.S.beds[x + ',' + y] && !window.__game.act('blocked', x, y + 1)); });
@@ -77,6 +79,53 @@ export const tests = [
       await t.game('setState', { tier: 3, energy: 100, weather: 'storm', objs: { '90,52': { t: 'limb', hp: 2 } } });
       await t.game('act', 'useAt', 90, 52);
       t.equal(+(100 - (await t.state()).energy).toFixed(2), 2.5, 'Tier-3 chainsaw in a storm costs 2.5 energy (storm +0.5 stays)');
+    },
+  },
+  {
+    name: 'W1-S5-04: the Rose Tree show is on only while the Rose Tree is lit in Holiday Lights hours (17:00-21:30), with the distance, and drives the show music',
+    viewports: ['desktop'],
+    async run(t) {
+      const atRose = async (day, time) => {
+        await garden(t, { seed: 7, day, at: 'gate', time, weather: 'clear' });
+        const rose = (await t.game('act', 'markers')).find((x) => x.id === 'rose');
+        await t.game('setState', { disp: { rose: { st: 'ok' } } });
+        await standBy(t, rose.x, rose.y);
+        return rose;
+      };
+      const show = () => t.game('act', 'roseShow');
+      await atRose(yd('wi', 2), 1100);
+      const near = await show();
+      t.expect(near >= 0 && near < 2, `beside the lit Rose Tree at 18:20 on wi 2 the show is on, ${near} tiles away`);
+
+      // The music engine follows the sim state: a show phrase beside it, the dusk state once the show ends at 21:30.
+      await t.page.mouse.click(5, 300);
+      const mix = (fn) => t.page.waitForFunction(fn, null, { timeout: 8000 }).then(() => t.state()).then((s) => s.mix).catch(async () => ({ timeout: (await t.state()).mix }));
+      let m = await mix(() => window.__game.getState().mix?.mus === 'peak');
+      t.equal(m.mus, 'peak', `the show state plays the Rose Tree show music (${JSON.stringify(m)})`);
+      await t.game('setState', { time: 1300 });
+      m = await mix(() => window.__game.getState().mix?.mus === 'dusk');
+      t.equal(m.mus, 'dusk', `after 21:30 the lit Rose Tree no longer plays the show (${JSON.stringify(m)})`);
+
+      for (const [label, p, on] of [
+        ['16:59', { time: 1019 }, false], ['17:00', { time: 1020 }, true], ['21:29', { time: 1289 }, true],
+        ['21:30', { time: 1290 }, false], ['23:00', { time: 1380 }, false],
+        ['18:20 with the Rose Tree dark', { time: 1100, disp: { rose: { st: 'dark' } } }, false],
+        ['18:20 with the Rose Tree fixed', { time: 1100, disp: { rose: { st: 'ok' } } }, true],
+      ]) {
+        await t.game('setState', p);
+        const d = await show();
+        t.expect(on ? d >= 0 && d < 2 : d === -1, `wi 2 ${label}: the show is ${on ? 'on' : 'off'} (${d})`);
+      }
+      // Far from the Rose Tree the show is still on, at a larger distance (the music fades with it).
+      await t.game('act', 'teleport', 60, 80, 'up');
+      const far = await show();
+      t.expect(far > near + 5, `away from the Rose Tree the show reports a larger distance (${far} > ${near})`);
+
+      // Not on a closed Holiday Lights night (Christmas) or during the fall install, even when the Rose Tree is lit.
+      for (const [label, day] of [['Christmas (closed)', yd('wi', 8)], ['fall install', yd('fa', 10)]]) {
+        await atRose(day, 1100);
+        t.equal(await show(), -1, `${label} at 18:20: no Rose Tree show`);
+      }
     },
   },
 ];
