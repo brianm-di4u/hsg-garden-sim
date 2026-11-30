@@ -1,9 +1,9 @@
 // Wave 3 Batch W3-B13 regression tests (WF-5 ux_architecture): W5-P-N02 gifting from anywhere in the Pack with
 // operational supplies blocked, and W5-S1-03 Pause/Board sub-modals that return to their parent plus a 1-tap
-// Sound toggle in Pause, and a check that W5-S1-04's intro postcard (built in W2-S4-01) fits 320x568. Each test logs the page size against the 665,600-char guard (ruling 6).
+// Sound toggle in Pause, and a check that W5-S1-04's intro postcard (built in W2-S4-01) fits 320x568. Each test logs the page size against the 706,560-char guard (Decision 171).
 import { garden } from './helpers.mjs';
+import { pageSize } from './page-guard.mjs';
 
-const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
 const giveArgs = (t) => t.page.evaluate(() => [...document.querySelectorAll('#screen [data-act="give"]')].map((b) => ({ arg: b.dataset.arg, text: b.textContent.trim() })));
 const count = (s, id) => s.inv.filter((i) => i.id === id).reduce((a, i) => a + i.n, 0);
 
@@ -47,7 +47,7 @@ export const tests = [
       g = await giveArgs(t);
       t.equal(g.map((b) => b.arg), ['bev|seed', 'bev|soup', 'bev|cocoa'], `Bev's Give row offers her loved bird seed (${g.map((b) => b.text).join(', ')})`);
       await t.game('act', 'closeAll');
-      t.log(`outerHTML chars in game: ${await pageChars(t)} (${665600 - (await pageChars(t))} left under 665,600)`);
+      await pageSize(t, 'in game');
     },
   },
   {
@@ -92,7 +92,7 @@ export const tests = [
       await t.page.click('#screen [data-act="mute"]');
       t.equal(await snd(), { text: 'Sound: On', mute: false }, 'a second tap unmutes');
       await t.game('act', 'closeAll');
-      t.log(`outerHTML chars in game: ${await pageChars(t)} (${665600 - (await pageChars(t))} left under 665,600)`);
+      await pageSize(t, 'in game');
     },
   },
   {

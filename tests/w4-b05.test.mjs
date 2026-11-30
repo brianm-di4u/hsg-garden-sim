@@ -8,10 +8,10 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { garden } from './helpers.mjs';
+import { pageSize } from './page-guard.mjs';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'js', 'sim');
 const imp = (f) => import(pathToFileURL(path.join(SRC, f)).href);
-const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
 
 // Is George drawn this frame, and is his body inside the canvas?
 const georgeInView = (t) => t.page.evaluate(() => {
@@ -105,8 +105,7 @@ export const tests = [
       const rTalk = await t.game('act', 'talk', 'ruth');
       t.expect(rTalk.lines.some((l) => /west gate past the cedar fingerpost.*tulips.*George/.test(l)), `Ruth's Day-1 line sends the keeper west to George (${rTalk.lines.join(' | ')})`);
       await t.game('act', 'closeAll');
-      const n = await pageChars(t);
-      t.log(`outerHTML chars in game: ${n} (${665600 - n} left under 665,600)`);
+      await pageSize(t, 'in game');
     },
   },
 ];

@@ -2,10 +2,10 @@
 // Tab refused, a stolen sole key swaps instead of doubling up, Reset and toggles disarm a pending rebind) and
 // keyboard activation of the touch A/B buttons. W5-S5-04: measured AAA high-contrast tokens and a solid #ffd54f reticle,
 // #sr as the only polite live region plus an assertive #sr-alert, debounced hotbar/zone announcements and the N mute hotkey.
-// W5-S5-03: prompts name the primary key (Space / A) with the action verb, and the A button shows the live verb. Each test logs the page size against the 665,600-char guard (ruling 6).
+// W5-S5-03: prompts name the primary key (Space / A) with the action verb, and the A button shows the live verb. Each test logs the page size against the 706,560-char guard (Decision 171).
 import { garden, click, yd } from './helpers.mjs';
+import { pageSize } from './page-guard.mjs';
 
-const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
 const rebinding = (t) => t.page.evaluate(() => window.__gwApp.ui.rebinding);
 const DEF = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'KeyB'], journal: ['KeyL'], map: ['KeyM'], pause: ['Escape'], mute: ['KeyN'] };
 
@@ -64,7 +64,7 @@ export const tests = [
       t.equal((await t.state()).settings.keys.eat, ['KeyF'], 'a key pressed after the toggle binds nothing');
       await click(t, 'contrast', 'off');
       await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
-      t.log(`outerHTML chars in game: ${await pageChars(t)} (${665600 - (await pageChars(t))} left under 665,600)`);
+      await pageSize(t, 'in game');
     },
   },
   {

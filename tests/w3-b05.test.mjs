@@ -2,6 +2,7 @@
 // W5-S3-03 fused #hotbar-label pill, delimited rating and platform-split toast lanes, W5-S3-04 touch-ui
 // modality and 150% text caps, W5-P-N05 stacked .li action rows on narrow screens and at 150% text.
 import { garden, click, contrastReport } from './helpers.mjs';
+import { PAGE_GUARD, pageSize } from './page-guard.mjs';
 
 const rects = (page, sels) => page.evaluate((sels) => Object.fromEntries(Object.entries(sels).map(([k, s]) => {
   const el = document.querySelector(s);
@@ -332,13 +333,12 @@ export const tests = [
     },
   },
   {
-    name: 'W3-B05: page size stays under the 650 KB runtime guard',
+    name: 'W3-B05: page size stays under the 690 KB runtime guard',
     viewports: ['desktop'],
     async run(t) {
       await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
-      const bytes = await t.page.evaluate(() => document.documentElement.outerHTML.length);
-      t.log(`outerHTML chars in game: ${bytes} (${665600 - bytes} left under 665,600)`);
-      t.expect(bytes < 650 * 1024, `page ${bytes} chars < 665,600`);
+      const bytes = await pageSize(t, 'in game');
+      t.expect(bytes < PAGE_GUARD, `page ${bytes} chars < 706,560`);
     },
   },
 ];

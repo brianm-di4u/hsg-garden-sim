@@ -4,11 +4,11 @@
 // buttons/tabs/slots (zero-duration under reduced), the selected hotbar slot lifts 2px, and the touch pad no longer dims to .5 while focused.
 // W5-S4-02: refreshModal() patches the open panel in place (same .panel, scrollTop, focused control); toasts enter from their
 // lane (150 ms), bump 110 ms on a repeat and fade 180 ms before removal, all instant under reduced motion.
-// W5-S4-03: the energy meter slides by transform over --mo-meter, low energy pulses once, a payout and a finished order bump once. Each test logs the page size against the 665,600-char guard (ruling 6).
+// W5-S4-03: the energy meter slides by transform over --mo-meter, low energy pulses once, a payout and a finished order bump once. Each test logs the page size against the 706,560-char guard (Decision 171).
 // Every wait is on state (a class, a computed style, a game hook), never on time.
 import { garden, click, useOn } from './helpers.mjs';
+import { PAGE_GUARD, pageChars, pageSize } from './page-guard.mjs';
 
-const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
 const bodyCls = (t) => t.page.evaluate(() => ({ reduced: document.body.classList.contains('reduced'), full: document.body.classList.contains('motion-full') }));
 const dur = (t, sel, prop = 'transitionDuration') => t.page.evaluate(([s, p]) => { const el = document.querySelector(s); return el ? getComputedStyle(el)[p] : null; }, [sel, prop]);
 // Resolves false instead of throwing, so a broken build reports every failed assertion.
@@ -59,7 +59,7 @@ export const tests = [
       await click(t, 'motion', 'auto');
       await waitBody(t, 'reduced', false);
       t.equal(await dur(t, '#screen .btn'), '0.07s', 'Follow system + no preference: full motion');
-      t.log(`page size ${await pageChars(t)} chars (guard 665,600)`);
+      t.log(`page size ${await pageChars(t)} chars (guard 706,560)`);
     },
   },
   {
@@ -280,13 +280,12 @@ export const tests = [
     },
   },
   {
-    name: 'W3-B15 page size: in play, under the 665,600-char guard (ruling 6)',
+    name: 'W3-B15 page size: in play, under the 706,560-char guard (Decision 171)',
     viewports: ['desktop'],
     async run(t) {
       await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 }); // the same state as the w3-b05 page-size log
-      const n = await pageChars(t);
-      t.log(`outerHTML chars in game: ${n} (${665600 - n} left under 665,600)`);
-      t.expect(n < 665600, `page ${n} < 665,600`);
+      const n = await pageSize(t, 'in game');
+      t.expect(n < PAGE_GUARD, `page ${n} < 706,560`);
     },
   },
 ];
