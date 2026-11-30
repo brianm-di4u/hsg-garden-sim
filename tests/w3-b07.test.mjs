@@ -1,10 +1,11 @@
 // Wave 3 Batch W3-B07 regression tests (WF-5 ui_ecosystem): W5-S2-02 tokenised chrome (pine-and-brass #prompt,
 // framed .title-note, pine/sage/brass #touch, herbarium <details> toggle, framed dialog portrait, pine world name
-// tags, one .toast rule, safe-forward primary CTAs).
+// tags, one .toast rule, safe-forward primary CTAs), W5-P-N04 subtitle ribbon + canvas-aware contrast audit, W5-S2-03 Outfit 600,
+// W5-S2-04 seven-state control grammar, .seg radios, Day Report badges and token-level high contrast.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { garden } from './helpers.mjs';
+import { garden, contrastReport } from './helpers.mjs';
 
 const GAME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = (...p) => fs.readFileSync(path.join(GAME_DIR, ...p), 'utf8');
@@ -122,6 +123,50 @@ export const tests = [
       await t.game('scene', 'bed');
       t.equal(await prim(), ['Not yet'], 'morning clock-out confirm: only Not yet is primary');
       await t.game('act', 'closeAll');
+    },
+  },
+  {
+    name: 'W5-P-N04: the title subtitle ribbon keeps >= 7:1 over every painted vista pixel at every aspect ratio, and the audit samples the canvas',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      const sizes = t.viewport === 'mobile' ? [[390, 844], [320, 568], [360, 640], [844, 390], [667, 375], [768, 1024]] : [[1280, 720], [1920, 1080], [1024, 768], [1366, 600], [1600, 900]];
+      for (const [w, h] of sizes) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.page.waitForFunction(([w2]) => { const a = window.__gwApp, v = document.getElementById('view'); return a && a.lastRenderTitle && a.titleArt && Math.abs(v.getBoundingClientRect().width - w2) < 1; }, [w], { timeout: 10000 });
+        await t.waitFrames(2);
+        const r = await contrastReport(t.page, { detail: '.title-wrap .sub' });
+        const sub = r.details[0];
+        t.expect(!!sub && sub.canvas && sub.samples > 50, `${w}x${h}: subtitle judged against ${sub ? sub.samples : 0} sampled vista pixels`);
+        t.expect(!!sub && sub.ratio >= 7, `${w}x${h}: subtitle worst-pixel contrast ${sub ? sub.ratio : '?'}:1 >= 7:1`);
+        t.equal(r.fails.map((f) => `${f.cls} "${f.text}" ${f.ratio}`), [], `${w}x${h}: title passes the canvas-aware contrast audit`);
+        if (w === sizes[0][0] || w === 320 || h === 390) await t.shot(`w3-b07-title-${w}x${h}`);
+      }
+      const rib = await t.page.evaluate(() => { const c = getComputedStyle(document.querySelector('.title-wrap .sub')); return { bg: c.backgroundColor, b: c.borderTopWidth, d: c.display }; });
+      t.equal(rib, { bg: 'rgba(20, 34, 25, 0.84)', b: '1px', d: 'inline-block' }, 'subtitle sits in a dark-pine ribbon with a 1 px sage rule');
+      // The audit must see the canvas: light text with no backing over the brightest vista block fails it.
+      const probe = await t.page.evaluate(() => {
+        const v = document.getElementById('view'), x = v.getContext('2d'), k = v.width / v.getBoundingClientRect().width;
+        const d = x.getImageData(0, 0, v.width, v.height).data; let best = null;
+        for (let y = 0; y + 30 * k < v.height; y += Math.round(20 * k)) for (let xx = 0; xx + 160 * k < v.width; xx += Math.round(20 * k)) {
+          const i = (Math.round(y + 12 * k) * v.width + Math.round(xx + 80 * k)) * 4, l = d[i] + d[i + 1] + d[i + 2];
+          if (!best || l > best.l) best = { l, x: xx / k, y: y / k };
+        }
+        const el = document.createElement('div');
+        el.id = 'w3b07-probe'; el.textContent = 'contrast probe';
+        el.style.cssText = `position:fixed;left:${best.x}px;top:${best.y}px;width:160px;height:24px;color:#f2efe4;font:16px sans-serif;background:transparent`;
+        document.getElementById('screen').appendChild(el);
+        return best;
+      });
+      const pr = await contrastReport(t.page);
+      await t.page.evaluate(() => document.getElementById('w3b07-probe').remove());
+      t.expect(pr.fails.some((f) => f.text === 'contrast probe'), `unbacked parchment text over the bright vista (rgb sum ${probe.l}) is reported, not judged against a dark fallback`);
+      // Coverage: the touch buttons are audited on touch phones.
+      if (t.viewport === 'mobile') {
+        await garden(t, { seed: 7, day: 0, at: 'gate', time: 640 });
+        const tr = await contrastReport(t.page, { detail: '#touch *' });
+        t.expect(tr.details.length >= 2, `#touch button labels are audited (${tr.details.map((d) => d.text).join(', ')})`);
+        t.equal(tr.fails.length, 0, 'touch buttons pass contrast');
+      }
     },
   },
   {

@@ -9,16 +9,40 @@ export const tests = [
       push(await contrastReport(t.page), 'title');
       await garden(t, { at: 'gate', time: 620 });
       push(await contrastReport(t.page), 'hud');
-      for (const sc of ['inventory', 'journal', 'board', 'supplies', 'storage', 'shop', 'sign', 'settings', 'pause', 'summary', 'card', 'help', 'bed']) {
-        await t.game('scene', sc);
-        push(await contrastReport(t.page), sc);
+      await t.game('setState', { energy: 10 });
+      await t.game('step', 1);
+      push(await contrastReport(t.page), 'hud energy low');
+      await t.game('setState', { energy: 100 });
+      await t.game('step', 1);
+      // Every screen twice: normal and high contrast (body.hc). Journal is checked on all 7 tabs.
+      for (const hc of [false, true]) {
+        const tag = hc ? 'hc ' : '';
+        if (hc) {
+          await t.game('scene', 'settings');
+          await click(t, 'contrast', 'on');
+          await t.game('act', 'closeAll');
+          push(await contrastReport(t.page), 'hc hud');
+        }
+        for (const sc of ['inventory', 'journal', 'board', 'supplies', 'storage', 'shop', 'sign', 'settings', 'pause', 'summary', 'card', 'help', 'bed', 'about']) {
+          await t.game('scene', sc);
+          push(await contrastReport(t.page), tag + sc);
+          if (sc === 'journal') {
+            for (const tab of ['orders', 'year', 'calendar', 'garden', 'map', 'staff', 'notes']) {
+              await click(t, 'jtab', tab);
+              push(await contrastReport(t.page), `${tag}journal ${tab}`);
+            }
+          }
+          await t.game('act', 'closeAll');
+        }
+        await t.game('act', 'talk', 'opal');
+        push(await contrastReport(t.page), tag + 'dialog');
         await t.game('act', 'closeAll');
+        await t.game('act', 'toast', 'A toast for contrast');
+        push(await contrastReport(t.page), tag + 'toast');
       }
-      await t.game('act', 'talk', 'opal');
-      push(await contrastReport(t.page), 'dialog');
+      await t.game('scene', 'settings');
+      await click(t, 'contrast', 'off');
       await t.game('act', 'closeAll');
-      await t.game('act', 'toast', 'A toast for contrast');
-      push(await contrastReport(t.page), 'toast');
       const seen = new Set();
       for (const f of fails) { const key = f.sc + f.cls + f.text; if (seen.has(key)) continue; seen.add(key); if (seen.size <= 25) t.log(`${f.sc}: "${f.text}" ${f.ratio} < ${f.need} (${f.tag}.${f.cls})`); }
       t.equal(fails.length, 0, 'all text passes WCAG contrast');
