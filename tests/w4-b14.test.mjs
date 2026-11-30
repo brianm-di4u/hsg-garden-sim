@@ -5,6 +5,8 @@
 // plus an accent bar filled to the % (the shared .rb class, width from --p). #h-quest's banner carries the same bar in
 // the campaign's final 3 days (2, 1 and 0 days left); on landscape phones, where the collapsed panel has room for one
 // line, the strip takes the place of the first order line in those days (a tap still expands the full list, Decision 172).
+// W6-S2-05: the bench breather was built in W2-B11 (afec9ff) and W2-B21 (73e413f); this file guards that the once-a-day
+// +5 rest is kept in the save (S.flags.benchRestDay) and that an older save without it can rest.
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { garden, yd, contrastReport } from './helpers.mjs';
@@ -12,8 +14,8 @@ import { garden, yd, contrastReport } from './helpers.mjs';
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'js', 'sim');
 const load = async () => {
   const imp = (f) => import(pathToFileURL(path.join(SRC, f)).href);
-  const [sim] = await Promise.all(['sim.js'].map(imp));
-  return { sim };
+  const [sim, save] = await Promise.all(['sim.js', 'save.js'].map(imp));
+  return { sim, save };
 };
 // Part progress: n of the Holiday Lights pieces working, m tulip tiles planted to design (seeded, in place).
 const progress = (gm, n, m) => {
@@ -159,6 +161,30 @@ export const tests = [
       t.equal([open.banner, open.list], [true, true], '844x390: a tap still expands the order list under the strip');
       await t.page.click('#h-quest');
       await t.page.setViewportSize({ width: 390, height: 844 });
+    },
+  },
+  {
+    name: 'W6-S2-05: the once-a-day bench breather is kept in the save, and an older save can rest',
+    node: true,
+    async run(t) {
+      const { sim, save } = await load();
+      const gm = sim.newGame({ seed: 7, day: 5 }), S = gm.S;
+      const benches = gm.world.fixed.filter((f) => f.t === 'bench');
+      t.expect(benches.length >= 5, `${benches.length} benches`);
+      S.energy = 60; sim.interactAt(gm, benches[0].x, benches[0].y);
+      t.equal([S.energy, S.flags.benchRestDay], [65, 5], 'a bench rest gives +5 and marks the day');
+      const back = sim.attach(save.parse(save.serialize(S)));
+      t.equal(back.S.flags.benchRestDay, 5, 'the rest day is saved');
+      back.S.energy = 60; sim.interactAt(back, benches[1].x, benches[1].y);
+      t.equal(back.S.energy, 60, 'after a reload the same day, another bench gives no more energy');
+      const old = JSON.parse(save.serialize(S)); delete old.state.flags.benchRestDay; old.state.energy = 60;
+      const prev = sim.attach(save.parse(JSON.stringify(old)));
+      sim.interactAt(prev, benches[2].x, benches[2].y);
+      t.equal([prev.S.energy, prev.S.flags.benchRestDay], [65, 5], 'an older save without the rest day rests once that day');
+      const noFlags = JSON.parse(save.serialize(S)); delete noFlags.state.flags; noFlags.state.energy = 60;
+      const bare = sim.attach(save.parse(JSON.stringify(noFlags)));
+      sim.interactAt(bare, benches[0].x, benches[0].y);
+      t.equal(bare.S.energy, 65, 'a save with no flags at all rests too');
     },
   },
 ];
