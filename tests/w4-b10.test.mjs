@@ -4,8 +4,14 @@
 // clicks are not guarded, and key rebinding still takes Space. Clicking the dark scrim outside the panel closes only
 // the informational modals (help, about, sign, journal, inventory, board, supplies, storage, shop, settings, pause),
 // the same way Esc does (Back to Pause or the Board), and never a card, the day summary, bed, a dialogue or a confirm.
+// W5-S1-05: Help keeps its three WAI-ARIA tabs (Controls, Daily Shift, Seasons & Facts; all panels mounted, inactive ones
+// hidden) as a one-row sideways strip on narrow screens like the Journal's (ruling 7), names the yard the way the map
+// does (Maintenance Yard, Yard, the MAINTENANCE sign), lists Sound (N, or the Menu's Sound when Mute has no key,
+// Decision 176), Smart tool auto-use, the Give row and the Journal tabs; the shops show Pack: X/24 like the bench and
+// Lights Storage.
 // Every wait is on state (performance.now() against app.ui.openedAt, modal ids), never on time.
-import { garden, click } from './helpers.mjs';
+import { garden, click, contrastReport } from './helpers.mjs';
+import { pageSize } from './page-guard.mjs';
 
 const ui = (t) => t.page.evaluate(() => ({ modal: window.__gwApp.ui.modal, openedAt: window.__gwApp.ui.openedAt, rebinding: window.__gwApp.ui.rebinding, now: performance.now() }));
 const setOpenedAt = (t, dt) => t.page.evaluate((dt) => { window.__gwApp.ui.openedAt = performance.now() + dt; }, dt);
@@ -185,6 +191,92 @@ export const tests = [
         await t.page.mouse.move(3, 3);
         await t.page.mouse.up();
         t.equal(await modal(t), 'settings', 'a drag from Close out to the scrim leaves Settings open');
+      }
+      await t.game('act', 'closeAll');
+    },
+  },
+  {
+    name: 'W5-S1-05: Help tabs in one row, the yard named as on the map, Sound/Smart auto-use/Give/Journal copy, and Pack: X/24 in every shop',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const st = await t.state();
+      t.equal(st.buildings.find((b) => b.id === 'barn').label, 'MAINTENANCE', 'the barn is signed MAINTENANCE');
+      const posts = await t.page.evaluate(() => window.__gwApp.gm.world.fixed.filter((f) => f.t === 'fingerpost').map((f) => f.title));
+      t.expect(posts.some((f) => /^Maintenance Yard/.test(f)), `fingerposts name the Maintenance Yard (${posts.filter((f) => /Yard/.test(f)).join('; ')})`);
+
+      await t.game('scene', 'help');
+      const help = await t.page.evaluate(() => ({
+        all: document.getElementById('screen').textContent,
+        tabs: [...document.querySelectorAll('#screen [role=tab]')].map((b) => b.textContent),
+        hidden: [...document.querySelectorAll('#screen [role=tabpanel]')].map((p) => p.hidden),
+        controls: document.getElementById('hpanel-controls').textContent,
+        shift: document.getElementById('hpanel-shift').textContent,
+      }));
+      t.equal(help.tabs, ['Controls', 'Daily Shift', 'Seasons & Facts'], 'three Help tabs');
+      t.equal(help.hidden, [false, true, true], 'all three panels mounted, the inactive two hidden');
+      t.expect(/Controls/.test(help.all) && /work orders/i.test(help.all) && /game content/i.test(help.all), 'the text screens.test:21 reads is still there');
+      t.expect(!/maintenance barn/i.test(help.all), 'no "maintenance barn"');
+      t.expect(/in the Maintenance Yard \(Yard on the map\)/.test(help.shift) && /signed MAINTENANCE/.test(help.shift), 'Daily Shift names the Maintenance Yard, the map\'s Yard and the MAINTENANCE sign');
+      t.expect(/Q\s*R, mouse wheel/.test(help.controls), 'hotbar: Q / R and the mouse wheel');
+      t.expect(/Pack · Journal · Map · Menu/.test(help.controls), 'Pack, Journal, Map and Menu keys');
+      t.expect(/Sound on \/ off\s*N · Sound in the Menu/.test(help.controls), 'Sound: N, or the Menu\'s Sound button');
+      t.expect(/Smart tool auto-use/.test(help.controls), 'Smart tool auto-use is explained');
+      t.expect(/Give button/.test(help.shift) && /one gift a day each/.test(help.shift), 'the Give row is explained');
+      await t.game('scene', 'journal');
+      const jt = await t.page.evaluate(() => [...document.querySelectorAll('#screen [role=tab]')].map((b) => b.textContent).join(', '));
+      t.expect(help.shift.includes(`Journal tabs (${jt})`), `Help lists the Journal tabs as the Journal shows them (${jt})`);
+      t.expect(/board in the Maintenance Yard/.test(await t.page.textContent('#jpanel-orders')), 'Journal Orders says the board is in the Maintenance Yard');
+
+      // Decision 176: Mute can be left without a key; the row then points to the Menu only.
+      await t.page.evaluate(() => { window.__w4b10mute = window.__gwApp.settings.keys.mute; window.__gwApp.settings.keys.mute = []; });
+      await t.game('scene', 'help');
+      t.expect(/Sound on \/ off\s*Sound in the Menu/.test(await t.page.textContent('#hpanel-controls')), 'with Mute unbound the row reads Sound in the Menu');
+      await t.page.evaluate(() => { window.__gwApp.settings.keys.mute = window.__w4b10mute; });
+
+      // Help at desktop, 390x844 and 320x568: one tab row (a sideways strip when narrow) with the selected tab in view.
+      const sizes = t.viewport === 'mobile' ? [[390, 844], [320, 568]] : [[1280, 800]];
+      for (const [w, h] of sizes) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.game('scene', 'help');
+        for (const tab of ['controls', 'shift', 'seasons']) {
+          await t.page.click(`#screen [data-act="htab"][data-arg="${tab}"]`);
+          const ok = await t.page.waitForFunction((tab) => {
+            const s = document.querySelector('#screen [role=tablist]'), on = s && s.querySelector('.on');
+            if (!on || on.dataset.arg !== tab) return false;
+            const sr = s.getBoundingClientRect(), r = on.getBoundingClientRect();
+            return r.left >= sr.left - 1 && r.right <= sr.right + 1;
+          }, tab, { timeout: 3000 }).then(() => true, () => false);
+          t.expect(ok, `${w}x${h} ${tab}: the selected tab is fully in view`);
+          const m = await t.page.evaluate(() => {
+            const tabs = [...document.querySelectorAll('#screen [role=tab]')].map((b) => b.getBoundingClientRect());
+            const p = document.querySelector('#screen .panel');
+            return { rows: new Set(tabs.map((r) => Math.round(r.top))).size, hts: tabs.map((r) => Math.round(r.height)), over: p.scrollHeight - p.clientHeight, ph: Math.round(p.getBoundingClientRect().height) };
+          });
+          t.equal(m.rows, 1, `${w}x${h} ${tab}: the Help tabs sit in one row`);
+          t.expect(m.hts.every((x) => x <= 52), `${w}x${h} ${tab}: every tab label stays on one line (heights ${m.hts})`);
+          t.log(`${w}x${h} help ${tab}: panel ${m.ph} px tall, ${m.over} px to scroll`);
+          if (w >= 390) t.expect(m.over <= 0, `${w}x${h} ${tab}: the whole tab fits without scrolling (${m.over} px over)`);
+          t.equal((await contrastReport(t.page)).fails.length, 0, `${w}x${h} ${tab}: contrast passes`);
+          await t.checkLayout();
+          await t.shot(`w4-b10-help-${tab}-${w}x${h}`);
+        }
+      }
+      await t.page.setViewportSize({ width: t.vp.width, height: t.vp.height });
+      await t.game('scene', 'help');
+      await pageSize(t, 'with Help open');
+      await t.game('act', 'closeAll');
+
+      // Pack: X/24 beside the title at the supply bench, Lights Storage and the shops.
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const inv = await t.page.evaluate(() => { const v = window.__gwApp.gm.S.inv; return `Pack: ${v.filter(Boolean).length}/${v.length}`; });
+      t.expect(inv.endsWith('/24'), `the Pack has 24 slots (${inv})`);
+      for (const m of ['supplies', 'storage', 'shop']) {
+        await t.game('scene', m);
+        const head = await t.page.textContent('#screen .panel > .row.spread');
+        t.expect(head.includes(inv), `${m} header shows ${inv} (${head.replace(/\s+/g, ' ').trim()})`);
+        await t.checkLayout();
+        if (m === 'shop') await t.shot('w4-b10-shop-pack');
       }
       await t.game('act', 'closeAll');
     },
