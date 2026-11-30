@@ -181,6 +181,8 @@ ${radioGroup('set-motion','Motion',[
 {act:'motion',val:'auto',on:s.motion==='auto',label:'Follow system'},{act:'motion',val:'reduced',on:s.motion==='reduced',label:'Reduced'},{act:'motion',val:'full',on:s.motion==='full',label:'Full'},])}
 ${radioGroup('set-touch','Touch controls',[
 {act:'touch',val:'auto',on:s.touch==='auto',label:'Auto'},{act:'touch',val:'on',on:s.touch==='on',label:'Always show'},{act:'touch',val:'off',on:s.touch==='off',label:'Hide'},])}
+${radioGroup('set-hand','Touch layout',[
+{act:'lefty',val:'off',on:!s.lefty,label:'Right-handed'},{act:'lefty',val:'on',on:!!s.lefty,label:'Left-handed'},])}
 ${radioGroup('set-sound','Sound',[
 {act:'mute',val:'off',on:!s.mute,label:'Sound on'},{act:'mute',val:'on',on:!!s.mute,label:'Muted'},])}
 ${radioGroup('set-volume','Volume',[

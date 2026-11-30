@@ -2,6 +2,9 @@
 // - W5-S2-16: the :focus-visible halo is a dark / light / dark sandwich (2 px --ui-bg, the 3 px --ui-focus outline,
 //   2 px --ui-bg outside it) that no control's own box-shadow can remove, so the light ring meets a dark ring on both
 //   sides (>= 10:1) over dark panels, gold buttons and bright snow, in standard and high-contrast mode.
+// - W5-S3-18: Settings 'Touch layout: Right-handed / Left-handed' (default right-handed, saved, older settings load
+//   right-handed) mirrors the pad and the A/B arc (body.touch-flip) in portrait and at 844x390, with the pad still
+//   steering the way the finger moves and A/B text reading normally.
 // Every check reads state or pixels after waiting on state, never on time.
 import { garden, click, yd } from './helpers.mjs';
 import { pageSize } from './page-guard.mjs';
@@ -46,6 +49,36 @@ async function checkHalo(t, sel, dir, what, tok) {
 }
 
 const tokens = (t) => t.page.evaluate(() => { const cs = getComputedStyle(document.body); const v = (n) => { const d = document.createElement('i'); d.style.color = cs.getPropertyValue(n); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return '#' + c.match(/\d+/g).slice(0, 3).map((x) => (+x).toString(16).padStart(2, '0')).join(''); }; return { focus: v('--ui-focus'), bg: v('--ui-bg') }; });
+
+// Settings radiogroups in order: heading text and the checked label.
+const groups = (t) => t.page.evaluate(() => [...document.querySelectorAll('#screen [role="radiogroup"]')].map((g) => ({ h: document.getElementById(g.getAttribute('aria-labelledby')).textContent, on: [...g.querySelectorAll('[aria-checked="true"]')].map((b) => b.textContent) })));
+const storedSettings = (t) => t.page.evaluate(() => { try { return JSON.parse(localStorage.getItem('garvan-settings') || 'null'); } catch { return 'unreadable'; } });
+// Boxes of the touch controls (rounded to 0.5 px) and the viewport width.
+const touchBoxes = (t) => t.page.evaluate(() => {
+  const b = (s) => { const r = document.querySelector(s).getBoundingClientRect(); const q = (v) => Math.round(v * 2) / 2; return { l: q(r.left), r: q(r.right), t: q(r.top), b: q(r.bottom) }; };
+  return { w: innerWidth, pad: b('#pad'), a: b('#btn-a'), b: b('#btn-b'), knob: b('#pad .knob') };
+});
+const mirrored = (R, L, w) => Math.abs(L.l - (w - R.r)) <= 1 && Math.abs(L.r - (w - R.l)) <= 1 && Math.abs(L.t - R.t) <= 1 && Math.abs(L.b - R.b) <= 1;
+// Touch the pad centre, slide 40 px right (finger held), read the stick and the knob, lift; then hold A and read useHeld.
+async function touchProbe(t) {
+  const bx = await touchBoxes(t);
+  const cdp = await t.page.context().newCDPSession(t.page);
+  const pt = (x, y) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  const pc = [(bx.pad.l + bx.pad.r) / 2, (bx.pad.t + bx.pad.b) / 2];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(pc[0], pc[1]) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(pc[0] + 40, pc[1]) });
+  const stick = await t.page.evaluate((pc) => { const k = document.querySelector('#pad .knob').getBoundingClientRect(); return { x: +window.__gwApp.pad.x.toFixed(2), y: +window.__gwApp.pad.y.toFixed(2), knobDx: Math.round((k.left + k.right) / 2 - pc[0]) }; }, pc);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const ac = [(bx.a.l + bx.a.r) / 2, (bx.a.t + bx.a.b) / 2];
+  const hit = await t.page.evaluate((ac) => !!document.elementFromPoint(ac[0], ac[1])?.closest('#btn-a'), ac);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(ac[0], ac[1]) });
+  const held = await t.page.evaluate(() => window.__gwApp.useHeld);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  return { stick, hit, held };
+}
+// Net horizontal flip of an element: the product of every 'scale' and 'transform' x-sign up the tree.
+const netFlip = (t, sel) => t.page.evaluate((s) => { let sign = 1; for (let e = document.querySelector(s); e; e = e.parentElement) { const cs = getComputedStyle(e); const sc = cs.scale && cs.scale !== 'none' ? parseFloat(cs.scale) : 1; const m = cs.transform && cs.transform !== 'none' ? new DOMMatrix(cs.transform).a : 1; sign *= Math.sign(sc) * Math.sign(m); } return sign; }, sel);
 
 export const tests = [
   {
@@ -97,6 +130,66 @@ export const tests = [
       }
       await t.game('scene', 'settings');
       await click(t, 'contrast', 'off');
+      await t.game('scene', 'game');
+      await pageSize(t, 'in play');
+    },
+  },
+  {
+    name: 'W5-S3-18: Settings Touch layout Left-handed mirrors the pad and the A/B arc in portrait and at 844x390; default, saving and older settings stay right-handed',
+    viewports: ['mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      t.equal((await t.state()).settings.lefty, false, 'a new player is right-handed');
+      await t.game('scene', 'settings');
+      const g = await groups(t);
+      const i = g.findIndex((x) => x.h === 'Touch layout');
+      t.expect(i > 0 && g[i - 1].h === 'Touch controls', `the Touch layout row follows Touch controls (${g.map((x) => x.h).join(', ')})`);
+      t.equal(g[i] && g[i].on, ['Right-handed'], 'Right-handed is checked by default');
+      t.equal(await t.page.evaluate(() => [...document.querySelectorAll('#screen [data-act="lefty"]')].map((b) => [b.textContent, b.getAttribute('role'), b.dataset.arg])), [['Right-handed', 'radio', 'off'], ['Left-handed', 'radio', 'on']], 'two radios, Right-handed then Left-handed');
+      for (const [w, h, tag] of [[390, 844, 'portrait'], [844, 390, 'landscape']]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.game('scene', 'settings');
+        await click(t, 'lefty', 'off');
+        await t.game('scene', 'game');
+        await t.waitForStable();
+        t.equal(await t.page.evaluate(() => document.body.classList.contains('touch-flip')), false, `${tag}: right-handed has no touch-flip`);
+        const R = await touchBoxes(t);
+        t.expect(R.pad.r < R.w / 2 && R.a.l > R.w / 2 && R.b.r <= R.a.l, `${tag}: right-handed pad left, B then A on the right (${JSON.stringify(R)})`);
+        const pr = await touchProbe(t);
+        t.expect(pr.stick.x > 0.4 && pr.stick.knobDx > 0 && pr.hit && pr.held, `${tag}: right-handed pad and A work (${JSON.stringify(pr)})`);
+        await t.shot(`w4b12-touch-right-${tag}`);
+        await t.game('scene', 'settings');
+        await click(t, 'lefty', 'on');
+        t.equal((await groups(t)).find((x) => x.h === 'Touch layout').on, ['Left-handed'], `${tag}: Left-handed is checked`);
+        await t.game('scene', 'game');
+        await t.waitForStable();
+        t.equal(await t.page.evaluate(() => document.body.classList.contains('touch-flip')), true, `${tag}: left-handed sets body.touch-flip`);
+        const L = await touchBoxes(t);
+        t.log(`${tag} ${w}x${h}: right-handed pad ${R.pad.l}-${R.pad.r}, B ${R.b.l}-${R.b.r}, A ${R.a.l}-${R.a.r}; left-handed pad ${L.pad.l}-${L.pad.r}, A ${L.a.l}-${L.a.r}, B ${L.b.l}-${L.b.r}`);
+        for (const k of ['pad', 'a', 'b']) t.expect(mirrored(R[k], L[k], w), `${tag}: ${k} is the mirror image of its right-handed box (${JSON.stringify(R[k])} -> ${JSON.stringify(L[k])})`);
+        t.expect(L.pad.l > L.w / 2 && L.a.r < L.w / 2 && L.a.r <= L.b.l, `${tag}: left-handed pad right, A then B on the left (A on the outside, its arc mirrored)`);
+        t.equal([await netFlip(t, '#btn-a small'), await netFlip(t, '#btn-b small'), await netFlip(t, '#pad .knob')], [1, 1, 1], `${tag}: the A/B labels and the knob are not mirrored`);
+        const pl = await touchProbe(t);
+        t.expect(pl.stick.x > 0.4 && Math.abs(pl.stick.y) < 0.05 && pl.stick.knobDx > 0, `${tag}: left-handed, sliding right on the pad steers right and the knob follows the finger (${JSON.stringify(pl.stick)})`);
+        t.expect(pl.hit && pl.held, `${tag}: left-handed, a touch on A lands on A and holds Use (${JSON.stringify(pl)})`);
+        await t.checkLayout();
+        await t.shot(`w4b12-touch-left-${tag}`);
+      }
+      t.equal({ lefty: (await t.state()).settings.lefty, stored: (await storedSettings(t))?.lefty }, { lefty: true, stored: true }, 'Left-handed is saved in localStorage');
+      await t.reload();
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      t.equal([(await t.state()).settings.lefty, await t.page.evaluate(() => document.body.classList.contains('touch-flip'))], [true, true], 'after a reload the game is still left-handed');
+      // Settings written before this item (no lefty) load unchanged and right-handed.
+      await t.page.evaluate(() => localStorage.setItem('garvan-settings', JSON.stringify({ text: 1.25, motion: 'reduced', touch: 'on', mute: false, volume: 0.25, music: 'quiet', contrast: false, gfx: 'painted', smartAuto: false, holdRepeat: false })));
+      await t.reload();
+      const old = (await t.state()).settings;
+      t.equal([old.lefty, old.text, old.motion, old.touch, old.volume, old.music, old.smartAuto, await t.page.evaluate(() => document.body.classList.contains('touch-flip'))], [false, 1.25, 'reduced', 'on', 0.25, 'quiet', false, false], 'older settings keep every value and load right-handed');
+      // Storage refusing writes: the switch still works for this visit and nothing throws.
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      await t.page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('blocked'); }; });
+      await t.game('scene', 'settings');
+      await click(t, 'lefty', 'on');
+      t.equal(await t.page.evaluate(() => document.body.classList.contains('touch-flip')), true, 'with storage blocked, Left-handed still applies');
       await t.game('scene', 'game');
       await pageSize(t, 'in play');
     },
