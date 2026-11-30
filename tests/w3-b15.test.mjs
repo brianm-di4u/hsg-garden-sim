@@ -7,7 +7,7 @@
 // W5-S4-03: the energy meter slides by transform over --mo-meter, low energy pulses once, a payout and a finished order bump once. Each test logs the page size against the 706,560-char guard (Decision 171).
 // Every wait is on state (a class, a computed style, a game hook), never on time.
 import { garden, click, useOn } from './helpers.mjs';
-import { PAGE_GUARD, pageChars, pageSize } from './page-guard.mjs';
+import { PAGE_GUARD, GUARD_TEXT, pageChars, pageSize } from './page-guard.mjs';
 
 const bodyCls = (t) => t.page.evaluate(() => ({ reduced: document.body.classList.contains('reduced'), full: document.body.classList.contains('motion-full') }));
 const dur = (t, sel, prop = 'transitionDuration') => t.page.evaluate(([s, p]) => { const el = document.querySelector(s); return el ? getComputedStyle(el)[p] : null; }, [sel, prop]);
@@ -59,7 +59,7 @@ export const tests = [
       await click(t, 'motion', 'auto');
       await waitBody(t, 'reduced', false);
       t.equal(await dur(t, '#screen .btn'), '0.07s', 'Follow system + no preference: full motion');
-      t.log(`page size ${await pageChars(t)} chars (guard 706,560)`);
+      t.log(`page size ${await pageChars(t)} chars (guard ${GUARD_TEXT})`);
     },
   },
   {
@@ -280,12 +280,12 @@ export const tests = [
     },
   },
   {
-    name: 'W3-B15 page size: in play, under the 706,560-char guard (Decision 171)',
+    name: `W3-B15 page size: in play, under the ${GUARD_TEXT}-char guard (Decision 171)`,
     viewports: ['desktop'],
     async run(t) {
       await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 }); // the same state as the w3-b05 page-size log
       const n = await pageSize(t, 'in game');
-      t.expect(n < PAGE_GUARD, `page ${n} < 706,560`);
+      t.expect(n < PAGE_GUARD, `page ${n} < ${GUARD_TEXT}`);
     },
   },
 ];
