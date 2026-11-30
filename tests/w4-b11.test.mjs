@@ -5,7 +5,11 @@
 // Garvan landmark plaques (signs, .panel--plaque) and the story postcards (cards, .panel--postcard) carry brass corner
 // ticks that operational screens do not, and stay at the panel's corners while it scrolls. A header with a Close button
 // rules the full width up to its buttons, like the headers without one.
-import { garden, standBy } from './helpers.mjs';
+// W5-S5-11 (the core built under the page budget): every game minute stamps the zone the keeper stands in (S.zv, saved,
+// [] for older saves); the Journal Map legend counts Explorer stamps n/14 and each visited zone's chip carries the day
+// report's check-mark badge (role=img, "stamped"). Notes shows the tour-bonus steps (15/30/42) as three pips with an
+// accessible name. While Help is open, a key held down lights every key chip that names it, and letting go clears it.
+import { garden, standBy, contrastReport } from './helpers.mjs';
 
 const STATIC = /max-width|display:\s*grid|justify-content|margin-top|gap:/;
 // Panel facts: classes, computed max-width in rem, inline static styles left in #screen, header rule geometry.
@@ -126,6 +130,94 @@ export const tests = [
       t.expect(allTicks(k) && bg === 4, `high contrast: ticks kept on its 2 gradient layers (2 tick layers + fade + shadow = 4 gradients) (${bg})`);
       await t.page.evaluate(() => document.body.classList.remove('hc'));
       await t.checkLayout();
+    },
+  },
+  {
+    name: "W5-S5-11: Explorer stamps: the keeper's zone is stamped each game minute, saved, counted n/14 on the Map and badged on its chip",
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      const zv = () => t.page.evaluate(() => [...(window.__gwApp.gm.S.zv || [])]);
+      t.equal(await zv(), [], 'a new game starts with no stamps');
+      const tpm = (await t.state()).ticksPerMin;
+      await t.game('step', tpm);
+      const z0 = (await t.state()).zone;
+      t.equal(await zv(), [z0], `one game minute stamps the zone the keeper stands in (${z0})`);
+      await t.game('step', tpm * 3);
+      t.equal(await zv(), [z0], 'standing still adds no second stamp');
+      await t.game('act', 'goto', 'chapelFront');
+      await t.game('step', tpm);
+      const z1 = (await t.state()).zone;
+      t.expect(z1 !== z0, `chapelFront is another zone (${z1})`);
+      t.equal(await zv(), [z0, z1], 'walking into a new zone stamps it');
+      await t.game('scene', 'journal'); await t.waitIdle();
+      await t.page.click('[data-act="jtab"][data-arg="map"]'); await t.waitIdle();
+      const m = await t.page.evaluate(() => ({ leg: document.querySelector('#screen .map-leg')?.textContent || '',
+        chips: [...document.querySelectorAll('#screen .map-zbtn')].map((b) => ({ z: b.dataset.arg, stamp: !!b.querySelector('.sb.ok[role="img"][aria-label="stamped"]') })) }));
+      t.expect(/✓ Explorer stamps 2\/14/.test(m.leg), `the map legend counts 2/14 Explorer stamps (${m.leg})`);
+      t.equal(m.chips.length, 14, '14 zone chips');
+      t.equal(m.chips.filter((c) => c.stamp).map((c) => c.z).sort(), [z0, z1].sort(), 'exactly the two visited zone chips carry the stamp badge');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'the stamped Map tab passes WCAG contrast');
+      await t.shot('w5-s5-11-map-stamps');
+      await t.checkLayout();
+      await t.game('scene', 'game');
+      // Saved and loaded; an older save without zv loads with no stamps and starts stamping.
+      await t.game('act', 'save');
+      const raw = await t.game('act', 'rawSave');
+      t.expect(JSON.parse(raw).state.zv?.length === 2, 'the save holds the stamps');
+      // Load and pause in one page task, so no real-time minute runs before the read.
+      const load = (r) => t.page.evaluate((r) => { const ok = window.__game.act('loadRaw', r); window.__game.pause(); return { ok, zv: [...(window.__gwApp.gm.S.zv || ['missing'])] }; }, r);
+      t.equal(await load(raw), { ok: true, zv: [z0, z1] }, 'the save loads with its stamps');
+      const old = JSON.parse(raw); delete old.state.zv;
+      t.equal(await load(JSON.stringify(old)), { ok: true, zv: [] }, 'an older save without stamps loads with none');
+      await t.game('step', tpm);
+      t.equal((await zv()).length, 1, 'and stamps on its next game minute');
+    },
+  },
+  {
+    name: 'W5-S5-11: Notes shows the 15/30/42 tour-bonus steps as named pips',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      const ids = await t.page.evaluate(() => FACTS.facts.map((f) => f.id));
+      t.equal(ids.length, 42, 'data/facts.json holds 42 verified notes');
+      for (const [n, k, pips] of [[0, 0, '◇◇◇'], [15, 1, '◆◇◇'], [29, 1, '◆◇◇'], [30, 2, '◆◆◇'], [42, 3, '◆◆◆']]) {
+        await t.page.evaluate((a) => { window.__gwApp.gm.S.almanac = a; }, ids.slice(0, n));
+        await t.game('scene', 'journal'); await t.page.click('[data-act="jtab"][data-arg="notes"]'); await t.waitIdle();
+        const p = await t.page.evaluate(() => { const e = document.querySelector('#jpanel-notes [role="img"][aria-label$="tour bonus steps"]'); return e ? { name: e.getAttribute('aria-label'), txt: e.textContent } : null; });
+        t.equal(p, { name: `${k} of 3 tour bonus steps`, txt: pips }, `${n} notes: ${pips}`);
+        await t.game('scene', 'game');
+      }
+    },
+  },
+  {
+    name: 'W5-S5-11: while Help is open, a held key lights its key chips and letting go clears them',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      await t.game('scene', 'help'); await t.waitIdle();
+      const lit = () => t.page.evaluate(() => [...document.querySelectorAll('#screen .kbd.lit')].map((k) => k.textContent));
+      t.equal(await lit(), [], 'no chip is lit at first');
+      await t.page.keyboard.down('w');
+      const w = await lit();
+      t.expect(w.length >= 1 && w.every((x) => x === 'W'), `holding W lights the W chip(s) (${w})`);
+      const look = await t.page.evaluate(() => { const k = document.querySelector('#screen .kbd.lit'), cs = getComputedStyle(k); return { bg: cs.backgroundColor, anim: cs.animationName }; });
+      t.expect(look.bg !== 'rgba(0, 0, 0, 0)', `the lit chip is filled (${look.bg})`);
+      t.equal(look.anim, 'none', 'no animation on the lit chip (reduced-motion safe)');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Help with a lit chip passes WCAG contrast');
+      await t.shot('w5-s5-11-help-lit-w');
+      await t.page.keyboard.up('w');
+      t.equal(await lit(), [], 'letting go of W clears it');
+      await t.page.keyboard.down('1');
+      t.equal(await lit(), ['1'], 'holding 1 lights the hotbar 1 chip');
+      await t.page.keyboard.up('1');
+      await t.page.keyboard.down('ArrowDown');
+      t.expect((await lit()).length >= 1, 'a second binding (ArrowDown) lights its chip too');
+      await t.page.keyboard.up('ArrowDown');
+      t.equal((await t.state()).modal, 'help', 'Help stays open');
+      await t.game('scene', 'settings'); await t.waitIdle();
+      await t.page.keyboard.down('w');
+      t.equal(await lit(), [], 'Settings lights no chip');
+      await t.page.keyboard.up('w');
     },
   },
 ];
