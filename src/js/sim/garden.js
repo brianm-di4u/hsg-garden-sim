@@ -78,7 +78,7 @@ if(id==='straw'){if(g!==G.BED){toast(gm,'Pine straw goes on the planting beds.')
 if(S.day-(S.mulch[k]??-999)<20){toast(gm,'That bed was mulched recently.');return{none:true}}
 if(!spend(gm,'place'))return{none:true};S.mulch[k]=S.day;record('mulch',z.id,1);touchStats(gm);return{used:true,fx:'straw'}}
 if(id.startsWith('bulb:')){if(!bed){toast(gm,'Tulips go in the display beds (the marked string-line beds).');return{none:true}}
-if(!D.inWindow([D.yd('wi',1),D.yd('wi',19)],d)){toast(gm,'Tulips are planted in December and January, while the garden is closed.','warn');return{none:true}}
+if(!D.inEvent('tulipPlanting',d)){toast(gm,'Tulips are planted in January, while the garden is closed.','warn');return{none:true}}
 if(S.beds[k]){toast(gm,'Something is already planted there.');return{none:true}}
 if(S.weeds[k]){toast(gm,'Weed the bed first.');return{none:true}}
 if(!spend(gm,'trowel'))return{none:true};const c=id.slice(5),yr=yearNo(S),want=tulipDesign(bed,x,y,yr);S.beds[k]={p:'tulip',c,ok:c===want};S.stats.bulbs++;if(c===want){S.bulbCredited=S.bulbCredited||{};S.bulbCreditedDay=S.bulbCreditedDay||{};if(S.bulbCredited[k]!==yr){S.bulbCredited[k]=yr;S.bulbCreditedDay[k]=S.day;record('plantBulbs',z.id,1)}}else{toast(gm,`That tile is marked for ${want} in this year's design. Use the trowel to lift it.`,'warn')}
