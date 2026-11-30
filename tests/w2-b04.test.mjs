@@ -336,7 +336,9 @@ export const tests = [
       t.expect(visRes.d24 > visRes.d16, `visitors use 24 distinct buckets rather than collapsing at %16 (d16=${visRes.d16}, d24=${visRes.d24})`);
       t.equal(visRes.d48, visRes.d24, `visitor IDs 24..47 reuse the 24 modulo buckets with 0 extra cache growth (d24=${visRes.d24}, d48=${visRes.d48})`);
 
-      // 5) Particle pool hard-capped at 160 with FIFO eviction.
+      // 5) Particle pool hard-capped at 160 with FIFO eviction. W3-B11 (W4-S3-03) splits the 160 slots into tier budgets
+      //    (48 ambient / 80 action / 32 urgent); can bursts and hearts are both Tier 2, so this flood now stops at 80
+      //    (tests/w3-b11.test.mjs fills every tier to its cap and the whole pool to 160).
       const partRes = await t.page.evaluate(() => {
         const sc = window.__gwScene;
         const prevReduced = sc.R.reduced;
@@ -354,10 +356,10 @@ export const tests = [
         return { cap: sc.PARTICLE_CAP, afterWater, afterHearts, tailIsHeart, stateCount };
       });
       t.equal(partRes.cap, 160, 'PARTICLE_CAP exported as 160');
-      t.equal(partRes.afterWater, 160, `addFx water burst capped at 160 (got ${partRes.afterWater})`);
-      t.equal(partRes.afterHearts, 160, `addHearts respects 160 particle cap (got ${partRes.afterHearts})`);
+      t.equal(partRes.afterWater, 80, `addFx water burst capped at the Tier 2 budget of 80 (got ${partRes.afterWater})`);
+      t.equal(partRes.afterHearts, 80, `addHearts respects the Tier 2 budget of 80 (got ${partRes.afterHearts})`);
       t.equal(partRes.tailIsHeart, true, 'FIFO eviction keeps newest particles when cap is reached');
-      t.equal(partRes.stateCount, 160, 'compact().particles reports capped count 160');
+      t.equal(partRes.stateCount, 80, 'compact().particles reports the capped active count (80)');
     },
   },
 ];
