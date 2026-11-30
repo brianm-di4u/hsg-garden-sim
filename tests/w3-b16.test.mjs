@@ -196,4 +196,55 @@ export const tests = [
       t.equal(res.swathZ.sort(), [1, 2], 'the Tier 3 swath and hose fan rings use the same curves');
     },
   },
+  {
+    name: 'Ruling 7 part 2 (W5-S3-05): Journal tabs are one sideways-scrolling row on phones and short screens; the selected tab scrolls into view',
+    viewports: ['mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const geo = () => t.page.evaluate(() => {
+        const s = document.querySelector('#screen [role=tablist][aria-label="Journal sections"]'), o = s.querySelector('[aria-selected=true]');
+        const a = o.getBoundingClientRect(), b = s.getBoundingClientRect(), tops = new Set([...s.children].map((x) => Math.round(x.getBoundingClientRect().top)));
+        return { rows: tops.size, h: Math.round(b.height), ox: getComputedStyle(s).overflowX, sw: s.scrollWidth, cw: s.clientWidth, sel: o.id, seen: a.left >= b.left - 0.5 && a.right <= b.right + 0.5, sl: Math.round(s.scrollLeft) };
+      });
+      const seen = (id) => t.page.waitForFunction((id) => {
+        const s = document.querySelector('#screen [role=tablist]'), o = document.getElementById(id);
+        if (!s || !o || o.getAttribute('aria-selected') !== 'true') return false;
+        const a = o.getBoundingClientRect(), b = s.getBoundingClientRect();
+        return a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
+      }, id, { timeout: 3000 }).then(() => true, () => false);
+      for (const [w, h] of [[390, 844], [320, 568], [844, 390]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.page.evaluate(() => { window.__gwApp.ui.jTab = 'notes'; });
+        await t.game('scene', 'journal');
+        await t.waitFrames(2);
+        const g = await geo();
+        t.equal(g.rows, 1, `${w}x${h} the 7 Journal tabs sit on one row (${JSON.stringify(g)})`);
+        t.expect(g.ox === 'auto' && g.h <= 60, `${w}x${h} the strip scrolls sideways and stays one tab high (${JSON.stringify(g)})`);
+        if (w < 700) t.expect(g.sw > g.cw, `${w}x${h} the row is wider than the panel, so it scrolls (${g.sw} > ${g.cw})`);
+        t.expect(await seen('jtab-notes'), `${w}x${h} opening the Journal on Notes shows the Notes tab in full`);
+        await t.checkLayout();
+        await t.shot(`w3-b16-journal-tabs-${w}x${h}`);
+        // Keyboard: Home selects Orders at the far left, End goes back to Notes at the far right.
+        await t.page.focus('#jtab-notes');
+        await t.page.keyboard.press('Home');
+        t.expect(await seen('jtab-orders'), `${w}x${h} Home selects Orders and scrolls it into view`);
+        await t.page.keyboard.press('End');
+        t.expect(await seen('jtab-notes'), `${w}x${h} End selects Notes and scrolls it into view`);
+        // A click on a tab scrolls it in too.
+        await t.page.click('#jtab-orders');
+        t.expect(await seen('jtab-orders'), `${w}x${h} clicking Orders keeps it in view`);
+        // Reduced motion: the strip jumps there at once (no smooth scroll), so the tab is in view right after the press.
+        await t.page.emulateMedia({ reducedMotion: 'reduce' });
+        await t.page.waitForFunction(() => document.body.classList.contains('reduced'));
+        await t.page.focus('#jtab-orders');
+        await t.page.keyboard.press('End');
+        const r = await t.page.evaluate(() => { const s = document.querySelector('#screen [role=tablist]'), o = document.getElementById('jtab-notes'); const a = o.getBoundingClientRect(), b = s.getBoundingClientRect(); return { seen: a.left >= b.left - 0.5 && a.right <= b.right + 0.5, sb: getComputedStyle(s).scrollBehavior }; });
+        t.expect(r.seen, `${w}x${h} reduced motion: Notes is in view straight after End, with no smooth scroll (${JSON.stringify(r)})`);
+        await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+        await t.page.waitForFunction(() => !document.body.classList.contains('reduced'));
+        await t.game('act', 'closeAll');
+      }
+      await t.page.setViewportSize({ width: 390, height: 844 });
+    },
+  },
 ];
