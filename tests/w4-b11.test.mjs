@@ -127,7 +127,7 @@ export const tests = [
       await t.page.evaluate(() => document.body.classList.add('hc'));
       k = await ticks(t);
       const bg = await t.page.evaluate(() => (getComputedStyle(document.querySelector('#screen .panel')).backgroundImage.match(/gradient\(/g) || []).length);
-      t.expect(allTicks(k) && bg === 4, `high contrast: ticks kept on its 2 gradient layers (2 tick layers + fade + shadow = 4 gradients) (${bg})`);
+      t.expect(allTicks(k) && bg === 6, `high contrast: ticks kept (4 corner tick layers + fade + shadow = 6 gradients) (${bg})`);
       await t.page.evaluate(() => document.body.classList.remove('hc'));
       await t.checkLayout();
     },
