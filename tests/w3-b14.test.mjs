@@ -1,11 +1,12 @@
 // Wave 3 Batch W3-B14 regression tests (WF-5 input_accessibility): W5-P-N03 safe key rebinding (bare modifiers and
 // Tab refused, a stolen sole key swaps instead of doubling up, Reset and toggles disarm a pending rebind) and
-// keyboard activation of the touch A/B buttons. Each test logs the page size against the 665,600-char guard (ruling 6).
-import { garden, click } from './helpers.mjs';
+// keyboard activation of the touch A/B buttons. W5-S5-04: measured AAA high-contrast tokens and a solid #ffd54f reticle,
+// #sr as the only polite live region plus an assertive #sr-alert, debounced hotbar/zone announcements and the N mute hotkey. Each test logs the page size against the 665,600-char guard (ruling 6).
+import { garden, click, yd } from './helpers.mjs';
 
 const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
 const rebinding = (t) => t.page.evaluate(() => window.__gwApp.ui.rebinding);
-const DEF = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'KeyB'], journal: ['KeyL'], map: ['KeyM'], pause: ['Escape'] };
+const DEF = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], use: ['Space', 'KeyJ'], talk: ['KeyE', 'KeyK'], eat: ['KeyF'], prev: ['KeyQ'], next: ['KeyR'], inv: ['KeyI', 'KeyB'], journal: ['KeyL'], map: ['KeyM'], pause: ['Escape'], mute: ['KeyN'] };
 
 export const tests = [
   {
@@ -61,7 +62,7 @@ export const tests = [
       await t.page.keyboard.press('KeyZ');
       t.equal((await t.state()).settings.keys.eat, ['KeyF'], 'a key pressed after the toggle binds nothing');
       await click(t, 'contrast', 'off');
-      await t.game('act', 'closeAll');
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
       t.log(`outerHTML chars in game: ${await pageChars(t)} (${665600 - (await pageChars(t))} left under 665,600)`);
     },
   },
@@ -90,6 +91,129 @@ export const tests = [
       await t.game('act', 'closeAll');
       await t.game('scene', 'settings');
       await click(t, 'touch', 'auto');
+    },
+  },
+  {
+    name: 'W5-S5-04: body.hc tokens measure AAA contrast in the page, disabled text >= 5.8:1, and the reticle turns solid #ffd54f',
+    viewports: ['desktop'],
+    async run(t) {
+      await t.page.evaluate(() => localStorage.removeItem('garvan-save'));
+      await t.reload();
+      await t.page.click('[data-act="open"][data-arg="settings"]');
+      await click(t, 'contrast', 'on');
+      await t.page.click('#screen [data-act="close"]');
+      t.equal((await t.state()).modal, 'title', 'back on the Title in high contrast');
+      const m = await t.page.evaluate(() => {
+        const rgb = (c) => { const x = document.createElement('i'); x.style.color = c; document.body.append(x); const v = getComputedStyle(x).color.match(/[\d.]+/g).map(Number); x.remove(); return v; };
+        const L = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const cr = (a, b) => { const [x, y] = [L(a), L(b)].sort((p, q) => q - p); return +((x + 0.05) / (y + 0.05)).toFixed(2); };
+        const tok = (n) => rgb(getComputedStyle(document.body).getPropertyValue(n).trim());
+        const bg = tok('--ui-bg');
+        const out = { hc: document.body.classList.contains('hc') };
+        for (const n of ['--ui-fg', '--ui-muted', '--ui-accent', '--ui-focus', '--ui-border']) out[n] = cr(tok(n), bg);
+        document.body.classList.remove('hc');
+        const bg0 = tok('--ui-bg');
+        out.std = Object.fromEntries(['--ui-fg', '--ui-muted', '--ui-accent', '--ui-focus', '--ui-border'].map((n) => [n, cr(tok(n), bg0)]));
+        document.body.classList.add('hc');
+        const dis = document.querySelector('#screen .btn[disabled]');
+        let el = dis, back = null;
+        while (el && !back) { const c = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.map(Number); if (c && (c.length < 4 || c[3] === 1)) back = c.slice(0, 3); el = el.parentElement; }
+        out.disabledText = dis ? dis.textContent.trim() : null;
+        out.disabled = dis && back ? cr(getComputedStyle(dis).color.match(/[\d.]+/g).map(Number).slice(0, 3), back) : 0;
+        out.disabledOpacity = dis ? +getComputedStyle(dis).opacity : 0;
+        return out;
+      });
+      t.equal(m.hc, true, 'body.hc is on');
+      for (const n of ['--ui-fg', '--ui-muted', '--ui-accent', '--ui-focus']) t.expect(m[n] >= 7, `${n} on --ui-bg is ${m[n]}:1 (AAA >= 7)`);
+      for (const n of ['--ui-fg', '--ui-muted', '--ui-accent', '--ui-border']) t.expect(m[n] > m.std[n], `high contrast raises ${n} from ${m.std[n]}:1 to ${m[n]}:1`);
+      t.expect(m['--ui-border'] >= 4.5, `--ui-border on --ui-bg is ${m['--ui-border']}:1`);
+      t.equal([m.disabledText, m.disabledOpacity], ['Continue', 1], 'the disabled Title Continue is drawn at full opacity');
+      t.expect(m.disabled >= 5.8, `disabled Continue text measures ${m.disabled}:1 (>= 5.8)`);
+      t.log(`hc ratios: ${JSON.stringify(m)}`);
+
+      // Reticle: solid #ffd54f, about 3 px wide, in high contrast; translucent parchment otherwise.
+      await garden(t, { seed: 7, day: yd('sp', 6), at: 'gate', time: 700 });
+      const ret = () => t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene, pl = gm.S.player;
+        pl.x = 89.5; pl.y = 53.9; pl.face = 'up'; sc.R.hover = { x: 89, y: 52 }; sc.snapCamera(gm);
+        window.__game.act('render');
+        const u = sc.R.u, ctx = sc.R.canvas.getContext('2d');
+        const px = Math.round((89.07 - sc.R.cam.x) * u), py = Math.round((52.4 - sc.R.cam.y) * u);
+        const d = ctx.getImageData(px - 8, py, 17, 1).data;
+        let yellow = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] >= 235 && d[i + 1] >= 195 && d[i + 1] <= 230 && d[i + 2] <= 120) yellow++;
+        return { yellow, hcFlag: !!sc.R.hc };
+      });
+      const on = await ret();
+      t.expect(on.hcFlag && on.yellow >= 2 && on.yellow <= 6, `high-contrast reticle arm is solid #ffd54f, ${on.yellow} px wide`);
+      await t.shot('w3-b14-hc-reticle');
+      await t.page.evaluate(() => { window.__gwScene.R.hover = null; });
+      await t.game('scene', 'settings');
+      await click(t, 'contrast', 'off');
+      await t.game('act', 'closeAll');
+      const off = await ret();
+      t.equal([off.hcFlag, off.yellow], [false, 0], 'standard reticle keeps its parchment stroke');
+      await t.page.evaluate(() => { window.__gwScene.R.hover = null; });
+    },
+  },
+  {
+    name: 'W5-S5-04: #sr is the only polite region; warnings, low energy and hard freeze go to assertive #sr-alert; hotbar/zone changes are announced once (debounced); N mutes',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const live = await t.page.evaluate(() => ({
+        regions: [...document.querySelectorAll('[aria-live]')].map((e) => [e.id, e.getAttribute('aria-live')]),
+        toasts: [document.getElementById('toasts').getAttribute('aria-live'), document.getElementById('toasts').getAttribute('role')],
+      }));
+      t.equal(live.regions, [['sr', 'polite'], ['sr-alert', 'assertive']], '#sr is the only polite region; #sr-alert is assertive');
+      t.equal(live.toasts, [null, null], '#toasts is not a live region');
+      const alertText = () => t.page.evaluate(() => document.getElementById('sr-alert').textContent);
+
+      await t.game('act', 'toast', 'Order done: test');
+      t.equal((await t.state()).srText, 'Order done: test', 'an info toast is spoken politely');
+      await t.game('act', 'toast', 'Your pack is full.', 'warn');
+      t.equal([await alertText(), (await t.state()).srText], ['Your pack is full.', 'Order done: test'], 'a warning goes to #sr-alert only');
+      await t.game('setState', { energy: 10 });
+      await t.game('step', 1);
+      t.equal(await alertText(), 'Energy low.', 'low energy is an assertive alert');
+      await t.game('setState', { energy: 100, freezeTonight: true });
+      await t.game('step', 1);
+      t.equal(await alertText(), 'Hard freeze tonight.', 'a hard-freeze night is an assertive alert');
+      await t.game('setState', { freezeTonight: false });
+      await t.game('step', 1);
+
+      // Hotbar: two quick slot changes give one announcement, of the final tool.
+      await t.page.evaluate(() => { window.__srLog = []; new MutationObserver(() => window.__srLog.push(document.getElementById('sr').textContent)).observe(document.getElementById('sr'), { childList: true, characterData: true, subtree: true }); });
+      const names = await t.page.evaluate(() => [...document.querySelectorAll('#hotbar .slot')].map((b) => b.getAttribute('aria-label').replace(/^Slot \d+: /, '').replace(/ \(selected\)$/, '').replace(/ ×\d+$/, '')));
+      await t.page.evaluate(() => { const S = window.__gwApp.gm.S; S.sel = 1; window.__game.act('render'); S.sel = 2; window.__game.act('render'); });
+      await t.page.waitForFunction((n) => document.getElementById('sr').textContent === n, names[2], { timeout: 3000 });
+      const log1 = await t.page.evaluate(() => window.__srLog.filter(Boolean));
+      t.equal(log1, [names[2]], `one announcement for the final slot (${names[2]}), none for ${names[1]}`);
+
+      // Zone: walking into another zone announces its name.
+      const z0 = (await t.state()).zone;
+      const spot = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, p = gm.S.player, zi = gm.world.zone[Math.floor(p.y - 0.1) * 120 + Math.floor(p.x)];
+        for (let y = 5; y < 85; y++) for (let x = 5; x < 115; x++) {
+          if (gm.world.zone[y * 120 + x] === zi || window.__game.act('blocked', x, y)) continue;
+          window.__game.act('teleport', x, y, 'down');
+          return { x, y };
+        }
+        return null;
+      });
+      t.expect(!!spot, `found a walkable tile outside ${z0}`);
+      await t.game('step', 1);
+      const zname = await t.page.evaluate(() => document.querySelector('#h-quest .zone').textContent);
+      await t.page.waitForFunction((n) => document.getElementById('sr').textContent === n, zname, { timeout: 3000 });
+      t.expect(true, `zone change announced: ${zname}`);
+
+      // N mutes and unmutes in one press each.
+      t.equal((await t.state()).settings.mute, false, 'sound starts on');
+      await t.page.keyboard.press('KeyN');
+      let s = await t.state();
+      t.equal([s.settings.mute, s.srText], [true, 'Sound: Muted'], 'N mutes and says so');
+      await t.page.keyboard.press('KeyN');
+      t.equal((await t.state()).settings.mute, false, 'N unmutes');
     },
   },
 ];
