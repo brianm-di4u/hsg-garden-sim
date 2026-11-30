@@ -1,7 +1,9 @@
 // Wave 3 Batch W3-B15 regression tests (WF-5 ui_mograph). W5-S4-04: body.reduced follows Settings Motion and the OS
 // prefers-reduced-motion query (live), Motion = Full overrides the OS, and every CSS transition/animation is zero under
 // reduced motion (also before boot, through the @media rule). W5-S4-01: motion tokens on :root, pressed detents on
-// buttons/tabs/slots (zero-duration under reduced), the selected hotbar slot lifts 2px, and the touch pad no longer dims to .5 while focused. Each test logs the page size against the 665,600-char guard (ruling 6).
+// buttons/tabs/slots (zero-duration under reduced), the selected hotbar slot lifts 2px, and the touch pad no longer dims to .5 while focused.
+// W5-S4-02: refreshModal() patches the open panel in place (same .panel, scrollTop, focused control); toasts enter from their
+// lane (150 ms), bump 110 ms on a repeat and fade 180 ms before removal, all instant under reduced motion. Each test logs the page size against the 665,600-char guard (ruling 6).
 // Every wait is on state (a class, a computed style, a game hook), never on time.
 import { garden, click } from './helpers.mjs';
 
@@ -110,6 +112,107 @@ export const tests = [
       await t.page.evaluate(() => document.activeElement.blur());
       const dim = await t.page.waitForFunction(() => getComputedStyle(document.getElementById('pad')).opacity === '0.6', null, { timeout: 3000 }).then(() => true, () => false);
       t.expect(dim, 'pad rests at .6 when the touch controls are idle');
+    },
+  },
+  {
+    name: 'W5-S4-02: in-modal clicks patch the open panel (same .panel node, scrollTop and focused control survive refreshModal)',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      // Settings: scroll part-way, activate a mid-panel control by keyboard (no click-scroll), and compare.
+      await t.game('scene', 'settings');
+      const keyAct = async (act, arg) => {
+        const before = await t.page.evaluate(([a, g]) => {
+          const p = document.querySelector('#screen .panel'); p.__w3b15 = 1;
+          const b = document.querySelector(`#screen [data-act="${a}"][data-arg="${g}"]`);
+          p.scrollTop += b.getBoundingClientRect().top - p.getBoundingClientRect().top - p.clientHeight / 2;
+          b.focus({ preventScroll: true });
+          return { top: p.scrollTop, max: p.scrollHeight - p.clientHeight };
+        }, [act, arg]);
+        await t.page.keyboard.press('Enter');
+        const after = await t.page.evaluate(() => {
+          const p = document.querySelector('#screen .panel'), a = document.activeElement;
+          return { same: !!p && p.__w3b15 === 1, top: p ? p.scrollTop : -1, act: a?.dataset?.act ?? null, arg: a?.dataset?.arg ?? null };
+        });
+        return { before, after };
+      };
+      // Smart tool auto-use sits low in Settings, so the panel has to be scrolled to reach it (it is On by default).
+      let r = await keyAct('smartAuto', 'on');
+      t.log(`Settings scroll ${r.before.top} of ${r.before.max}`);
+      t.expect(r.before.top > 40, `Settings: the panel was scrolled before the click (${r.before.top})`);
+      t.equal(r.after.same, true, 'Settings: the .panel element stays mounted through refreshModal');
+      t.expect(Math.abs(r.after.top - r.before.top) <= 1, `Settings: scrollTop survives (${r.before.top} -> ${r.after.top} of ${r.before.max})`);
+      t.equal({ act: r.after.act, arg: r.after.arg }, { act: 'smartAuto', arg: 'on' }, 'Settings: focus stays on the control that was used');
+      r = await keyAct('text', '1.25');
+      t.equal((await t.state()).settings.text, 1.25, 'Enter on Text 150% applied the setting (refreshModal ran)');
+      t.equal(r.after.same, true, 'Settings: the .panel element stays mounted through refreshModal');
+      t.expect(Math.abs(r.after.top - r.before.top) <= 1, `Settings: scrollTop survives (${r.before.top} -> ${r.after.top} of ${r.before.max})`);
+      t.equal({ act: r.after.act, arg: r.after.arg }, { act: 'text', arg: '1.25' }, 'Settings: focus stays on the control that was used');
+      r = await keyAct('text', '1');
+      t.equal({ same: r.after.same, act: r.after.act, arg: r.after.arg }, { same: true, act: 'text', arg: '1' }, 'Settings: back to 100% in place');
+      await t.game('act', 'closeAll');
+
+      // Journal: switching tabs patches the same panel and keeps focus on the chosen tab.
+      await t.game('scene', 'journal');
+      r = await keyAct('jtab', 'year');
+      t.equal({ same: r.after.same, act: r.after.act, arg: r.after.arg }, { same: true, act: 'jtab', arg: 'year' }, 'Journal: tab switch keeps the panel and focus on the Year tab');
+      t.equal(await t.page.evaluate(() => document.querySelector('#screen [data-act="jtab"][data-arg="year"]').getAttribute('aria-selected')), 'true', 'Journal: the Year tab is now selected');
+      await t.game('act', 'closeAll');
+    },
+  },
+  {
+    name: 'W5-S4-02: toasts enter from their lane, bump on a repeat and dissolve before removal; instant under reduced motion',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const info = () => t.page.evaluate(() => {
+        const el = document.querySelector('#toasts .toast:not(.out)');
+        if (!el) return null;
+        const an = el.getAnimations().map((a) => ({ name: a.animationName || 'waapi', ms: a.effect.getTiming().duration }));
+        return { tin: getComputedStyle(el).getPropertyValue('--tin').trim(), an, text: el.textContent };
+      });
+      const clear = () => t.page.evaluate(() => { document.getElementById('toasts').innerHTML = ''; });
+
+      // In play on desktop the lane is at the bottom: the toast rises 8px into place over --mo-card.
+      await clear();
+      await t.game('act', 'toast', 'Bed mulched neatly.', 'good');
+      let i = await info();
+      t.equal(i.tin, '8px', 'desktop bottom lane: toast enters from below');
+      t.expect(i.an.some((a) => a.name === 'tin' && a.ms === 150), `entrance animation tin runs 150 ms (${JSON.stringify(i.an)})`);
+      // A repeat bumps the same toast once (110 ms), no new element.
+      await t.game('act', 'toast', 'Bed mulched neatly.', 'good');
+      i = await info();
+      t.expect(/×2/.test(i.text) && i.an.some((a) => a.name === 'waapi' && a.ms === 110), `repeat ×2 bumps for 110 ms (${JSON.stringify(i.an)})`);
+      t.equal(await t.page.evaluate(() => document.querySelectorAll('#toasts .toast').length), 1, 'the repeat reuses the toast');
+
+      // Over a modal the lane is at the top: the toast drops in from above.
+      await t.game('scene', 'pause');
+      await clear();
+      await t.game('act', 'toast', 'Game saved.', 'good');
+      t.equal((await info()).tin, '-8px', 'top lane over a modal: toast enters from above');
+      await t.game('act', 'closeAll');
+
+      // Expiry: the toast fades (opacity transition) and only then leaves the DOM. Wait on state.
+      await clear();
+      await t.game('act', 'toast', 'Morning breeze across the lake.', 'info');
+      const out = await t.page.waitForFunction(() => { const e = document.querySelector('#toasts .toast'); return e && e.classList.contains('out') ? getComputedStyle(e).transitionDuration : false; }, null, { timeout: 6000, polling: 20 }).then((h) => h.jsonValue(), () => null);
+      t.equal(out, '0.18s', 'expiring toast takes .out and fades over 180 ms');
+      const gone = await t.page.waitForFunction(() => !document.querySelector('#toasts .toast'), null, { timeout: 3000 }).then(() => true, () => false);
+      t.expect(gone, 'the faded toast is removed');
+
+      // Reduced motion: no entrance, no bump, and the dissolve is instant.
+      await t.game('scene', 'settings');
+      await click(t, 'motion', 'reduced');
+      await waitBody(t, 'reduced', true);
+      await t.game('act', 'closeAll');
+      await clear();
+      await t.game('act', 'toast', 'Frost warning', 'warn');
+      await t.game('act', 'toast', 'Frost warning', 'warn');
+      i = await info();
+      t.equal(i.an, [], 'reduced motion: the toast appears and repeats without any animation');
+      t.expect(/×2/.test(i.text), 'reduced motion: the repeat count still shows');
+      const rOut = await t.page.waitForFunction(() => { const e = document.querySelector('#toasts .toast'); return e && e.classList.contains('out') ? getComputedStyle(e).transitionDuration : false; }, null, { timeout: 6000, polling: 20 }).then((h) => h.jsonValue(), () => null);
+      t.equal(rOut, '0s', 'reduced motion: the expiring toast disappears at once');
     },
   },
 ];
