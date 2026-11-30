@@ -143,4 +143,17 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W2-S5-15 guard: only the four active font families ship (no IM Fell English, Righteous or Alegreya)',
+    node: true,
+    async run(t) {
+      const css = fs.readFileSync(path.join(ROOT, 'assets', 'fonts.css'), 'utf8');
+      const fams = [...new Set([...css.matchAll(/font-family:"([^"]+)"/g)].map((m) => m[1]))].sort();
+      t.equal(fams, ['Josefin Sans', 'Nunito Sans', 'Outfit', 'Playfair Display'], 'fonts.css bundles exactly the four active families');
+      const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+      t.expect(!/IM Fell|Righteous|Alegreya/.test(html), 'the built page names no legacy farm-sim font');
+      const tool = fs.readFileSync(path.join(ROOT, 'tools', 'check-file-url.mjs'), 'utf8');
+      t.expect(/4 families/.test(tool) && !/IM Fell|Righteous|Alegreya/.test(tool), 'tools/check-file-url.mjs checks the four active families only');
+    },
+  },
 ];
