@@ -128,4 +128,19 @@ export const tests = [
       t.expect(dE(hc, ruth.shirt) >= 40, `a new game's cap ${hc} is not Ruth's green (ΔE76 ${dE(hc, ruth.shirt).toFixed(1)})`);
     },
   },
+  {
+    name: 'W2-S5-14 guard: the HUD buttons carry no OS emoji and keep their accessible names',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 5, at: 'gate', time: 720 });
+      await t.waitForStable();
+      const btns = await t.page.evaluate(() => [...document.querySelectorAll('#hud .hbtn')].map((b) => ({ text: b.textContent, name: b.getAttribute('aria-label'), title: b.title, svg: !!b.querySelector('svg[aria-hidden="true"]') })));
+      t.equal(btns.length, 3, 'three HUD buttons (Journal, Pack, Menu)');
+      for (const b of btns) {
+        t.expect(!/\p{Extended_Pictographic}|☰/u.test(b.text), `HUD button "${b.name}" has no OS emoji (text "${b.text}")`);
+        t.expect(b.svg, `HUD button "${b.name}" draws its icon as a hidden inline SVG`);
+        t.expect(!!b.name && !!b.title, `HUD button keeps its accessible name "${b.name}" and title "${b.title}"`);
+      }
+    },
+  },
 ];
