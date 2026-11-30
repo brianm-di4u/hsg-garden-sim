@@ -143,7 +143,7 @@ export const tests = [
       });
       t.equal(fontAudit.ok, fontAudit.total, `all ${fontAudit.total} active font faces available over file://`);
       t.equal(fontAudit.legacy.length, 0, `legacy farm-sim fonts pruned from bundle (${fontAudit.legacy.join(', ')})`);
-      t.expect(fontAudit.bytes < 625 * 1024, `index.html pruned to ${(fontAudit.bytes / 1024).toFixed(1)} KB (< 625 KB, Owner Decision 161)`);
+      t.expect(fontAudit.bytes < 650 * 1024, `index.html pruned to ${(fontAudit.bytes / 1024).toFixed(1)} KB (< 650 KB, Owner Decision 168)`);
       t.equal(fontAudit.hDateWeight, '600', 'HUD .h-date uses Outfit weight 600 (not faux-bold 700)');
       t.expect(/Outfit/.test(fontAudit.hDateFamily), `HUD .h-date uses display font Outfit (${fontAudit.hDateFamily})`);
       t.equal(fontAudit.hMoneyWeight, '600', 'HUD .h-money uses Outfit weight 600');
