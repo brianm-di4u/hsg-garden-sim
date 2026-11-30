@@ -2,6 +2,7 @@
 // - W4-P-N02: actionProp() draws the held material/display icon at a centred CoG pivot (scatter dip, drape sweep,
 //   gentle set, braced two-hand set-down) instead of an empty-handed slam; #wipe plays the 260 ms dusk-to-dawn
 //   fade on 'slept' and is skipped under reduced motion (Owner Decision 112)
+// - W4-S1-01: weight-graded easing per archetype and feet-pivot area-preserving squash (sx * sy = 1), off under reduced motion
 // Timing checks call the pose functions with synthetic timestamps; nothing waits on the wall clock.
 import { garden, yd } from './helpers.mjs';
 
@@ -79,6 +80,49 @@ export const tests = [
       });
       t.expect(off.hidden && !off.on, `reduced motion skips the wipe (${JSON.stringify(off)})`);
       await t.game('act', 'closeAll');
+    },
+  },
+  {
+    name: 'W4-S1-01: weight-graded easing (easeOutBack light snap, <= 33 ms coil then easeInExpo saw cleave) and feet-pivot area-preserving squash, neutral under reduced motion',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, tx: OPEN.x, ty: OPEN.y, time: 620 });
+      await t.page.waitForFunction(() => window.__game.getState().artPending === 0, null, { timeout: 20000 });
+      const r = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, keep = { ...R.anim }, kr = R.reduced, idle = { moving: false, walk: 0 }, u = 40;
+        const sq = (id, s) => { sc.animAction('act', id, 1000); return sc.animStep(idle, 1000 + s, false).sx; };
+        R.reduced = false;
+        const out = {
+          light: [0, 50, 94, 209].map((s) => sq('pruners', s)),
+          sweep: [0, 100, 239].map((s) => sq('rake', s)),
+          pour: [0, 100, 239].map((s) => sq('can', s)),
+          mat: sq('bulb:red', 0),
+          heavy: [0, 20, 33, 80, 124, 200, 259].map((s) => sq('saw', s)),
+          saw: [0, 20, 33, 60, 95, 125, 185].map((ms) => sc.toolSwingPose('saw', 'right', ms, u).a),
+          pr: [0, 30, 60, 90, 120, 160, 200, 260].map((ms) => sc.toolSwingPose('pruners', 'right', ms, u).a),
+        };
+        R.reduced = true; out.red = ['pruners', 'rake', 'can', 'saw'].map((id) => sq(id, 10)); R.reduced = false;
+        // Live draw: the keeper sprite is scaled about its feet with sx * sy === 1.
+        const gm = window.__gwApp.gm, pl = gm.S.player, oS = CanvasRenderingContext2D.prototype.scale, sc0 = [];
+        window.__game.act('selectItem', 'saw');
+        CanvasRenderingContext2D.prototype.scale = function (x, y) { if (this.canvas === R.canvas) sc0.push([x, y]); return oS.call(this, x, y); };
+        try { sc.animAction('act', 'saw', performance.now() - 135); window.__game.act('render'); } finally { CanvasRenderingContext2D.prototype.scale = oS; }
+        out.scales = sc0.filter(([x]) => Math.abs(Math.abs(x) - 1.12) < 0.02);  // held by the 30 ms saw hit-pause at the cleave impact
+        Object.assign(R.anim, keep); R.reduced = kr;
+        return out;
+      });
+      const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+      t.expect(near(r.light[0], 1.05) && r.light[1] < r.light[0] && near(r.light[3], 1, 1e-3), `light: Frame-1 contact squash [1.05, 0.95] easing back to 1 (${r.light.map((x) => x.toFixed(3))})`);
+      t.expect(near(r.sweep[0], 0.95) && near(r.pour[0], 1.03) && near(r.mat, 1.03), `sweep 0.95, pour 1.03, materials 1.03 on Frame 1 (${r.sweep[0]}, ${r.pour[0]}, ${r.mat})`);
+      const h = r.heavy;
+      t.expect(near(h[0], 1) && h[1] < 1 && near(h[2], 0.94, 1e-3) && h[3] < 1, `heavy: coil to [0.94, 1.06] by 33 ms and still coiled at 80 ms (${h.map((x) => x.toFixed(3))})`);
+      t.expect(h[4] > 1.1 && h[5] > 1 && h[5] < h[4] && h[6] < h[5], `heavy: easeInExpo impact ~[1.12, 0.89] at the cleave, eased recovery (${h.map((x) => x.toFixed(3))})`);
+      t.equal(r.red, [1, 1, 1, 1], 'reduced motion: no squash');
+      const s = r.saw;
+      t.expect(s[1] < s[0] && s[1] >= -1.2 && near(s[2], -1.1, 1e-3), `saw: visual-only coil within 33 ms (${s.map((x) => x.toFixed(3))})`);
+      t.expect(s[4] - s[2] < s[5] - s[4] && near(s[5], 0.58, 1e-3), `saw: easeInExpo cleave back-loads onto the 125 ms impact (${s.map((x) => x.toFixed(3))})`);
+      t.expect(Math.max(...r.pr) > 0.6 && near(r.pr[7], 0.54, 1e-3), `pruners: easeOutBack snap overshoots then settles (${r.pr.map((x) => x.toFixed(3))})`);
+      t.expect(r.scales.length > 0 && r.scales.every(([x, y]) => near(Math.abs(x * y), 1, 1e-9)), `keeper sprite squashed to the [1.12, 0.89] impact about the feet with |sx * sy| = 1 (${JSON.stringify(r.scales)})`);
     },
   },
 ];
