@@ -124,4 +124,49 @@ export const tests = [
       await t.game('act', 'closeAll');
     },
   },
+  {
+    name: 'W5-S2-03: every Outfit text runs at its bundled weight 600 (no faux bold), dead era vars gone, Garden table aligned',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      const audit = () => t.page.evaluate(() => {
+        const bad = []; let n = 0;
+        for (const el of document.querySelectorAll('body *')) {
+          if (!el.offsetParent || ![...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
+          const cs = getComputedStyle(el);
+          if (!/^"?Outfit/.test(cs.fontFamily)) continue;
+          n++;
+          if (cs.fontWeight !== '600') bad.push(`${el.tagName}.${el.className} "${el.textContent.trim().slice(0, 24)}" ${cs.fontWeight}`);
+        }
+        return { n, bad };
+      });
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 640 });
+      let total = 0; const bad = [];
+      const take = async (sc) => { const r = await audit(); total += r.n; for (const b of r.bad) bad.push(`${sc}: ${b}`); };
+      await take('hud');
+      for (const sc of ['journal', 'board', 'summary', 'settings', 'help', 'inventory', 'bed']) {
+        await t.game('scene', sc);
+        await take(sc);
+        await t.game('act', 'closeAll');
+      }
+      await t.game('act', 'talk', 'opal');
+      await take('dialog');
+      await t.game('act', 'closeAll');
+      for (const b of bad.slice(0, 10)) t.log(b);
+      t.expect(total >= 10, `audited ${total} Outfit text elements`);
+      t.equal(bad.length, 0, 'every Outfit text element computes font-weight 600 (the only bundled Outfit face)');
+      const root = await t.page.evaluate(() => {
+        const cs = getComputedStyle(document.documentElement);
+        return { victorian: cs.getPropertyValue('--disp-victorian'), deco: cs.getPropertyValue('--disp-deco'), bg: cs.getPropertyValue('--ui-bg').trim(), outfit: document.fonts.check('600 20px Outfit') };
+      });
+      t.equal([root.victorian, root.deco], ['', ''], 'dead era font variables are gone from :root');
+      t.equal(root.bg, '#1f3326', ':root --ui-bg matches UI_THEME');
+      t.equal(root.outfit, true, 'Outfit 600 is loaded');
+      await t.game('scene', 'journal');
+      await t.page.click('[data-act="jtab"][data-arg="garden"]');
+      await t.waitFrames(2);
+      const th = await t.page.evaluate(() => [...document.querySelectorAll('#screen table.keys th')].map((e) => getComputedStyle(e).textAlign));
+      t.equal(th, ['left', 'right', 'right', 'left'], 'Garden table: Area/To do headers left, Tidy/Bloom numbers right');
+      await t.game('act', 'closeAll');
+    },
+  },
 ];
