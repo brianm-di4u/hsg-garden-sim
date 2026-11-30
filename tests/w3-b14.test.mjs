@@ -1,7 +1,8 @@
 // Wave 3 Batch W3-B14 regression tests (WF-5 input_accessibility): W5-P-N03 safe key rebinding (bare modifiers and
 // Tab refused, a stolen sole key swaps instead of doubling up, Reset and toggles disarm a pending rebind) and
 // keyboard activation of the touch A/B buttons. W5-S5-04: measured AAA high-contrast tokens and a solid #ffd54f reticle,
-// #sr as the only polite live region plus an assertive #sr-alert, debounced hotbar/zone announcements and the N mute hotkey. Each test logs the page size against the 665,600-char guard (ruling 6).
+// #sr as the only polite live region plus an assertive #sr-alert, debounced hotbar/zone announcements and the N mute hotkey.
+// W5-S5-03: prompts name the primary key (Space / A) with the action verb, and the A button shows the live verb. Each test logs the page size against the 665,600-char guard (ruling 6).
 import { garden, click, yd } from './helpers.mjs';
 
 const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
@@ -214,6 +215,53 @@ export const tests = [
       t.equal([s.settings.mute, s.srText], [true, 'Sound: Muted'], 'N mutes and says so');
       await t.page.keyboard.press('KeyN');
       t.equal((await t.state()).settings.mute, false, 'N unmutes');
+    },
+  },
+  {
+    name: 'W5-S5-03: every prompt names the primary key (Space / A) with the action verb, A shows the live verb, and that key really acts',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      const touch = t.viewport === 'mobile';
+      if (touch) { await t.game('scene', 'settings'); await click(t, 'touch', 'on'); }
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const K = touch ? 'A' : 'Space';
+      const read = () => t.page.evaluate(() => ({ prompt: document.getElementById('prompt').hidden ? '' : document.getElementById('prompt').textContent, a: document.querySelector('#btn-a small').textContent }));
+      const tgt = (await t.state()).target;
+
+      // Nothing in front: no prompt, A says Use.
+      await t.game('step', 1);
+      let r = await read();
+      t.equal(r.a, 'Use', 'A reads Use with nothing to act on');
+
+      // Litter with the wrong tool selected: the prompt still leads with the primary key and the verb.
+      await t.game('setState', { litter: { [tgt.x + ',' + tgt.y]: 'litter' } });
+      await t.game('act', 'selectItem', 'rake');
+      await t.game('step', 1);
+      r = await read();
+      t.expect(r.prompt.startsWith(`${K}: Pick up litter`), `prompt reads "${r.prompt}"`);
+      t.equal(r.a, 'Pick', 'A shows the live verb Pick');
+      if (touch) await t.shot('w3-b14-a-verb');
+      await t.game('setState', { litter: {} });
+
+      // A person in front: the prompt names the primary key (not B / E), and that key talks.
+      await t.page.evaluate(([x, y]) => { const n = window.__gwApp.gm.S.npcs.ruth; n.x = x + 0.5; n.y = y + 1; }, [tgt.x, tgt.y]);
+      await t.game('step', 1);
+      r = await read();
+      t.equal(r.prompt, `${K}: Talk to Ruth`, 'talking is offered on the primary key');
+      t.equal(r.a, 'Talk', 'A shows Talk');
+      if (touch) { await t.page.focus('#btn-a'); await t.page.keyboard.press('Enter'); } else await t.page.keyboard.press('Space');
+      await t.game('step', 1);
+      t.equal((await t.state()).modal, 'dialog', `${K} talks to Ruth`);
+      await t.game('act', 'closeAll');
+
+      // Already built: the selected-tool pill over the hotbar and the Smart tool auto-use toggle.
+      const pill = await t.page.evaluate(() => { const l = document.getElementById('hotbar-label'), h = document.getElementById('hotbar'); return { hidden: l.hidden, name: l.querySelector('.hl-n')?.textContent, above: l.getBoundingClientRect().bottom <= h.getBoundingClientRect().top + 1 }; });
+      t.equal([pill.hidden, pill.above], [false, true], 'the selected-tool pill sits above the hotbar');
+      t.expect(!!pill.name, `the pill names the tool (${pill.name})`);
+      await t.game('scene', 'settings');
+      t.expect(await t.page.$('[data-act="smartAuto"][data-arg="off"]') != null, 'Settings offers Smart tool auto-use On / Off');
+      if (touch) await click(t, 'touch', 'auto');
+      await t.game('act', 'closeAll');
     },
   },
 ];
