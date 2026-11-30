@@ -5,12 +5,15 @@
 //   flakes at the side edges (no frozen centre dots); compact().particles reads scene.activeParticleCount()
 // - W4-S3-04: under reduced motion every addFx() verb leaves a static 180-220 ms contact read and nothing flies;
 //   contact rings keep finite tile coordinates through a render
+// - W4-S3-01: Three-Read grammar: one contact glyph per verb (star, V-snip, wedge, linen wave, coral ! crackle,
+//   wind crescent, deck bar, twin ripple), a facing-aligned tier-scaled swath, <= 6 accent specks; a dead strand
+//   test reads as a fault
 // Rendering is captured by wrapping CanvasRenderingContext2D methods for one synchronous render; performance.now is
 // pinned for the parallax check so nothing waits on the wall clock.
 import { garden, yd, standBy } from './helpers.mjs';
 
 // Tool and world verbs whose reduced-motion contact read W4-S3-04 checks.
-const KINDS = ['dirt', 'water', 'chip', 'spark', 'leaf', 'grass', 'straw', 'pick'];
+const KINDS = ['dirt', 'water', 'chip', 'spark', 'leaf', 'grass', 'straw', 'pick', 'snip', 'cloth', 'fail'];
 
 // One synchronous render with the 2D context instrumented: water glint fills (white, closed 4-point path), white
 // flake fills (rgba(255,255,255,...)), rain/storm streak strokes and their moveTo counts, and arc centres.
@@ -163,6 +166,82 @@ export const tests = [
       }
       t.equal(res.gold, 0, 'payout gold adds nothing extra under reduced motion (addPop keeps its one ring)');
       t.expect(res.after.length >= 1 && res.after.every(([x, y]) => x === 10.5 && Number.isFinite(y)), `contact rings stay on their tile after a render (${JSON.stringify(res.after)})`);
+    },
+  },
+  {
+    name: 'W4-S3-01: Three-Read VFX grammar: a distinct contact glyph per verb, facing-aligned tier-scaled swath, <= 6 accent specks; a dead strand test reads as a fault',
+    async run(t) {
+      await garden(t, { seed: 7, day: yd('su', 6), time: 720, weather: 'clear' });
+      const res = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, keep = R.reduced, out = { glyph: {}, specks: {} };
+        const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+        try {
+          R.reduced = false;
+          for (const k of ['pick', 'spark', 'snip', 'chip', 'cloth', 'fail', 'leaf', 'grass', 'water', 'dirt', 'straw']) {
+            R.particles.length = 0; sc.addFx(k, 10, 10, 'right', 1);
+            const g = R.particles.filter((p) => p.ring);
+            out.glyph[k] = g.map((p) => (p.g || 'ring') + ' ' + p.col);
+            out.specks[k] = R.particles.filter((p) => !p.ring && !p.fl).length;
+            if (k === 'fail') out.fail = { smoke: R.particles.filter((p) => p.fl).length, down: R.particles.filter((p) => !p.ring && !p.fl).every((p) => p.vy > 0) };
+          }
+          // Secondary read follows the keeper's facing.
+          const vx = (face) => { R.particles.length = 0; for (let i = 0; i < 20; i++) sc.addFx('leaf', 10, 10, face, 1); return mean(R.particles.filter((p) => !p.ring).map((p) => p.vx)); };
+          out.vxRight = vx('right'); out.vxLeft = vx('left');
+          // Tier 2/3 reach: wider mower deck glyph and a longer swath.
+          const sp = (tr) => { R.particles.length = 0; for (let i = 0; i < 25; i++) sc.addFx('grass', 10, 10, 'down', tr); return { w: R.particles.find((p) => p.ring).w, v: mean(R.particles.filter((p) => !p.ring).map((p) => Math.hypot(p.vx, p.vy))) }; };
+          out.t1 = sp(1); out.t2 = sp(2);
+          // Glyphs draw on the canvas (one render with a glyph alive).
+          R.particles.length = 0; sc.addFx('fail', 10, 10, 'down', 1); sc.addFx('pick', 11, 10, 'down', 1);
+          window.__game.act('render');
+        } finally { R.particles.length = 0; R.reduced = keep; }
+        return out;
+      });
+      const G = res.glyph;
+      t.equal(G.pick, ['star #ffd860'], 'grabber: 4-point gold star');
+      t.equal(G.spark, ['star #ffd860'], 'lights OK / repair: 4-point gold star (no pink)');
+      t.equal(G.snip, ['v #92c468'], 'pruners: V-snip');
+      t.equal(G.chip, ['wedge #e0b878'], 'saw: amber wedge');
+      t.equal(G.cloth, ['w #e8eef2'], 'frost cloth: pale-linen wave (not pine straw)');
+      t.equal(G.fail, ['bang #ff5a4a'], 'dead strand: coral ! crackle');
+      t.equal(G.leaf, ['a #c89642'], 'rake: wind crescent');
+      t.equal(G.grass, ['bar #6ab24a'], 'mower: deck swath bar');
+      t.equal(G.water, ['ring #56c4f5', 'ring #56c4f5'], 'can: twin sky-cyan ripple rings');
+      t.equal(G.dirt, ['ring #8a6440'], 'trowel: loam contact ring');
+      t.expect(new Set(['pick', 'snip', 'chip', 'cloth', 'fail', 'leaf', 'grass'].map((k) => G[k][0].split(' ')[0])).size === 7, 'seven distinct contact shapes across the seven verbs (grabber and lights share the star)');
+      t.expect(Object.entries(res.specks).every(([, n]) => n <= 6), `tertiary accent specks <= 6 per verb (${JSON.stringify(res.specks)})`);
+      t.expect(res.fail.smoke === 1 && res.fail.down, `dead strand: one dark smoke puff and downward fizzles (${JSON.stringify(res.fail)})`);
+      t.expect(res.vxRight > 0.01 && res.vxLeft < -0.01, `rake swath follows the facing (right ${res.vxRight.toFixed(3)}, left ${res.vxLeft.toFixed(3)})`);
+      t.expect(res.t1.w === 1 && res.t2.w === 3 && res.t2.v > res.t1.v * 1.3, `Tier 2/3 mower: 3-wide deck and a longer swath (${JSON.stringify(res)})`);
+      // Visual: hold one of each contact read beside the keeper for the screenshot.
+      await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, p = window.__gwApp.gm.S.player, x = Math.floor(p.x), y = Math.floor(p.y);
+        R.reduced = false; R.particles.length = 0;
+        [['pick', -3, 1], ['snip', -2, 1], ['chip', -1, 1], ['cloth', 0, 2], ['fail', 1, 1], ['leaf', 2, 1], ['grass', 3, 1], ['water', 0, -2], ['dirt', -2, -1], ['straw', 2, -1]]
+          .forEach(([k, dx, dy]) => sc.addFx(k, x + dx, y + dy, 'right', k === 'grass' ? 2 : 1));
+        for (const q of R.particles) if (q.ring) { q.max = 600; q.life = 520; }
+        window.__game.act('render');
+      });
+      await t.shot('w3-b10-glyphs');
+      await t.page.evaluate(() => { window.__gwScene.R.particles.length = 0; });
+
+      // Through the game: test a stake until one strand comes up dark; its read is the fault, an OK test the star.
+      await garden(t, { seed: 7, day: yd('fa', 20), at: 'lawnEast', time: 600 });
+      const markers = await t.game('act', 'markers');
+      const m = markers.find((x) => x.show === 'hl' && !x.wrap);
+      await standBy(t, m.x, m.y);
+      await t.game('act', 'selectItem', 'reel');
+      const seen = {};
+      for (let i = 0; i < 120 && !(seen.dark && seen.ok); i++) {
+        const r = await t.page.evaluate(([id, x, y, i]) => {
+          const S = window.__gwApp.gm.S, R = window.__gwScene.R;
+          S.disp[id] = { st: 'set' }; S.time = 600 + i; S.energy = S.maxEnergy; R.particles.length = 0;
+          window.__game.act('useAt', x, y);
+          return { st: S.disp[id].st, g: R.particles.filter((p) => p.ring).map((p) => p.g) };
+        }, [m.id, m.x, m.y, i]);
+        if (!seen[r.st]) seen[r.st] = r.g;
+      }
+      t.equal(seen.dark, ['bang'], `a dead strand test shows the fault glyph (${JSON.stringify(seen)})`);
+      t.equal(seen.ok, ['star'], 'a passing test shows the gold star');
     },
   },
 ];

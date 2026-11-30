@@ -57,7 +57,7 @@ case'heart':{const n=gm.S.npcs[e.npc];if(n)scene.addHearts(n.x,n.y);break}
 case'fx':scene.addFx(e.kind,e.x,e.y);break;case'vista':scene.startVista(e.dx,e.dy,e.ms);break;case'autoAct':if(!app.ui.modal&&app.ui.scene==='game'&&e.at){doUse(e.at);drainEvents()}break;default:break}}
 app.dirty=true}
 function handleResult(r,t){const gm=app.gm;if(!r)return;if(r.talk)return openTalk(r.talk);if(r.board)return openModal('board');if(r.supplies)return openModal('supplies');if(r.storage)return openModal('storage');if(r.shop)return openModal('shop',r.shop);if(r.sign)return openModal('sign',r.sign);if(r.fingerpost)return openModal('fingerpost',r.fingerpost);if(r.card)return openModal('card',r.card);if(r.eat){sim.eat(gm,r.eat);return}
-if(r.pop&&t)scene.addPop(t.x,t.y,r.pop);if(r.fx&&t)scene.addFx(r.fx,t.x,t.y)}
+if(r.pop&&t)scene.addPop(t.x,t.y,r.pop);if(r.fx&&t)scene.addFx(r.fx,t.x,t.y,gm.S.player.face,r.cleave?3:gm.S.tier)}
 function openTalk(id){const d=sim.talk(app.gm,id);if(d)openModal('dialog',d)}
 const HEAVY_USE=new Set(['saw','pruners','reel']);function useCadence(id){return HEAVY_USE.has(id)?320:220}
 function requestUse(){const now=performance.now(),w=140-(now-app.useT);if(w<=0){app.queue.push({k:'use'});app.useT=now}else if(w<=120)app.useBuf=app.useT+140}
