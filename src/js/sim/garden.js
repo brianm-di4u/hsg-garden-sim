@@ -85,7 +85,7 @@ if(id.startsWith('bulb:')){if(!bed){toast(gm,'Tulips go in the display beds (the
 if(!D.inEvent('tulipPlanting',d)){toast(gm,'Tulips are planted in January, while the garden is closed.','warn');return{none:true}}
 if(S.beds[k]){toast(gm,'Something is already planted there.');return{none:true}}
 if(S.weeds[k]){toast(gm,'Weed the bed first.');return{none:true}}
-if(!spend(gm,'trowel'))return{none:true};const c=id.slice(5),yr=yearNo(S),want=tulipDesign(bed,x,y,yr);S.beds[k]={p:'tulip',c,ok:c===want};S.stats.bulbs++;if(c===want){S.bulbCredited=S.bulbCredited||{};S.bulbCreditedDay=S.bulbCreditedDay||{};if(S.bulbCredited[k]!==yr){S.bulbCredited[k]=yr;S.bulbCreditedDay[k]=S.day;record('plantBulbs',z.id,1)}}else{toast(gm,`That tile is marked for ${want} in this year's design. Use the trowel to lift it.`,'warn')}
+if(!spend(gm,'trowel'))return{none:true};const c=id.slice(5),yr=yearNo(S),want=tulipDesign(bed,x,y,yr,S.tulipPal);S.beds[k]={p:'tulip',c,ok:c===want};S.stats.bulbs++;if(c===want){S.bulbCredited=S.bulbCredited||{};S.bulbCreditedDay=S.bulbCreditedDay||{};if(S.bulbCredited[k]!==yr){S.bulbCredited[k]=yr;S.bulbCreditedDay[k]=S.day;record('plantBulbs',z.id,1)}}else{toast(gm,`That tile is marked for ${want} in this year's design. Use the trowel to lift it.`,'warn')}
 touchStats(gm);return{used:true,fx:'dirt',snd:c===want?'tulip':'tulipX'}}
 if(id==='annuals'){if(!bed){toast(gm,'Annuals go in the display beds.');return{none:true}}
 if(!D.inWindow([D.yd('sp',15),D.yd('su',20)],d)){toast(gm,'Summer annuals go in after the tulips come out (late spring).');return{none:true}}
