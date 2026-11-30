@@ -3,9 +3,14 @@
 //   < 25% of water tiles); weather() snow is batched (one fill per depth pass, <= 0.52 alpha) with camera parallax,
 //   storm streaks are capped at 140 at 0.42 alpha, and reduced-motion snow is a soft top frost edge plus <= 12 faint
 //   flakes at the side edges (no frozen centre dots); compact().particles reads scene.activeParticleCount()
+// - W4-S3-04: under reduced motion every addFx() verb leaves a static 180-220 ms contact read and nothing flies;
+//   contact rings keep finite tile coordinates through a render
 // Rendering is captured by wrapping CanvasRenderingContext2D methods for one synchronous render; performance.now is
 // pinned for the parallax check so nothing waits on the wall clock.
-import { garden, yd } from './helpers.mjs';
+import { garden, yd, standBy } from './helpers.mjs';
+
+// Tool and world verbs whose reduced-motion contact read W4-S3-04 checks.
+const KINDS = ['dirt', 'water', 'chip', 'spark', 'leaf', 'grass', 'straw', 'pick'];
 
 // One synchronous render with the 2D context instrumented: water glint fills (white, closed 4-point path), white
 // flake fills (rgba(255,255,255,...)), rain/storm streak strokes and their moveTo counts, and arc centres.
@@ -129,6 +134,35 @@ export const tests = [
       t.equal(pc.type, 'function', 'scene exports activeParticleCount()');
       t.equal(pc.a, [0, 0], 'idle: 0 active particles');
       t.expect(pc.b[0] > 0 && pc.b[0] === pc.b[1], `compact().particles matches activeParticleCount() (${pc.b})`);
+    },
+  },
+  {
+    name: 'W4-S3-04: under reduced motion every tool verb leaves a static <= 220 ms contact read, nothing flies; contact rings stay on their tile',
+    async run(t) {
+      await garden(t, { seed: 7, day: yd('su', 6), time: 720, weather: 'clear' });
+      const res = await t.page.evaluate((kinds) => {
+        const sc = window.__gwScene, R = sc.R, keep = R.reduced, out = { kinds: {} };
+        try {
+          R.reduced = true;
+          for (const k of kinds) {
+            R.particles.length = 0; sc.addFx(k, 10, 10, 'right', 1);
+            out.kinds[k] = { rings: R.particles.filter((p) => p.ring).length, moving: R.particles.filter((p) => !p.ring).length, life: Math.max(...R.particles.map((p) => p.max || 0)) };
+          }
+          R.particles.length = 0; sc.addFx('gold', 10, 10); out.gold = R.particles.length;
+          // Full motion: a contact ring keeps finite coordinates on its tile through a render (rings carry no velocity).
+          R.reduced = false; R.particles.length = 0; sc.addFx('dirt', 10, 10, 'right', 1);
+          window.__game.act('render');
+          out.after = R.particles.filter((p) => p.ring).map((p) => [p.x, p.y]);
+        } finally { R.particles.length = 0; R.reduced = keep; }
+        return out;
+      }, KINDS);
+      for (const k of KINDS) {
+        const r = res.kinds[k];
+        t.expect(r.rings >= 1 && r.moving === 0, `${k}: reduced motion shows a contact read and nothing flies (${JSON.stringify(r)})`);
+        t.expect(r.life * 1000 / 60 <= 220 && r.life * 1000 / 60 >= 180, `${k}: contact read lasts 180-220 ms (${(r.life * 1000 / 60).toFixed(0)} ms)`);
+      }
+      t.equal(res.gold, 0, 'payout gold adds nothing extra under reduced motion (addPop keeps its one ring)');
+      t.expect(res.after.length >= 1 && res.after.every(([x, y]) => x === 10.5 && Number.isFinite(y)), `contact rings stay on their tile after a render (${JSON.stringify(res.after)})`);
     },
   },
 ];
