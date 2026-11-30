@@ -109,6 +109,8 @@ heart:({T})=>[880,1109,1319].forEach((f,i)=>T({f,a:.008,dc:.08,s:.35,len:.05,r:.
 hat:({N})=>{N({c:'p',a:.02,len:.07,r:.06,vol:.12,bp:1500,q:.9,sw:1.3});N({c:'p',a:.015,len:.05,r:.05,vol:.08,bp:2400,q:1,at:.1})},
 page:({N})=>{N({c:'p',a:.02,len:.08,r:.06,vol:.1,bp:3000,q:.8,sw:.6});N({c:'b',len:.02,r:.05,vol:.08,lp:400,at:.07})},
 pageX:({T,N})=>{N({c:'p',a:.015,len:.06,r:.05,vol:.09,bp:2000,q:.8,sw:1.6});T({f:260,w:'triangle',len:.01,r:.05,vol:.08,lp:800,at:.06})},
+// W4-S5-05: fan = George's feather-fan rustle when the keeper admires him.
+fan:({N})=>{N({c:'p',a:.05,len:.22,r:.12,vol:.1,bp:1600,q:.7,sw:1.6});N({c:'w',a:.03,len:.12,r:.1,vol:.03,hp:5000,at:.08})},
 tick:({T,N})=>{N({c:'p',len:.003,r:.015,vol:.05,bp:2200,q:3});T({f:880,w:'triangle',len:.004,r:.02,vol:.03,lp:2600})},
 };
 // A.calls/A.log record every cue the game asks for (main.js gates its generic click on them). o.wake resumes a
