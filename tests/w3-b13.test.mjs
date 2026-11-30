@@ -1,6 +1,6 @@
 // Wave 3 Batch W3-B13 regression tests (WF-5 ux_architecture): W5-P-N02 gifting from anywhere in the Pack with
 // operational supplies blocked, and W5-S1-03 Pause/Board sub-modals that return to their parent plus a 1-tap
-// Sound toggle in Pause. Each test logs the page size against the 665,600-char guard (ruling 6).
+// Sound toggle in Pause, and a check that W5-S1-04's intro postcard (built in W2-S4-01) fits 320x568. Each test logs the page size against the 665,600-char guard (ruling 6).
 import { garden } from './helpers.mjs';
 
 const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
@@ -93,6 +93,26 @@ export const tests = [
       t.equal(await snd(), { text: 'Sound: On', mute: false }, 'a second tap unmutes');
       await t.game('act', 'closeAll');
       t.log(`outerHTML chars in game: ${await pageChars(t)} (${665600 - (await pageChars(t))} left under 665,600)`);
+    },
+  },
+  {
+    name: 'W5-S1-04 (already built in W2-S4-01): the intro postcard fits above the fold at 320x568 with its g-acres Source collapsed',
+    viewports: ['mobile'],
+    async run(t) {
+      await t.page.setViewportSize({ width: 320, height: 568 });
+      await t.seed(3);
+      await t.game('newGame', { skipIntro: false });
+      t.equal((await t.state()).modal, 'card', 'new game opens the intro postcard');
+      await t.waitFrames(2);
+      const c = await t.page.evaluate(() => {
+        const p = document.querySelector('#screen .panel'), b = p.querySelector('[data-act="cardnext"]'), det = p.querySelector('details.card-src');
+        return { cta: b?.textContent.trim(), ctaBottom: b?.getBoundingClientRect().bottom, vh: window.innerHeight, scroll: p.scrollHeight - p.clientHeight, paras: p.querySelectorAll(':scope > p:not(.muted)').length, open: !!det?.open, summary: det?.querySelector('summary')?.textContent.trim(), acres: /210-acre/.test(det?.textContent || '') };
+      });
+      t.equal(c.cta, 'Clock in', 'the call to action is Clock in');
+      t.expect(c.ctaBottom <= c.vh && c.scroll <= 1, `Clock in sits above the fold at 320x568 (bottom ${c.ctaBottom?.toFixed(1)} of ${c.vh}, panel overflow ${c.scroll}px)`);
+      t.equal({ paras: c.paras, open: c.open, summary: c.summary, acres: c.acres }, { paras: 2, open: false, summary: 'Source', acres: true }, 'Ruth\'s 2 sentences, one collapsed Source holding g-acres');
+      await t.shot('w3-b13-intro-320'); await t.checkLayout();
+      await t.page.setViewportSize({ width: 390, height: 844 });
     },
   },
 ];
