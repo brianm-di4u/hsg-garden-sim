@@ -1,4 +1,4 @@
-let ac=null,master=null;const A={volume:.5,mute:false,played:0,pools:0,calls:0,log:[]};
+let ac=null,master=null;const A={volume:.5,mute:false,played:0,pools:0,calls:0,log:[],ticks:0};
 // W4-S4-03: one 4-bus graph shared by live play() and offline audioRender(). Cues land on sfx (0.72) or ui (0.58); ambience
 // (0.28, -3 dB at 367 Hz, Q 1.4) and music (0.24) are ready for their engines and duck 6 dB under modals (duck()).
 // buses -> HEAD trim -> dry + 0.85 s synthetic stereo convolver (fed by per-cue sends) -> 35 Hz HP + 9.5 kHz LP ->
@@ -25,8 +25,10 @@ export function duck(on){DK=on;if(!master||!ac)return;for(const k of['amb','mus'
 export function setMusic(v){A.music=v;duck(DK)}
 export const audioState=A;function ensure(){if(ac)return true;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;ac=new C();master=chain(ac,A.mute?0:A.volume*TRIM);setVolume(A.volume,A.mute);duck(DK);return true;}catch{return false}}
 function setGain(target,smooth=false){if(!master||!ac)return;try{master.gain.cancelScheduledValues(ac.currentTime);if(smooth)master.gain.setTargetAtTime(target,ac.currentTime,.015);else master.gain.setValueAtTime(target,ac.currentTime);}catch{master.gain.value=target;}}
-export function setVolume(v,mute){A.volume=v;A.mute=mute;setGain(mute?0:v*TRIM,true);if(!mute&&ac&&ac.state!=='running'&&(typeof document==='undefined'||!document.hidden)){ac.resume().catch(()=>{});}}
-export function unlock(){if(!ensure())return;setGain(A.mute?0:A.volume*TRIM,true);if(!A.mute&&ac.state!=='running')ac.resume().catch(()=>{});}
+export function setVolume(v,mute){A.volume=v;A.mute=mute;setGain(mute?0:v*TRIM,true);if(!ac)return;if(mute)return hush();clearTimeout(HT);HT=0;if(ac.state!=='running'&&(typeof document==='undefined'||!document.hidden)){ac.resume().catch(()=>{});}}
+// W4-P-N06: main.js's capture-phase gesture guard. No-op when the state already fits the mute; else resumes 'suspended' or
+// iOS 'interrupted' (call, Siri, lock, app switch), or hushes a context still running while muted.
+export function unlock(){if(ac&&(ac.state==='running')!==A.mute)return;if(!ensure())return;if(A.mute)return hush();setGain(A.volume*TRIM,true);if(ac.state!=='running')ac.resume().catch(()=>{});}
 export function suspend(){if(!ac||ac.state!=='running')return Promise.resolve();setGain(0,true);return ac.suspend().catch(()=>{});}
 export function resume(){if(!ac||A.mute)return Promise.resolve();setGain(A.volume*TRIM,true);if(ac.state!=='running')return ac.resume().catch(()=>{});return Promise.resolve();}
 export function audioContextState(){return ac?ac.state:'uninitialized';}
@@ -140,7 +142,7 @@ const SC={pen:[0,2,4,7,9],ion:[0,2,4,5,7,9,11],mix:[0,2,4,5,7,9,10],dor:[0,2,3,5
 const MS={title:[62,'pen',76],dawn:[65,'lyd',72],spring:[62,'mix',88],summer:[67,'pen',84],fall:[57,'dor',80],winter:[64,'aeo',70],peak:[67,'ion',96],dusk:[58,'ion',66]};
 function phrase(ctx,m,st,t0,rnd,L,k=1){const[r0,md,bp]=MS[st],s=SC[md],n=s.length,pk=st==='peak',b=60/(pk?bp+rnd()*12:bp),g=ctx.createGain(),rv=ctx.createGain(),V=synthFor(ctx,g,t0,{p:1,f:1,e:1,o:0,x:0}),
 hz=(i,o=0)=>440*2**((r0+o+12*Math.floor(i/n)+s[(i%n+n)%n]-69)/12),v=(o)=>{const a=t0+o.at,e=a+o.len+o.r+.03;let c=0;for(const[x,y]of L)if(x<e&&y>a)c++;if(c>3)return;L.push([a,e]);V.T(o)};
-g.gain.value=k;rv.gain.value=.25;g.connect(m.b.mus);g.connect(rv);rv.connect(m.rv);let i=n;for(let br=0;br<4;br++){const bt=br*4*b,d=[0,rnd()<.5?3:5,4,0][br];
+if(ctx===ac)PG=g;g.gain.value=k;rv.gain.value=.25;g.connect(m.b.mus);g.connect(rv);rv.connect(m.rv);let i=n;for(let br=0;br<4;br++){const bt=br*4*b,d=[0,rnd()<.5?3:5,4,0][br];
 v({f:hz(d,-24),w:'triangle',a:.05,dc:.5,s:.5,len:4*b-.1,r:.4,vol:.22,lp:500,at:bt});if(!(br%2))v({f:hz(d+2,-12),a:.4,len:3*b,r:.8,vol:.07,at:bt});
 for(let q=0;q<4;q++){const at=bt+q*b;if(br>2&&q>1){v({f:hz(n),w:'triangle',a:.01,dc:.4,s:.4,len:1.6*b,r:.8,vol:.16,lp:2400,at});break}if(rnd()<.25)continue;
 i=Math.max(n-2,Math.min(2*n+2,i+[-2,-1,-1,1,1,2][rnd()*6|0]));const du=q<3&&rnd()<.3?2:1;v(pk?{f:hz(i),a:.005,dc:.12,s:.15,len:du*b*.7,r:.7,vol:.2,at}:{f:hz(i),w:'triangle',a:.02,dc:.3,s:.5,len:du*b*.8,r:.3,vol:.15,lp:2400,at});q+=du-1}}
@@ -148,7 +150,10 @@ L.splice(0,L.length-40);return[t0+16*b+.8,b]}
 // Live: main.js calls audioTick(d) every 250 ms with the keeper's zone z, falls nearby wf, water tiles wa (7x7), weather w,
 // season sea, time tm, darkness dk, visitors v, Rose Tree distance rd (-1 unless lit at night) and wedding wed. Nothing runs before a gesture made the context, or while muted.
 let SL=null,nA=0,NX=0;const NOTES=[],BEAT={t0:0,ms:600};const PLZ=new Set(['welcome','cafe','lawn','pavilion']);
-export function audioTick(d){if(!ac)return;if(A.mute||ac.state!=='running'){if(A.mute&&SL){SL.forEach((s)=>s.s.stop());SL=null;A.mix={loops:0}}return}
+// W4-P-N06: mute = gain glide to 0, then the context suspends; beds stop and the queued live phrase is cut, so unmute never
+// replays it (beds return, next phrase 3 s on). audioRender never reads A.mute.
+let HT=0,PG=null;function hush(){if(!HT)HT=setTimeout(()=>{HT=0;if(A.mute&&ac.state==='running')ac.suspend().catch(()=>{})},80);if(SL){SL.forEach((s)=>s.s.stop());SL=null}A.mix={loops:0};if(PG){PG.disconnect();PG=null}NOTES.length=0}
+export function audioTick(d){A.ticks++;if(!ac||A.mute||ac.state!=='running')return;
 const t=ac.currentTime;if(t<nA)return;nA=t+.25;if(!SL){SL=beds(ac,master);NX=t+3}const w=d.w,b=w==='ice'?'snow':BED[w]?w:'',a=d.title?'breeze':d.wf?'water':d.wa>8?'shore':PLZ.has(d.z)?'plaza':'breeze',nt=d.dk>.3,ev={};
 if(!b&&!nt)ev.bird=a==='breeze'?.3:.1;if(w==='storm')ev.thunder=.06;if(!b&&d.sea==='su'&&d.tm>=720&&d.tm<1140)ev.cicada=.15;if(nt&&!b&&d.sea!=='wi')ev.cricket=.6;if(a==='plaza')ev.murmur=Math.min(.6,d.v*.03);
 A.mix={loops:SL.length,bed:[a,b],ev:Object.keys(ev)};ambWin(ac,master,SL,[a,b,ev],t,.25,Math.random);
