@@ -3,9 +3,10 @@
 // reduced motion (also before boot, through the @media rule). W5-S4-01: motion tokens on :root, pressed detents on
 // buttons/tabs/slots (zero-duration under reduced), the selected hotbar slot lifts 2px, and the touch pad no longer dims to .5 while focused.
 // W5-S4-02: refreshModal() patches the open panel in place (same .panel, scrollTop, focused control); toasts enter from their
-// lane (150 ms), bump 110 ms on a repeat and fade 180 ms before removal, all instant under reduced motion. Each test logs the page size against the 665,600-char guard (ruling 6).
+// lane (150 ms), bump 110 ms on a repeat and fade 180 ms before removal, all instant under reduced motion.
+// W5-S4-03: the energy meter slides by transform over --mo-meter, low energy pulses once, a payout and a finished order bump once. Each test logs the page size against the 665,600-char guard (ruling 6).
 // Every wait is on state (a class, a computed style, a game hook), never on time.
-import { garden, click } from './helpers.mjs';
+import { garden, click, useOn } from './helpers.mjs';
 
 const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
 const bodyCls = (t) => t.page.evaluate(() => ({ reduced: document.body.classList.contains('reduced'), full: document.body.classList.contains('motion-full') }));
@@ -213,6 +214,79 @@ export const tests = [
       t.expect(/×2/.test(i.text), 'reduced motion: the repeat count still shows');
       const rOut = await t.page.waitForFunction(() => { const e = document.querySelector('#toasts .toast'); return e && e.classList.contains('out') ? getComputedStyle(e).transitionDuration : false; }, null, { timeout: 6000, polling: 20 }).then((h) => h.jsonValue(), () => null);
       t.equal(rOut, '0s', 'reduced motion: the expiring toast disappears at once');
+    },
+  },
+  {
+    name: 'W5-S4-03: the energy meter glides by transform, low energy pulses once, a payout and a finished order bump once; instant under reduced',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 11, day: 4 });
+      const bar = () => t.page.evaluate(() => {
+        const i = document.getElementById('h-ebar'), cs = getComputedStyle(i);
+        return { inline: i.style.transform, width: i.style.width, d: cs.transitionDuration, prop: cs.transitionProperty, w: i.getBoundingClientRect().width, bw: i.parentElement.clientWidth };
+      });
+
+      // The fill keeps its full width and slides: transform only, over --mo-meter.
+      const max = (await t.state()).maxEnergy;
+      await t.game('setState', { energy: max * 0.6 });
+      await t.waitFrames(2);
+      let b = await bar();
+      t.equal({ inline: b.inline, width: b.width }, { inline: 'translateX(-40%)', width: '' }, 'energy 60%: the fill is placed by translateX, not by width');
+      t.equal({ d: b.d, prop: b.prop }, { d: '0.22s', prop: 'transform' }, 'the meter eases over 220 ms on transform only');
+      const set60 = await t.page.waitForFunction(() => { const i = document.getElementById('h-ebar'), m = getComputedStyle(i).transform.match(/matrix\(1, 0, 0, 1, (-?[\d.e-]+), 0\)/); return m && Math.abs(+m[1] + 0.4 * i.offsetWidth) < 0.5 ? +m[1] : false; }, null, { timeout: 3000 }).then((h) => h.jsonValue(), () => null);
+      t.expect(set60 !== null, `the fill settles at -40% of its width (${set60})`);
+      t.expect(Math.abs(b.w - b.bw) <= 1, `the fill keeps the bar's full width (${b.w} vs ${b.bw})`);
+
+      // Crossing into low energy: one 260 ms pulse on the bar, nothing infinite; the stripes and badge stay.
+      await t.game('setState', { energy: 15 });
+      await t.waitFrames(2);
+      const low = await t.page.evaluate(() => { const r = document.querySelector('.h-energy .bar'); return { low: document.querySelector('.h-energy').classList.contains('low'), an: r.getAnimations().map((a) => [a.animationName, a.effect.getTiming().duration, a.effect.getTiming().iterations]) }; });
+      t.equal(low, { low: true, an: [['bump', 260, 1]] }, 'low energy: a single 260 ms pulse');
+      const calm = await t.page.waitForFunction(() => document.querySelector('.h-energy .bar').getAnimations().length === 0, null, { timeout: 3000 }).then(() => true, () => false);
+      t.expect(calm, 'the low pulse ends by itself (no infinite blink)');
+
+      // A finished litter order pays: the cash and the Work orders count bump once.
+      await t.game('setState', { energy: max, litter: { '88,50': 'litter', '89,50': 'litter' }, orders: [{ id: 'litter:welcome', type: 'litter', zone: 'welcome', n: 2, prog: 0, done: false, pay: 7, title: 'Pick up litter · test', unit: 'pieces' }] });
+      await t.waitFrames(2);
+      t.equal(await t.page.evaluate(() => document.querySelectorAll('.h-cash.up, .h-quest b.up').length), 0, 'no bump before the payout');
+      const m0 = (await t.state()).money;
+      await useOn(t, 'grabber', 88, 50);
+      const s = await useOn(t, 'grabber', 89, 50);
+      t.equal([s.orders[0].done, s.money], [true, m0 + 7], 'the order completes and pays');
+      const bumps = await t.page.evaluate(() => [...document.querySelectorAll('.h-cash.up, .h-quest b.up')].map((e) => [e.className || e.tagName, getComputedStyle(e).animationName, getComputedStyle(e).animationDuration]));
+      t.expect(bumps.some(([, n, d]) => n === 'bump' && d === '0.18s'), `payout: the cash bumps for 180 ms (${JSON.stringify(bumps)})`);
+      t.expect(bumps.some(([, n, d]) => n === 'bump' && d === '0.28s'), `order done: the Work orders count bumps for 280 ms (${JSON.stringify(bumps)})`);
+      // Spending does not bump.
+      await t.game('setState', { money: m0 });
+      await t.waitFrames(2);
+      t.equal(await t.page.evaluate(() => document.querySelectorAll('.h-cash.up').length), 0, 'spending money does not bump the cash');
+
+      // Reduced motion: the same states arrive at once.
+      await t.game('scene', 'settings');
+      await click(t, 'motion', 'reduced');
+      await waitBody(t, 'reduced', true);
+      await t.game('act', 'closeAll');
+      // setState() resets the HUD memory, so the payout is earned in play again.
+      await t.game('setState', { energy: 14, litter: { '88,50': 'litter', '89,50': 'litter' }, orders: [{ id: 'litter:welcome', type: 'litter', zone: 'welcome', n: 2, prog: 0, done: false, pay: 7, title: 'Pick up litter · test', unit: 'pieces' }] });
+      await useOn(t, 'grabber', 88, 50);
+      const s2 = await useOn(t, 'grabber', 89, 50);
+      t.equal(s2.orders[0].done, true, 'reduced: the order completes');
+      await t.waitFrames(2);
+      const r = await t.page.evaluate(() => {
+        const cash = document.querySelector('.h-cash.up'), q = document.querySelector('.h-quest b.up');
+        return { d: getComputedStyle(document.getElementById('h-ebar')).transitionDuration, low: document.querySelector('.h-energy').classList.contains('low'), badge: !document.getElementById('h-elow').hidden, cash: cash ? getComputedStyle(cash).animationName : null, quest: q ? getComputedStyle(q).animationName : null, running: document.getAnimations().length };
+      });
+      t.equal(r, { d: '0s', low: true, badge: true, cash: 'none', quest: 'none', running: 0 }, 'reduced: the meter jumps, low state and badge show, the payout and count update with no animation');
+    },
+  },
+  {
+    name: 'W3-B15 page size: in play, under the 665,600-char guard (ruling 6)',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 }); // the same state as the w3-b05 page-size log
+      const n = await pageChars(t);
+      t.log(`outerHTML chars in game: ${n} (${665600 - n} left under 665,600)`);
+      t.expect(n < 665600, `page ${n} < 665,600`);
     },
   },
 ];
