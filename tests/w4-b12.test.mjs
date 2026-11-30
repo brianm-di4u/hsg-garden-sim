@@ -192,6 +192,12 @@ export const tests = [
         t.expect(pl.hit && pl.held, `${tag}: left-handed, a touch on A lands on A and holds Use (${JSON.stringify(pl)})`);
         await t.checkLayout();
         await t.shot(`w4b12-touch-left-${tag}`);
+        // Settings with its two new rows still lays out (scrolling) at this size.
+        await t.game('scene', 'settings');
+        await t.page.evaluate(() => document.getElementById('set-hold')?.scrollIntoView({ block: 'center' }));
+        await t.checkLayout();
+        await t.shot(`w4b12-settings-${tag}`);
+        await t.game('scene', 'game');
       }
       t.equal({ lefty: (await t.state()).settings.lefty, stored: (await storedSettings(t))?.lefty }, { lefty: true, stored: true }, 'Left-handed is saved in localStorage');
       await t.reload();
