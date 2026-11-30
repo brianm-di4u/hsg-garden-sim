@@ -50,4 +50,49 @@ export const tests = [
       t.log(`outerHTML chars in game: ${await pageChars(t)} (${665600 - (await pageChars(t))} left under 665,600)`);
     },
   },
+  {
+    name: 'W5-S1-03: Settings/Help/Journal opened from Pause or Board go Back to it (button and Esc); Pause has a 1-tap Sound toggle',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      const modal = async () => (await t.state()).modal;
+      const closeText = () => t.page.evaluate(() => document.querySelector('#screen [data-act="close"]')?.textContent.replace(/\s+/g, ' ').trim());
+      await t.game('scene', 'pause');
+      for (const sub of ['settings', 'help', 'journal']) {
+        await t.page.click(`#screen [data-act="open"][data-arg="${sub}"]`);
+        t.equal(await modal(), sub, `${sub} opens from Pause`);
+        t.expect(/^Back\b/.test(await closeText()), `${sub} from Pause shows a Back button (${await closeText()})`);
+        if (sub === 'help') await t.page.click('#screen [data-act="close"]'); else await t.page.keyboard.press('Escape');
+        t.equal(await modal(), 'pause', `${sub} ${sub === 'help' ? 'Back button' : 'Esc'} returns to Pause`);
+      }
+      await t.page.keyboard.press('Escape');
+      t.equal(await modal(), null, 'Esc on Pause itself resumes play');
+
+      // Journal from the Board returns to the Board; a Journal opened on its own still closes to play.
+      await t.game('scene', 'board');
+      await t.page.click('#screen [data-act="open"][data-arg="journal"]');
+      t.expect(/^Back\b/.test(await closeText()), 'Journal from Board shows Back');
+      await t.page.click('#screen [data-act="close"]');
+      t.equal(await modal(), 'board', 'Journal Back returns to the Board');
+      await t.game('act', 'closeAll');
+      await t.game('scene', 'journal');
+      t.expect(/^Close\b/.test(await closeText()), 'Journal opened directly keeps Close');
+      await t.page.click('#screen [data-act="close"]');
+      t.equal(await modal(), null, 'directly opened Journal closes to play');
+
+      // Pause: Sound On / Muted toggles in one tap and stays in Pause.
+      await t.game('scene', 'pause');
+      const snd = () => t.page.evaluate(() => ({ text: document.querySelector('#screen [data-act="mute"]')?.textContent.trim(), mute: !!window.__gwApp.settings.mute }));
+      t.equal(await snd(), { text: 'Sound: On', mute: false }, 'Pause shows Sound: On');
+      await t.page.click('#screen [data-act="mute"]');
+      t.equal(await snd(), { text: 'Sound: Muted', mute: true }, 'one tap mutes, label reads Sound: Muted');
+      t.equal(await modal(), 'pause', 'muting keeps Pause open');
+      if (t.viewport === 'mobile') { await t.page.setViewportSize({ width: 320, height: 568 }); await t.waitFrames(2); await t.checkLayout(); await t.shot('w3-b13-pause-320'); await t.page.setViewportSize({ width: 390, height: 844 }); }
+      else await t.shot('w3-b13-pause');
+      await t.page.click('#screen [data-act="mute"]');
+      t.equal(await snd(), { text: 'Sound: On', mute: false }, 'a second tap unmutes');
+      await t.game('act', 'closeAll');
+      t.log(`outerHTML chars in game: ${await pageChars(t)} (${665600 - (await pageChars(t))} left under 665,600)`);
+    },
+  },
 ];
