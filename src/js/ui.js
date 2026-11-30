@@ -195,6 +195,8 @@ ${radioGroup('set-hud','HUD',[
 {act:'contrast',val:'on',on:!!s.contrast,label:'High contrast'},{act:'contrast',val:'off',on:!s.contrast,label:'Standard'},])}
 ${radioGroup('set-smart','Smart tool auto-use',[
 {act:'smartAuto',val:'on',on:s.smartAuto!==false,label:'On'},{act:'smartAuto',val:'off',on:s.smartAuto===false,label:'Off'},])}
+${radioGroup('set-hold','Hold to repeat work',[
+{act:'holdRepeat',val:'on',on:!!s.holdRepeat,label:'On'},{act:'holdRepeat',val:'off',on:!s.holdRepeat,label:'Off'},])}
 <h3>Keys</h3><table class="keys">${Object.entries(ACTIONS).map(([a,label])=>`<tr><td>${label}</td><td>${s.keys[a].map((k)=>`<span class="kbd">${esc(keyName(k))}</span>`).join(' ')}</td><td><button class="btn sm" data-act="rebind" data-arg="${a}">${waiting===a?'Press a key…':'Change'}</button></td></tr>`).join('')}</table><div class="row mt"><button class="btn sm" data-act="resetkeys">Reset keys</button></div></div>`)}
 export function dialogScreen(d,gm){const S=gm.S;const gifts=[...new Set(S.inv.filter((it)=>it&&sim.canGift(d.npc,it.id)).map((it)=>it.id))].slice(0,3);const facts=(d.facts||[]).map(factHtml).join('');show(`<div class="dialog" role="dialog" aria-label="${esc(d.name)}"><canvas class="portrait" data-pid="${d.npc}" width="84" height="112" aria-hidden="true"></canvas><div class="panel"><div class="row spread"><div><div class="who">${esc(d.name)} <span class="hearts small" aria-label="${d.hearts} hearts">${'♥'.repeat(d.hearts)}${'♡'.repeat(5-d.hearts)}</span></div><div class="role">${esc(d.role)}</div></div></div>
 ${d.lines.map((l)=>`<p class="text">${esc(l)}</p>`).join('')}

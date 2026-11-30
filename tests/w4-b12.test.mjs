@@ -5,6 +5,9 @@
 // - W5-S3-18: Settings 'Touch layout: Right-handed / Left-handed' (default right-handed, saved, older settings load
 //   right-handed) mirrors the pad and the A/B arc (body.touch-flip) in portrait and at 844x390, with the pad still
 //   steering the way the finger moves and A/B text reading normally.
+// - W5-S5-10: Settings 'Hold to repeat work: On / Off' drives the existing W3-B01 hold cadence (220 / 320 ms); it stays
+//   Off by default (Owner Decision 162), is saved, and older settings load with their value. The Standard Gamepad poller
+//   is deferred by Owner Decision 114 (after the re-audit) and is not built.
 // Every check reads state or pixels after waiting on state, never on time.
 import { garden, click, yd } from './helpers.mjs';
 import { pageSize } from './page-guard.mjs';
@@ -79,6 +82,21 @@ async function touchProbe(t) {
 }
 // Net horizontal flip of an element: the product of every 'scale' and 'transform' x-sign up the tree.
 const netFlip = (t, sel) => t.page.evaluate((s) => { let sign = 1; for (let e = document.querySelector(s); e; e = e.parentElement) { const cs = getComputedStyle(e); const sc = cs.scale && cs.scale !== 'none' ? parseFloat(cs.scale) : 1; const m = cs.transform && cs.transform !== 'none' ? new DOMMatrix(cs.transform).a : 1; sign *= Math.sign(sc) * Math.sign(m); } return sign; }, sel);
+
+// Hold Space (a real key) with the game running until the use counter passes `until` or the hold cadence has had
+// 1 s to fire again (waiting on the game's own use timer, not on a sleep); returns uses fired while held.
+async function holdSpace(t, on) {
+  await t.page.evaluate(() => { document.activeElement?.blur(); const a = window.__gwApp; a.useT = 0; a.useBuf = 0; a.queue.length = 0; });
+  await t.game('resume');
+  const u0 = await t.page.evaluate(() => window.__gwApp.uses);
+  await t.page.keyboard.down('Space');
+  if (on) await t.page.waitForFunction((u0) => window.__gwApp.uses >= u0 + 3, u0, { timeout: 5000 }).catch(() => {});
+  else await t.page.waitForFunction(() => window.__gwApp.uses > 0 && performance.now() - window.__gwApp.useT > 1000, null, { timeout: 5000 }).catch(() => {});
+  const n = await t.page.evaluate((u0) => window.__gwApp.uses - u0, u0);
+  await t.page.keyboard.up('Space');
+  await t.game('pause');
+  return n;
+}
 
 export const tests = [
   {
@@ -191,6 +209,47 @@ export const tests = [
       await click(t, 'lefty', 'on');
       t.equal(await t.page.evaluate(() => document.body.classList.contains('touch-flip')), true, 'with storage blocked, Left-handed still applies');
       await t.game('scene', 'game');
+      await pageSize(t, 'in play');
+    },
+  },
+  {
+    name: 'W5-S5-10: Settings Hold to repeat work turns the hold cadence on and off; Off by default, saved, older settings keep their value',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, tx: 102, ty: 50, time: 620 });
+      t.equal((await t.state()).settings.holdRepeat, false, 'hold to repeat is Off for a new player (Owner Decision 162)');
+      await t.game('scene', 'settings');
+      const g = await groups(t);
+      const i = g.findIndex((x) => x.h === 'Hold to repeat work');
+      t.expect(i > 0 && g[i - 1].h === 'Smart tool auto-use', `the Hold to repeat work row follows Smart tool auto-use (${g.map((x) => x.h).join(', ')})`);
+      t.equal(g[i] && g[i].on, ['Off'], 'Off is checked by default');
+      await t.game('scene', 'game');
+      await t.game('act', 'selectItem', 'rake');
+      const off = await holdSpace(t, false);
+      t.equal(off, 1, `Off: holding Space for over 1 s uses once (${off})`);
+      await t.game('scene', 'settings');
+      await click(t, 'holdRepeat', 'on');
+      t.equal([(await t.state()).settings.holdRepeat, (await groups(t)).find((x) => x.h === 'Hold to repeat work').on, (await storedSettings(t))?.holdRepeat], [true, ['On'], true], 'On is checked, applied and saved');
+      await t.game('scene', 'game');
+      const on = await holdSpace(t, true);
+      t.expect(on >= 3, `On: holding Space repeats the rake on the 220 ms cadence (${on} uses)`);
+      await t.game('act', 'selectItem', 'saw');
+      t.equal(await t.page.evaluate(() => window.__gwApp.useCadence('saw')), 320, 'heavy tools keep the 320 ms cadence');
+      await t.game('scene', 'settings');
+      await click(t, 'holdRepeat', 'off');
+      t.equal([(await t.state()).settings.holdRepeat, (await storedSettings(t))?.holdRepeat], [false, false], 'Off again, and saved');
+      await t.game('scene', 'game');
+      await t.game('act', 'selectItem', 'rake');
+      t.equal(await holdSpace(t, false), 1, 'Off again: one use per press');
+      // Settings saved before this item keep their hold value: true from an older build loads On, a missing value Off.
+      for (const [v, want] of [[true, ['On']], [undefined, ['Off']]]) {
+        await t.page.evaluate((v) => localStorage.setItem('garvan-settings', JSON.stringify({ text: 1, motion: 'auto', touch: 'auto', volume: 0.5, smartAuto: true, ...(v === undefined ? {} : { holdRepeat: v }) })), v);
+        await t.reload();
+        await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+        await t.game('scene', 'settings');
+        t.equal((await groups(t)).find((x) => x.h === 'Hold to repeat work').on, want, `older settings with holdRepeat ${v} show ${want}`);
+        await t.game('scene', 'game');
+      }
       await pageSize(t, 'in play');
     },
   },
