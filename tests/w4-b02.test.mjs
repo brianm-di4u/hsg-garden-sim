@@ -4,6 +4,9 @@
 // W1-P-N06: storm limbs never block a 1-tile trail: a limb only lands where its open neighbours still meet without
 // it, never on an NPC place, so BFS from the gate still reaches every tile it reached before the storm. Ice storms
 // drop 6-10 limbs of hp 2 (were 8-16 of hp 3); storms keep 5-11 of hp 2.
+// W1-S3-06: hard freezes at least 5 days apart (S.lastFreezeDay, saved and defaulted for older saves), the 2-day
+// forecast applies the same cooldown, and Fall 25 (the eve of Opening Night, per the WF-1 contract's Storm & Freeze
+// Caps) is never a storm day. The Holiday Lights fault cap (<= 4 a night, <= 3 with Dale) is W2-B11's (dbe5278).
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -83,6 +86,80 @@ export const tests = [
       t.equal(inCorridor, 0, 'no limb sits in a 1-tile corridor (its open neighbours always meet around it)');
       t.equal(cutTiles, 0, 'BFS from the gate reaches every tile it reached before the storm (limb tiles aside)');
       t.equal(cutPlaces, 0, 'BFS from the gate reaches every NPC place it reached before the storm');
+    },
+  },
+  {
+    name: 'W1-S3-06: hard freezes at least 5 days apart (S.lastFreezeDay), the 2-day forecast agrees, and Fall 25 never storms',
+    node: true,
+    async run(t) {
+      const { sim, garden, D } = await load();
+      const YEARS = 3;
+      let freezes = 0, close = 0, minGap = 1e9, fcWrong = 0, fa25 = 0, fa25Bad = 0, seedYears = 0;
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        const gm = sim.newGame({ seed }), S = gm.S;
+        let last = null, fc = null;
+        for (let day = 1; day < 112 * YEARS; day++) {
+          S.day = day; garden.rollWeather(gm, false);
+          // What the 2-day forecast said yesterday about today must be what today rolled.
+          if (fc && (fc.freezeTonight !== S.freezeTonight || fc.weather !== S.weather)) fcWrong++;
+          fc = sim.forecast(S, 2)[0];
+          if (S.freezeTonight) {
+            freezes++;
+            if (last != null) { minGap = Math.min(minGap, day - last); if (day - last <= 4) close++; }
+            last = day;
+          }
+          if (day % 112 === D.yd('fa', 25)) { fa25++; if (S.weather === 'storm' || S.weather === 'ice') fa25Bad++; }
+        }
+        seedYears += YEARS;
+      }
+      t.log(`${SEEDS} seeds x ${YEARS} years: ${freezes} hard freezes (${(freezes / seedYears).toFixed(2)} a year), closest pair ${minGap} days apart; ${fa25} Fall 25 days`);
+      t.equal(close, 0, 'no two hard freezes fall within 4 days of each other');
+      t.expect(freezes / seedYears >= 1.5, `hard freezes still come (${(freezes / seedYears).toFixed(2)} a year)`);
+      t.equal(fcWrong, 0, 'the 2-day forecast for tomorrow always matches what tomorrow rolls');
+      t.equal(fa25Bad, 0, 'Fall 25 (the eve of Opening Night) is never a storm or ice day');
+    },
+  },
+  {
+    name: 'W1-S3-06: S.lastFreezeDay is saved, and an older save without it loads with the default',
+    node: true,
+    async run(t) {
+      const { sim, garden } = await load();
+      const save = await import(pathToFileURL(path.join(SRC, 'save.js')).href);
+      const gm = sim.newGame({ seed: 7 }), S = gm.S;
+      t.equal(S.lastFreezeDay, -9, 'a new game starts with lastFreezeDay -9 (no freeze yet)');
+      let day = 1; for (; day < 112 * 2 && !S.freezeTonight; day++) { S.day = day; garden.rollWeather(gm, false); }
+      t.expect(S.freezeTonight && S.lastFreezeDay === S.day, `a hard freeze records its day (${S.lastFreezeDay} on day ${S.day})`);
+      const again = save.parse(save.serialize(S));
+      t.equal(again.lastFreezeDay, S.day, 'lastFreezeDay survives a save and load');
+      const old = JSON.parse(save.serialize(S)); delete old.state.lastFreezeDay;
+      let loaded = null, err = null;
+      try { loaded = save.parse(JSON.stringify(old)); sim.attach(loaded); } catch (e) { err = e.message; }
+      t.expect(!err && loaded.lastFreezeDay === -9, `an older save without lastFreezeDay loads and defaults it to -9 (${err || loaded.lastFreezeDay})`);
+      // With the default, the older save's next freeze is not held back by a cooldown it never had.
+      loaded.day = S.day + 1; const f = garden.forecastDay(loaded.seed, loaded.day, loaded.lastFreezeDay), raw = garden.forecastDay(loaded.seed, loaded.day);
+      t.equal(f.freezeTonight, raw.freezeTonight, 'the default never suppresses a freeze');
+    },
+  },
+  {
+    name: 'W1-S3-06: Holiday Lights faults stay <= 4 a night, <= 3 with Dale at 3 hearts, over every live night and many seeds',
+    node: true,
+    async run(t) {
+      const { sim, D } = await load();
+      const disp = await import(pathToFileURL(path.join(SRC, 'displays.js')).href);
+      let nights = 0, maxBase = 0, maxDale = 0, totBase = 0, totDale = 0;
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        const gm = sim.newGame({ seed }), S = gm.S, hl = gm.world.markers.filter((m) => m.show === 'hl');
+        for (const wx of ['storm', 'ice', 'rain', 'clear']) for (const pts of [0, 60]) for (let d = D.yd('fa', 26); d <= D.yd('wi', 10); d++) {
+          S.day = 112 * (seed % 3) + d; S.weather = wx; S.npcs.dale.pts = pts; S.disp = {};
+          for (const m of hl) S.disp[m.id] = { st: 'ok' };
+          const sum = {}; disp.nightly(gm, sum); const n = sum.dark || 0; nights++;
+          if (pts) { maxDale = Math.max(maxDale, n); totDale += n; } else { maxBase = Math.max(maxBase, n); totBase += n; }
+        }
+      }
+      t.log(`${nights} live nights with every piece lit: max ${maxBase} faults (${totBase} in all), with Dale max ${maxDale} (${totDale} in all)`);
+      t.expect(maxBase <= 4, `never more than 4 Holiday Lights faults in a night (max ${maxBase})`);
+      t.expect(maxDale <= 3, `never more than 3 with Dale's 3-heart perk (max ${maxDale})`);
+      t.expect(totDale < totBase, `Dale's perk still means fewer faults (${totBase} -> ${totDale})`);
     },
   },
 ];

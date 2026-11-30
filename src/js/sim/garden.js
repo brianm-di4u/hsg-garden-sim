@@ -37,7 +37,8 @@ sum.storm=made;gm.navVersion++}
 if(S.freezeTonight){let burnt=0;for(const[k,b]of Object.entries(S.beds))if(b.p==='tulip'&&!S.covered[k]&&D.inWindow([D.yd('wi',20),D.yd('sp',14)],d)){if(!b.dmg)burnt++;b.dmg=1}
 sum.freeze={burnt,covered:Object.keys(S.covered).length}}
 S.covered={};S.freezeTonight=false;touchStats(gm)}
-export function forecastDay(seed,day){if(day<=0)return{weather:'clear',freezeTonight:false};const probe={day},d=doy(probe),sea=season(probe);const r=stream(seed,'wx',day);let wx='clear';const p={sp:.3,su:.2,fa:.22,wi:.24}[sea];const n=rnd(r);if(n<p)wx=sea==='wi'?(rnd(r)<.18?'snow':rnd(r)<.15?'ice':'rain'):rnd(r)<.18?'storm':'rain';else if((sea==='sp'||sea==='fa')&&rnd(r)<.25)wx='fog';else if(sea==='su'&&rnd(r)<.35)wx='heat';const freezeTonight=D.inWindow([D.yd('wi',20),D.yd('sp',10)],d)&&rnd(r)<.14;return{weather:wx,freezeTonight}}
+// W1-S3-06: hard freezes 5+ days apart (last = S.lastFreezeDay); Fall 25, the eve of Opening Night, never storms
+export function forecastDay(seed,day,last=-9){if(day<=0)return{weather:'clear',freezeTonight:false};const probe={day},d=doy(probe),sea=season(probe);const r=stream(seed,'wx',day);let wx='clear';const p={sp:.3,su:.2,fa:.22,wi:.24}[sea];const n=rnd(r);if(n<p)wx=sea==='wi'?(rnd(r)<.18?'snow':rnd(r)<.15?'ice':'rain'):rnd(r)<.18?'storm':'rain';else if((sea==='sp'||sea==='fa')&&rnd(r)<.25)wx='fog';else if(sea==='su'&&rnd(r)<.35)wx='heat';if(wx==='storm'&&d===D.yd('fa',25))wx='rain';const g=day-last,freezeTonight=D.inWindow([D.yd('wi',20),D.yd('sp',10)],d)&&rnd(r)<.14&&!(g>0&&g<5);return{weather:wx,freezeTonight}}
 export function hydrateForRain(gm){const S=gm.S;if(S.weather!=='rain'&&S.weather!=='storm')return;for(const[k,o]of Object.entries(S.objs)){if(o.t!=='plant'||o.k==='bonsai')continue;const P=D.PLANTS[o.k];if(!P||!P.thirsty)continue;S.watered[k]=1;o.hp=Math.min(100,Math.max(60,(o.hp??80)+8))}
 for(const[k,b]of Object.entries(S.beds))if(b.p==='annual'){b.dry=false;S.watered[k]=1}
 touchStats(gm)}
@@ -49,7 +50,7 @@ if(D.inEvent('celebrateFall',d)){const r=stream(S.seed,'celebrateFall',S.day);co
 for(let i=0;i<18&&spots.length;i++){const kk=spots.splice(Math.floor(rnd(r)*spots.length),1)[0];S.leaves[kk]=Math.min(3,(S.leaves[kk]||0)+1)}
 touchStats(gm)}}
 export function rollWeather(gm,first){const S=gm.S;if(first){S.weather='clear';S.freezeTonight=false;return}
-const f=forecastDay(S.seed,S.day);S.weather=f.weather;S.freezeTonight=f.freezeTonight}
+const f=forecastDay(S.seed,S.day,S.lastFreezeDay);S.weather=f.weather;S.freezeTonight=f.freezeTonight;if(f.freezeTonight)S.lastFreezeDay=S.day}
 // W1-S5-05: privet hp is plant health, so saw cuts cap at 2 (an old save's ice limb 3); Tier 3 clears in 1 swing for 2 energy.
 export function careAt(gm,x,y,tool,record){const S=gm.S,k=key(x,y),g=ground(gm,x,y),z=zoneAt(gm,x,y),tier=S.tier||1,o=S.objs[k];switch(tool){case'grabber':{if(!S.litter[k])return null;if(!spend(gm,'grabber'))return{none:true};const kind=S.litter[k];delete S.litter[k];S.stats.litter++;record('litter',z.id,1);touchStats(gm);sound(gm,'pickup');return{done:true,fx:'pick',pop:kind==='dog'?null:'litter'}}case'trowel':{if(S.weeds[k]){if(!spend(gm,'trowel'))return{none:true};delete S.weeds[k];record('weed',z.id,1);touchStats(gm);sound(gm,'till');return{done:true,fx:'dirt'}}
 const b=S.beds[k],L=bedLook(S,b,doy(S));if(L&&(L.stage==='spent'||L.stage==='burnt'&&D.inWindow([D.yd('sp',15),D.yd('sp',28)],doy(S)))){if(!spend(gm,'trowel'))return{none:true};delete S.beds[k];record('pullBulbs',z.id,1);touchStats(gm);sound(gm,'till');return{done:true,fx:'dirt'}}
