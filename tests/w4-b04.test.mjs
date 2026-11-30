@@ -94,4 +94,38 @@ export const tests = [
       t.equal(cleared.n, 0, 'no pennant once the rails are clear, even before the train restarts');
     },
   },
+  {
+    name: "W2-S2-02: two-tone silhouette sheet, the keeper's khaki and slate stay apart from Ruth's #3a6a3a uniform and from grass, pine straw and snow",
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      const { PEOPLE } = await imp('sim/data.js');
+      const ruth = PEOPLE.ruth.look;
+      const sheet = [];
+      for (const [label, day, weather, gv, rr] of [['spring lawn', yd('sp', 10), undefined, 13, 2], ['pine-straw bed', yd('su', 6), undefined, 15, 1], ['snow', yd('wi', 4), 'snow', 13, 2]]) {
+        await garden(t, { seed: 7, day, time: 720, weather, at: 'gate' });
+        await t.waitForStable();
+        await t.page.waitForFunction(() => { const s = window.__game.getState(); return s.artPending === 0 && s.artLoaded >= s.artTotal; }, null, { timeout: 20000 });
+        const st = await stage(t, gv, rr);
+        t.expect(!!st, `found an open ${label} patch to stand on`);
+        if (!st) continue;
+        const L = st.look;
+        const row = { label, bg: st.bg, shirt: dE(L.shirt, st.bg), pants: dE(L.pants, st.bg) };
+        sheet.push(row);
+        t.log(`${label} @${st.spot.x},${st.spot.y}: ground rgb(${st.bg}) · ΔE76 shirt ${row.shirt.toFixed(1)} · trousers ${row.pants.toFixed(1)}`);
+        // Two tones: at least one of the keeper's two big areas stands well clear of the ground (ΔE76 >= 40),
+        // and the other is no camouflage (>= 15).
+        t.expect(Math.max(row.shirt, row.pants) >= 40 && Math.min(row.shirt, row.pants) >= 15, `keeper reads on ${label} (shirt ${row.shirt.toFixed(1)}, trousers ${row.pants.toFixed(1)})`);
+        await t.shot(`w4-b04-silhouette-${label.replace(/\W+/g, '-')}`);
+      }
+      const look = await t.page.evaluate(() => window.__gwScene.KEEPER_LOOK);
+      const dRuth = dE(look.shirt, ruth.shirt), dTwo = dE(look.shirt, look.pants);
+      t.log(`keeper shirt ${look.shirt} vs Ruth ${ruth.shirt}: ΔE76 ${dRuth.toFixed(1)}; shirt vs trousers ${look.pants}: ΔE76 ${dTwo.toFixed(1)}; cap ${look.hatColor} vs Ruth's brim hat ${ruth.hatColor}: ΔE76 ${dE(look.hatColor, ruth.hatColor).toFixed(1)}`);
+      t.expect(dRuth >= 40, `keeper shirt is clearly not Ruth's uniform (ΔE76 ${dRuth.toFixed(1)} >= 40)`);
+      t.expect(dTwo >= 40, `shirt and trousers are two distinct tones (ΔE76 ${dTwo.toFixed(1)} >= 40)`);
+      t.expect(look.hat !== ruth.hat, `keeper's ${look.hat} and Ruth's ${ruth.hat} differ in silhouette`);
+      const { newGame } = await imp('sim/sim.js');
+      const hc = newGame({ seed: 7 }).S.player.hatColor;
+      t.expect(dE(hc, ruth.shirt) >= 40, `a new game's cap ${hc} is not Ruth's green (ΔE76 ${dE(hc, ruth.shirt).toFixed(1)})`);
+    },
+  },
 ];
