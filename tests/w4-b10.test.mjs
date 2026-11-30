@@ -146,6 +146,15 @@ export const tests = [
         t.equal(await modal(t), null, `a scrim click closes ${m}`);
         if (m === 'pause') await t.shot('w4-b10-scrim-after');
       }
+      if (t.viewport === 'mobile') { // the smallest phone too
+        await t.page.setViewportSize({ width: 320, height: 568 });
+        await t.game('scene', 'pause');
+        await t.shot('w4-b10-scrim-before-320x568');
+        await scrim(t);
+        t.equal(await modal(t), null, 'a scrim tap closes Pause at 320x568');
+        await t.shot('w4-b10-scrim-after-320x568');
+        await t.page.setViewportSize({ width: t.vp.width, height: t.vp.height });
+      }
 
       // Opened from Pause, Help's scrim goes Back to Pause, as Esc and the Back button do.
       await t.game('scene', 'pause');
