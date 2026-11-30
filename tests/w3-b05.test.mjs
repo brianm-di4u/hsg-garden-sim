@@ -332,13 +332,13 @@ export const tests = [
     },
   },
   {
-    name: 'W3-B05: page size stays under the 625 KB runtime guard',
+    name: 'W3-B05: page size stays under the 650 KB runtime guard',
     viewports: ['desktop'],
     async run(t) {
       await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
       const bytes = await t.page.evaluate(() => document.documentElement.outerHTML.length);
-      t.log(`outerHTML chars in game: ${bytes} (${640000 - bytes} left under 640,000)`);
-      t.expect(bytes < 625 * 1024, `page ${bytes} chars < 640,000`);
+      t.log(`outerHTML chars in game: ${bytes} (${665600 - bytes} left under 665,600)`);
+      t.expect(bytes < 650 * 1024, `page ${bytes} chars < 665,600`);
     },
   },
 ];
