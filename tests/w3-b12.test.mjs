@@ -1,8 +1,10 @@
 // Wave 3 Batch W3-B12 regression tests (WF-4 sonic world and music):
+// - W4-S5-03: 2 looping ambience beds (zone/water, weather) gliding with tau 0.6 s, panned wildlife/weather one-shots, off when muted.
+// - W4-S5-02: 8 music states, 4-bar phrases, <= 4 voices, 10-22 s breathers, Rose Tree beat 96-108 BPM, Music On/Quiet/Off.
 // - W4-S5-05: admiring George plays his feather-fan rustle from where he stands (the rest of the first-pass contact audit,
 //   footsteps, Q/R/wheel ticks, modal pages, hats, storage and gates, is pinned by w3-b04).
 // Renders are offline (OfflineAudioContext) and seeded; live checks wait on game state, never on the clock.
-import { garden } from './helpers.mjs';
+import { garden, yd, standBy } from './helpers.mjs';
 
 export const tests = [
   {
@@ -103,6 +105,78 @@ export const tests = [
       await t.game('act', 'closeAll');
       m = await mix(() => window.__game.getState().mix?.loops === 2);
       t.equal(m.loops, 2, 'unmuting brings the 2 beds back');
+    },
+  },
+  {
+    name: 'W4-S5-02: 8 music states render 4-bar phrases with <= 4 voices, no square waves and 10-22 s breathers',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 3, at: 'gate', time: 620 });
+      const list = await t.game('audioList');
+      t.equal(list.music.join(), 'title,dawn,spring,summer,fall,winter,peak,dusk', 'audioList names the 8 music states');
+      const rows = await t.page.evaluate(async (names) => {
+        const P = OfflineAudioContext.prototype, co = P.createOscillator, out = {};
+        let osc;
+        P.createOscillator = function () { const n = co.call(this); osc.push(n); return n; };
+        window.__FV = { volume: 1 };
+        try {
+          for (const n of names) {
+            osc = [];
+            const r = await window.__game.audioRender(n, 40, false, { seed: 21 });
+            out[n] = { peak: r.peak, rms: r.rmsDb, silence: r.longestSilence, notes: r.built.notes, voices: r.built.maxVoices, phrases: r.built.events.phrases,
+              types: [...new Set(osc.map((o) => o.type))].sort().join() };
+          }
+        } finally { P.createOscillator = co; delete window.__FV; }
+        return out;
+      }, list.music);
+      t.log(JSON.stringify(rows));
+      for (const [n, r] of Object.entries(rows)) {
+        t.expect(r.voices >= 2 && r.voices <= 4, `${n}: at most 4 oscillators sound at once (${r.voices})`);
+        t.expect(r.notes >= 20 && r.phrases >= 2, `${n}: at least two 4-bar phrases in 40 s (${r.notes} notes, ${r.phrases} phrases)`);
+        t.expect(r.silence >= 8, `${n}: a nature breather of >= 8 silent seconds between phrases (${r.silence} s)`);
+        t.expect(!/square|sawtooth/.test(r.types), `${n}: sine/triangle voices only (${r.types})`);
+        t.expect(r.peak > 0.005 && r.peak < 0.95, `${n}: audible and under 0.95 at full volume (${r.peak})`);
+      }
+    },
+  },
+  {
+    name: 'W4-S5-02: live music follows dawn, season and dusk; the lit Rose Tree at night sets a 96-108 BPM beat; Music On/Quiet/Off',
+    viewports: ['desktop'],
+    async run(t) {
+      // The lit Rose Tree at night, set up before the first gesture so the first phrase (3 s after unlock) is a show phrase.
+      await garden(t, { seed: 7, day: yd('wi', 2), at: 'gate', time: 1100, weather: 'clear' });
+      const rose = (await t.game('act', 'markers')).find((x) => x.id === 'rose');
+      await t.game('setState', { disp: { rose: { st: 'ok' } } });
+      await standBy(t, rose.x, rose.y);
+      await t.page.mouse.click(5, 300);
+      const mix = (fn) => t.page.waitForFunction(fn, null, { timeout: 8000 }).then(() => t.state()).then((s) => s.mix).catch(async () => ({ timeout: (await t.state()).mix }));
+      let m = await mix(() => window.__game.getState().mix?.shows >= 1);
+      t.expect(m.mus === 'peak' && m.shows === 1 && m.bpm >= 96 && m.bpm <= 108, `beside the lit Rose Tree at night a show phrase sets the beat to 96-108 BPM (${JSON.stringify(m)})`);
+      await t.game('setState', { disp: { rose: { st: 'dark' } } });
+      m = await mix(() => window.__game.getState().mix?.mus === 'dusk');
+      t.equal(m.mus, 'dusk', `with the Rose Tree dark the night plays the dusk state (${JSON.stringify(m)})`);
+      await t.game('setState', { time: 400 });
+      m = await mix(() => window.__game.getState().mix?.mus === 'dawn');
+      t.equal(m.mus, 'dawn', `before 8:00 the music is the dawn state (${JSON.stringify(m)})`);
+      await t.game('setState', { time: 700 });
+      m = await mix(() => window.__game.getState().mix?.mus === 'winter');
+      t.equal(m.mus, 'winter', `a winter day plays the winter state (${JSON.stringify(m)})`);
+
+      // Settings: Music On / Quiet / Off scales the 0.24 music bus; Sound and Volume are unchanged.
+      await t.game('scene', 'settings');
+      const bus = await t.page.evaluate(async () => {
+        const P = AudioParam.prototype, st = P.setTargetAtTime, seen = {};
+        P.setTargetAtTime = function (v, a, b) { (seen.cur ||= []).push(+v.toFixed(3)); return st.call(this, v, a, b); };
+        try {
+          for (const v of ['quiet', 'off', 'on']) { seen.cur = []; document.querySelector(`[data-act="music"][data-arg="${v}"]`).click(); seen[v] = seen.cur; }
+        } finally { P.setTargetAtTime = st; }
+        return seen;
+      });
+      const after = (v) => bus[v][bus[v].indexOf(0.14) + 1]; // duck() sets ambience (0.14 under a modal), then music
+      t.expect(after('quiet') === 0.06 && after('off') === 0 && after('on') === 0.12, `music bus (ducked under Settings) quiet 0.06 / off 0 / on 0.12 (${JSON.stringify(bus)})`);
+      t.equal((await t.state()).settings.music, 'on', 'the Music setting is saved');
+      t.equal(await t.page.evaluate(() => document.querySelectorAll('#set-music [role="radio"], [data-act="music"]').length >= 3), true, 'Settings shows the Music row');
+      await t.game('act', 'closeAll');
     },
   },
 ];

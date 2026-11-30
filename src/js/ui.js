@@ -183,6 +183,8 @@ ${radioGroup('set-sound','Sound',[
 {act:'mute',val:'off',on:!s.mute,label:'Sound on'},{act:'mute',val:'on',on:!!s.mute,label:'Muted'},])}
 ${radioGroup('set-volume','Volume',[
 {act:'vol',val:'0.25',on:String(s.volume)==='0.25',label:'Quiet'},{act:'vol',val:'0.5',on:String(s.volume)==='0.5',label:'Normal'},{act:'vol',val:'1',on:String(s.volume)==='1',label:'Loud'},])}
+${radioGroup('set-music','Music',[
+{act:'music',val:'on',on:s.music!=='quiet'&&s.music!=='off',label:'On'},{act:'music',val:'quiet',on:s.music==='quiet',label:'Quiet'},{act:'music',val:'off',on:s.music==='off',label:'Off'},])}
 ${radioGroup('set-gfx','Graphics',[
 {act:'gfx',val:'painted',on:(s.gfx||'painted')==='painted',label:'Painted'},{act:'gfx',val:'simple',on:(s.gfx||'painted')==='simple',label:'Simple (faster)'},])}
 ${radioGroup('set-hud','HUD',[
