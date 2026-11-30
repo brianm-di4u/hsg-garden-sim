@@ -1,7 +1,7 @@
 // Wave 3 follow-up W3-B16-hotfix regression tests.
 // Ruling 7 part 1 (Owner Decision 170): this repo's checkLayout() accepts a control past the viewport edge only
 // inside an on-screen strip that scrolls sideways; every other off-screen control still fails.
-import { garden } from './helpers.mjs';
+import { garden, yd } from './helpers.mjs';
 
 // Run checkLayout() and collect its failures instead of failing the test, so a test can expect a failure.
 async function layoutIssues(t) {
@@ -101,6 +101,57 @@ export const tests = [
         }
       }
       if (t.viewport === 'mobile') await t.page.setViewportSize({ width: 390, height: 844 });
+    },
+  },
+  {
+    name: 'W4-S3-01: rake/blower swath is a 3-tile line at Tier 2 and a 3x2 cone at Tier 3; the Tier 3 hose adds a 2-tile mist fan',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: yd('su', 6), time: 720, weather: 'clear' });
+      const res = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, keep = R.reduced, out = {};
+        // Ring offsets from the target tile's contact point: [along the facing, across it, width].
+        const rings = (kind, face, tr) => {
+          R.particles.length = 0; sc.addFx(kind, 10, 10, face, tr);
+          const [dx, dy] = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] }[face];
+          return R.particles.filter((p) => p.ring).map((p) => [+((p.x - 10.5) * dx + (p.y - 10.62) * dy).toFixed(2), +Math.abs((p.x - 10.5) * dy + (p.y - 10.62) * dx).toFixed(2), p.g || 'ring', p.w])
+            .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        };
+        try {
+          for (const red of [false, true]) {
+            R.reduced = red;
+            const k = red ? 'reduced' : 'full';
+            out[k] = {};
+            for (const face of ['right', 'down', 'left']) out[k][face] = { leaf1: rings('leaf', face, 1), leaf2: rings('leaf', face, 2), leaf3: rings('leaf', face, 3), water2: rings('water', face, 2), water3: rings('water', face, 3) };
+          }
+          R.reduced = false; R.particles.length = 0;
+          for (let i = 0; i < 6; i++) sc.addFx('leaf', 10, 10, 'right', 3);
+          out.slots = R.particles.length;
+        } finally { R.particles.length = 0; R.reduced = keep; }
+        return out;
+      });
+      for (const k of ['full', 'reduced']) for (const face of ['right', 'down', 'left']) {
+        const r = res[k][face], tag = `${k} ${face}`;
+        const glyphAt = (a) => a.filter((x) => x[2] === 'a').map((x) => [x[0], x[1]]);
+        t.equal(glyphAt(r.leaf1), [[0, 0]], `${tag} Tier 1 rake: one crescent on the target tile`);
+        t.equal(glyphAt(r.leaf2), [[0, 0], [1, 0], [2, 0]], `${tag} Tier 2 blower: a 3-tile line along the facing`);
+        t.equal(glyphAt(r.leaf3), [[0, 0], [0, 1], [0, 1], [1, 0], [1, 1], [1, 1]], `${tag} Tier 3 blower: a 3x2 cone (3 across, 2 deep)`);
+        t.equal(r.water2.filter((x) => x[2] === 'a').length, 0, `${tag} Tier 2 hose: no fan`);
+        const fan = r.water3.filter((x) => x[2] === 'a');
+        t.expect(fan.length === 2 && fan[0][0] > 0 && fan[1][0] >= 1 && fan[1][3] > fan[0][3] && fan[0][3] > 1, `${tag} Tier 3 hose: a mist fan widening over the next 2 tiles (${JSON.stringify(fan)})`);
+        t.equal(r.water3.filter((x) => x[2] === 'ring').length, 2, `${tag} Tier 3 hose keeps its twin ripple`);
+      }
+      t.expect(res.slots <= 80, `six Tier 3 sweeps stay inside the Tier-2 particle budget (${res.slots})`);
+      // Visual: hold the Tier 2 line, the Tier 3 cone and the Tier 3 hose fan beside the keeper.
+      await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, p = window.__gwApp.gm.S.player, x = Math.floor(p.x), y = Math.floor(p.y);
+        window.__game.pause(); R.reduced = false; R.particles.length = 0;
+        sc.addFx('leaf', x + 1, y - 3, 'right', 2); sc.addFx('leaf', x + 1, y, 'right', 3); sc.addFx('water', x - 3, y + 2, 'left', 3);
+        for (const q of R.particles) if (q.ring) { q.max = 600; q.life = 520; } else q.life = 0;
+        window.__game.act('render');
+      });
+      await t.shot('w3-b16-swaths');
+      await t.page.evaluate(() => { window.__gwScene.R.particles.length = 0; });
     },
   },
 ];
