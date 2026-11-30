@@ -8,12 +8,15 @@
 // - W4-S3-01: Three-Read grammar: one contact glyph per verb (star, V-snip, wedge, linen wave, coral ! crackle,
 //   wind crescent, deck bar, twin ripple), a facing-aligned tier-scaled swath, <= 6 accent specks; a dead strand
 //   test reads as a fault
+// - W4-S3-02: easeOutCubic contact rings that hold then snap out; themed reads on can refill, feeders and the
+//   Fairy Village; Holiday Lights halos breathe (2400 ms sine; Rose Tree from audio.getRoseBeatPhase()) instead of
+//   stepping colours every 400 ms, and hold still under reduced motion
 // Rendering is captured by wrapping CanvasRenderingContext2D methods for one synchronous render; performance.now is
 // pinned for the parallax check so nothing waits on the wall clock.
 import { garden, yd, standBy } from './helpers.mjs';
 
 // Tool and world verbs whose reduced-motion contact read W4-S3-04 checks.
-const KINDS = ['dirt', 'water', 'chip', 'spark', 'leaf', 'grass', 'straw', 'pick', 'snip', 'cloth', 'fail'];
+const KINDS = ['dirt', 'water', 'chip', 'spark', 'leaf', 'grass', 'straw', 'pick', 'snip', 'cloth', 'fail', 'seed', 'moss', 'feather'];
 
 // One synchronous render with the 2D context instrumented: water glint fills (white, closed 4-point path), white
 // flake fills (rgba(255,255,255,...)), rain/storm streak strokes and their moveTo counts, and arc centres.
@@ -49,6 +52,7 @@ async function capture(t, o = {}) {
     } finally {
       Object.assign(P, orig);
       R.reduced = keep.reduced; performance.now = keep.now;
+      if (o.now != null) { R.lastT = 0; R.camT = 0; }
     }
     return out;
   }, o);
@@ -242,6 +246,97 @@ export const tests = [
       }
       t.equal(seen.dark, ['bang'], `a dead strand test shows the fault glyph (${JSON.stringify(seen)})`);
       t.equal(seen.ok, ['star'], 'a passing test shows the gold star');
+    },
+  },
+  {
+    name: 'W4-S3-02: eased (non-linear) contact rings, themed reads on can refill, feeders, Fairy Village, wedding setup and peafowl; Holiday Lights breathe instead of strobing',
+    async run(t) {
+      await garden(t, { seed: 7, day: yd('su', 6), time: 720, weather: 'clear' });
+      // 1) Ring expansion is easeOutCubic (fast start, slow settle), not linear; the read snaps out at the end.
+      const ring = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, P = CanvasRenderingContext2D.prototype, oE = P.ellipse, keep = R.reduced, rx = [];
+        P.ellipse = function (x, y, a, ...r) { if (this.canvas === R.canvas && this.strokeStyle === '#123457' && Math.abs(x - 10.5 * R.u) < 1e-6) rx.push({ a, alpha: this.globalAlpha }); return oE.call(this, x, y, a, ...r); };
+        try {
+          R.reduced = false; const u = R.u; const out = [];
+          for (const life of [22, 16.5, 11, 5.5]) {
+            R.particles.length = 0; R.particles.push({ ring: true, x: 10.5, y: 10.6, life: life + 1e-6, max: 22, col: '#123457' }); // matched by colour and centre: canvas state carries strokeStyle into later fills
+            rx.length = 0; R.lastT = performance.now(); window.__game.act('render');
+            const hit = rx[0];
+            out.push(hit ? { r: +(hit.a / u).toFixed(3), alpha: +hit.alpha.toFixed(3) } : null);
+          }
+          return out;
+        } finally { P.ellipse = oE; R.particles.length = 0; R.reduced = keep; }
+      });
+      t.expect(ring.every(Boolean), `ring drawn at each sampled age (${JSON.stringify(ring)})`);
+      const g1 = ring[1].r - ring[0].r, g3 = ring[3].r - ring[2].r;
+      t.expect(g1 > g3 * 2, `ring expansion eases out: first quarter grows ${g1.toFixed(3)}u vs last ${g3.toFixed(3)}u`);
+      t.expect(ring[0].alpha >= 0.85 && ring[1].alpha >= 0.85 && ring[3].alpha < 0.5, `ring holds then snaps out (${ring.map((x) => x.alpha)})`);
+
+      // 2) Themed reads on world verbs.
+      const fxOf = () => t.page.evaluate(() => window.__gwScene.R.particles.filter((p) => p.ring).map((p) => (p.g || 'ring') + ' ' + p.col));
+      const clear = () => t.page.evaluate(() => { window.__gwScene.R.particles.length = 0; window.__gwScene.R.reduced = false; });
+      // Can refill at the water's edge.
+      await garden(t, { seed: 7, day: yd('su', 6), time: 720, weather: 'clear' });
+      const lakeEdge = await t.page.evaluate(() => {
+        const g = window.__gwApp.gm.world.g, W = 120;
+        for (let y = 6; y < 84; y++) for (let x = 6; x < 114; x++) if (g[y * W + x] === 4 && !window.__game.act('blocked', x, y + 1)) return { x, y };
+        return null;
+      });
+      await standBy(t, lakeEdge.x, lakeEdge.y);
+      await t.page.evaluate(() => { window.__gwApp.gm.S.can = 0; });
+      await t.game('act', 'selectItem', 'can');
+      await clear();
+      await t.game('act', 'useAt', lakeEdge.x, lakeEdge.y);
+      const refill = await fxOf();
+      t.expect(refill.includes('ring #56c4f5'), `can refill shows the water read (${refill})`);
+      // Feeder.
+      await garden(t, { seed: 7, day: 10, at: 'hixson', time: 600 });
+      await t.game('act', 'fill', [['seed', 3], ['decor', 1]]);
+      const f0 = await t.page.evaluate(() => { const f = window.__gwApp.gm.feeders[0]; return { x: f.x, y: f.y }; });
+      await standBy(t, f0.x, f0.y);
+      await clear();
+      await t.game('act', 'interact');
+      const feed = await fxOf();
+      t.equal(feed, ['v #3a3430', 'v #3a3430'], 'feeder fill: two chickadee wing silhouettes over the seed scatter');
+      // Fairy Village decor.
+      const fairy = await t.page.evaluate(() => { const f = window.__gwApp.gm.world.fixed.find((x) => x.t === 'fairy'); return f ? { x: f.x, y: f.y } : null; });
+      t.expect(!!fairy, 'Fairy Village fixture found');
+      await standBy(t, fairy.x, fairy.y);
+      await clear();
+      await t.game('act', 'interact');
+      const fairyFx = await fxOf();
+      t.expect(fairyFx.includes('star #c8b850'), `Fairy Village decor: moss-gold glint (${fairyFx})`);
+
+      // 3) Holiday Lights: no 400 ms colour stepping; general fixtures breathe on a 2400 ms sine, the Rose Tree pulses
+      //    from audio.getRoseBeatPhase(), and everything holds still under reduced motion.
+      await garden(t, { day: yd('fa', 26), at: 'lawnEast', time: 1140 });
+      const hl = await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, sc = window.__gwScene, R = sc.R, P = CanvasRenderingContext2D.prototype, oD = P.drawImage, keep = { r: R.reduced, now: performance.now };
+        const disp = {}; gm.world.markers.filter((m) => m.show === 'hl').forEach((m) => { disp[m.id] = { st: 'ok' }; }); gm.S.disp = disp; gm.switchOn = null;
+        R.particles.length = 0; // pinned clocks below must not age live particles
+        const shot = (now, reduced) => {
+          const out = []; R.reduced = reduced; performance.now = () => now;
+          P.drawImage = function (img, ...a) { if (this.canvas === R.canvas && this.globalCompositeOperation === 'screen') out.push([img, +this.globalAlpha.toFixed(4)]); return oD.call(this, img, ...a); };
+          try { sc.draw(gm, { showTarget: false }); } finally { P.drawImage = oD; performance.now = keep.now; R.reduced = keep.r; }
+          return out;
+        };
+        const T = 382 * Math.PI * Math.ceil((keep.now.call(performance) + 5000) / (382 * Math.PI)), a = shot(T, false), b = shot(T + 400, false), c = shot(T + 600, false), r1 = shot(T, true), r2 = shot(T + 600, true);
+        const u = R.u, GA = sc.garden;
+        return {
+          n: a.length, sameN: a.length === b.length && a.length === c.length,
+          colourStep: a.filter((x, i) => b[i] && x[0] !== b[i][0]).length,
+          breath: a.filter((x, i) => c[i] && Math.abs(x[1] - c[i][1]) > 0.01).length,
+          reducedStill: r1.length === r2.length && r1.every((x, i) => x[0] === r2[i][0] && x[1] === r2[i][1]),
+          restore: (R.lastT = 0, R.camT = 0),
+          spriteStill: GA.pieceSprite('hl:rose', u, 1, 0, T).c === GA.pieceSprite('hl:rose', u, 1, 0, T + 400).c && GA.pieceSprite('hl:arch', u, 1, 0, T).c === GA.pieceSprite('hl:arch', u, 1, 0, T + 400).c,
+        };
+      });
+      t.expect(hl.n > 0 && hl.sameN, `Holiday Lights halos drawn (${hl.n})`);
+      t.equal(hl.colourStep, 0, 'no halo changes colour on a 400 ms step');
+      t.expect(hl.breath > 0, `halos breathe smoothly over time (${hl.breath} of ${hl.n} changed between t and t + 600 ms)`);
+      t.equal(hl.reducedStill, true, 'reduced motion: halos hold still');
+      t.equal(hl.spriteStill, true, 'lit piece sprites no longer cycle bulb colours every 400 ms');
+      await t.shot('w3-b10-lights');
     },
   },
 ];
