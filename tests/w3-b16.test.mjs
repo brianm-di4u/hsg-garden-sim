@@ -154,4 +154,46 @@ export const tests = [
       await t.page.evaluate(() => { window.__gwScene.R.particles.length = 0; });
     },
   },
+  {
+    name: 'W4-S3-02: rake/blower and mower reads ease as a directional sweep, water reads as a liquid splash; other rings keep easeOutCubic',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: yd('su', 6), time: 720, weather: 'clear' });
+      const res = await t.page.evaluate(() => {
+        const sc = window.__gwScene, R = sc.R, P = CanvasRenderingContext2D.prototype, oE = P.ellipse, keep = R.reduced, rx = [];
+        P.ellipse = function (x, y, a, ...r) { if (this.canvas === R.canvas && this.strokeStyle === '#123457' && Math.abs(x - 10.5 * R.u) < 1e-6) rx.push(a); return oE.call(this, x, y, a, ...r); };
+        const out = { curve: {}, z: {} };
+        try {
+          R.reduced = false;
+          // Ring radius at eight ages for each curve id, matched by colour and centre (as the W3-B10 ring test does).
+          for (const z of [undefined, 1, 2]) {
+            const r = [];
+            for (let k = 0; k <= 8; k++) {
+              R.particles.length = 0; R.particles.push({ ring: true, z, x: 10.5, y: 10.6, life: 23.5 - k * 2.9, max: 24, col: '#123457' });
+              rx.length = 0; R.lastT = performance.now(); window.__game.act('render');
+              r.push(rx.length ? +(rx[0] / R.u).toFixed(4) : null);
+            }
+            out.curve[String(z)] = r;
+          }
+          for (const k of ['leaf', 'grass', 'water', 'dirt', 'chip', 'snip']) { R.particles.length = 0; sc.addFx(k, 10, 10, 'right', 1); out.z[k] = [...new Set(R.particles.filter((p) => p.ring).map((p) => p.z ?? null))]; }
+          R.particles.length = 0; sc.addFx('leaf', 10, 10, 'right', 3); sc.addFx('water', 12, 10, 'right', 3);
+          out.swathZ = [...new Set(R.particles.filter((p) => p.ring).map((p) => p.z ?? null))];
+        } finally { P.ellipse = oE; R.particles.length = 0; R.reduced = keep; }
+        return out;
+      });
+      const c = res.curve, grow = (r, a, b) => r[b] - r[a];
+      t.expect(Object.values(c).every((r) => r.every((x) => x != null)), `ring drawn at every sampled age (${JSON.stringify(c)})`);
+      // easeOutCubic (unchanged default): most of the growth in the first quarter.
+      t.expect(grow(c.undefined, 0, 2) > grow(c.undefined, 6, 8) * 4, `default rings still ease out (${c.undefined})`);
+      // directional_sweep: eases in and out, so the middle moves fastest and both ends are slow.
+      const s = c['1'];
+      t.expect(grow(s, 3, 5) > grow(s, 0, 2) * 3 && grow(s, 3, 5) > grow(s, 6, 8) * 3, `directional_sweep eases in and out (${s})`);
+      // liquid_splash: overshoots its final size, then settles back.
+      const l = c['2'];
+      t.expect(Math.max(...l) > l[8] + 0.01 && l.indexOf(Math.max(...l)) < 8, `liquid_splash overshoots then settles (${l})`);
+      t.expect(JSON.stringify(s) !== JSON.stringify(c.undefined) && JSON.stringify(l) !== JSON.stringify(c.undefined) && JSON.stringify(s) !== JSON.stringify(l), 'three distinct curves');
+      t.equal(res.z, { leaf: [1], grass: [1], water: [2], dirt: [null], chip: [null], snip: [null] }, 'rake/blower and mower use the sweep, water the splash, other verbs keep the default');
+      t.equal(res.swathZ.sort(), [1, 2], 'the Tier 3 swath and hose fan rings use the same curves');
+    },
+  },
 ];
