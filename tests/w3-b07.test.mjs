@@ -101,7 +101,7 @@ export const tests = [
         t.expect(dlg.gap >= 8, `Source toggle sits >= 8 px above Bye (${dlg.gap.toFixed(1)})`);
       } else t.log('Opal has no fact today; <details> checks covered by the card screen');
       t.equal(dlg.portrait && dlg.portrait.border, SAGE, 'portrait frame keeps the sage border');
-      t.expect(dlg.portrait && /224, 176, 72/.test(dlg.portrait.ring), 'portrait has a brass storybook rule');
+      t.expect(dlg.portrait && /224, 176, 72|srgb 0\.878\d* 0\.690\d* 0\.282/.test(dlg.portrait.ring), `portrait has a brass storybook rule (${dlg.portrait && dlg.portrait.ring})`);
       await t.shot('w3-b07-dialog');
       await t.game('act', 'closeAll');
       await t.game('scene', 'card');
@@ -136,6 +136,7 @@ export const tests = [
         await t.waitFrames(2);
         const r = await contrastReport(t.page, { detail: '.title-wrap .sub' });
         const sub = r.details[0];
+        t.log(`${w}x${h}: subtitle worst-pixel ${sub && sub.ratio}:1 over ${sub && sub.samples} samples; ${r.onCanvas} canvas-backed text elements`);
         t.expect(!!sub && sub.canvas && sub.samples > 50, `${w}x${h}: subtitle judged against ${sub ? sub.samples : 0} sampled vista pixels`);
         t.expect(!!sub && sub.ratio >= 7, `${w}x${h}: subtitle worst-pixel contrast ${sub ? sub.ratio : '?'}:1 >= 7:1`);
         t.equal(r.fails.map((f) => `${f.cls} "${f.text}" ${f.ratio}`), [], `${w}x${h}: title passes the canvas-aware contrast audit`);
@@ -243,7 +244,7 @@ export const tests = [
       const box = await (await t.page.$(on)).boundingBox();
       await t.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await t.page.mouse.down();
-      await t.page.waitForFunction((s) => /matrix\(0\.96/.test(getComputedStyle(document.querySelector(s)).transform), on, { timeout: 2000 }).catch(() => {});
+      await t.page.waitForFunction((s) => /matrix\(0\.96, 0, 0, 0\.96, 0, 1\)/.test(getComputedStyle(document.querySelector(s)).transform), on, { timeout: 2000 }).catch(() => {});
       const pressed = await cs(on, 'transform');
       await t.page.mouse.up();
       t.expect(/matrix\(0\.96, 0, 0, 0\.96, 0, 1\)/.test(pressed), `pressed control scales to 0.96 and sinks 1 px (${pressed})`);
