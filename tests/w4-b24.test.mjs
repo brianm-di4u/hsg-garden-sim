@@ -266,4 +266,33 @@ export const tests = [
       await t.game('act', 'closeAll');
     },
   },
+  {
+    name: 'Decision 175: watering-can .jug i uses GPU scaleX() transform patched in place over 220 ms (0s under reduced)',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      await t.waitForStable();
+      const jug = await t.page.evaluate(() => {
+        const ji = document.querySelector('#hotbar .jug i');
+        window.__jugRef = ji;
+        const cs = getComputedStyle(ji);
+        const before = { w: ji.style.width, tr: ji.style.transform, prop: cs.transitionProperty, dur: cs.transitionDuration };
+        window.__gwApp.gm.S.can = 5;
+        window.__game.act('render');
+        const ji2 = document.querySelector('#hotbar .jug i');
+        return { before, sameNode: ji2 === window.__jugRef, afterTr: ji2.style.transform, afterW: ji2.style.width };
+      });
+      t.equal([jug.before.w, jug.before.tr, jug.before.prop, jug.before.dur], ['', 'scaleX(1)', 'transform', '0.22s'], 'watering-can meter uses transform:scaleX() over 220 ms with zero inline width');
+      t.equal([jug.sameNode, jug.afterTr, jug.afterW], [true, 'scaleX(0.5)', ''], 'changing S.can patches .jug i in place to scaleX(0.5) without rebuilding #hotbar');
+      // Reduced motion: instant 0s transition.
+      await t.game('scene', 'settings');
+      await t.waitForStable();
+      await t.page.click('[data-act="motion"][data-arg="reduced"]');
+      await t.game('act', 'closeAll');
+      t.equal(await t.page.evaluate(() => getComputedStyle(document.querySelector('#hotbar .jug i')).transitionDuration), '0s', 'Reduced motion: .jug i transitionDuration is 0s');
+      await t.game('scene', 'settings');
+      await t.page.click('[data-act="motion"][data-arg="auto"]');
+      await t.game('act', 'closeAll');
+    },
+  },
 ];
