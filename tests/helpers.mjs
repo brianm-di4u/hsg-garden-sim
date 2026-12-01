@@ -41,40 +41,78 @@ export async function click(t, act, arg) {
 }
 export const gm = (t, fn, arg) => t.page.evaluate(fn, arg);
 
-// WCAG contrast of every visible text element against its nearest opaque background.
-export async function contrastReport(page) {
-  return page.evaluate(() => {
-    const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(',').map((x) => parseFloat(x)); return { r: v[0], g: v[1], b: v[2], a: v[3] == null ? 1 : v[3] }; };
+// WCAG contrast of every visible text element (HUD, modals, hotbar, prompt, toasts, touch buttons; disabled
+// controls included) against what is really behind it. Translucent backgrounds are blended down to the nearest
+// opaque one; text with no opaque backing inside #app sits on the painted canvas, so the #view (and #nightfx)
+// pixels under the element are sampled and the WORST pixel counts. If the canvas cannot be read, the worse of
+// pure white and pure black stands in. Element and ancestor opacity fade the text. The title wordmark (h1 in
+// .brand) is a logotype, which WCAG 1.4.3 exempts. opts.detail: a selector whose elements' ratios are returned.
+export async function contrastReport(page, opts = {}) {
+  await page.waitForFunction(() => [...document.querySelectorAll('#screen>*,#prompt')].every((el) => !el.getAnimations || el.getAnimations({ subtree: true }).every((a) => !a.animationName || a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity)), null, { timeout: 2000 }).catch(() => {});
+  return page.evaluate(({ detail }) => {
+    const parse = (c) => {
+      let m = c && c.match(/rgba?\(([^)]+)\)/);
+      if (m) { const v = m[1].split(/[ ,/]+/).filter(Boolean).map(parseFloat); return { r: v[0], g: v[1], b: v[2], a: v[3] == null ? 1 : v[3] }; }
+      m = c && c.match(/color\(srgb ([^)]+)\)/);
+      if (m) { const v = m[1].split(/[ /]+/).filter(Boolean).map(parseFloat); return { r: v[0] * 255, g: v[1] * 255, b: v[2] * 255, a: v[3] == null ? 1 : v[3] }; }
+      return null;
+    };
     const lum = ({ r, g, b }) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
     const blend = (top, bot) => ({ r: top.r * top.a + bot.r * (1 - top.a), g: top.g * top.a + bot.g * (1 - top.a), b: top.b * top.a + bot.b * (1 - top.a), a: 1 });
-    const bgOf = (el) => {
-      const stack = [];
-      for (let e = el; e; e = e.parentElement) {
-        const c = parse(getComputedStyle(e).backgroundColor);
-        if (c && c.a > 0) { stack.push(c); if (c.a >= 0.99) break; }
-      }
-      let bg = { r: 26, g: 22, b: 18, a: 1 };
-      for (let i = stack.length - 1; i >= 0; i--) bg = blend(stack[i], bg);
-      return bg;
+    const ratioOf = (fg, bg) => { const L1 = lum(blend(fg, bg)), L2 = lum(bg); return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05); };
+    const read = (id) => { const c = document.getElementById(id); if (!c || !c.width) return null; try { const x = c.getContext('2d'); return x ? { c, x } : null; } catch { return null; } };
+    const view = read('view'), night = read('nightfx');
+    const pixels = (cv, r) => {
+      const vr = cv.c.getBoundingClientRect(), sx = cv.c.width / vr.width, sy = cv.c.height / vr.height;
+      const x0 = Math.max(0, Math.floor((r.left - vr.left) * sx)), y0 = Math.max(0, Math.floor((r.top - vr.top) * sy));
+      const x1 = Math.min(cv.c.width, Math.ceil((r.right - vr.left) * sx)), y1 = Math.min(cv.c.height, Math.ceil((r.bottom - vr.top) * sy));
+      if (x1 <= x0 || y1 <= y0) return null;
+      try { return { d: cv.x.getImageData(x0, y0, x1 - x0, y1 - y0).data, w: x1 - x0, h: y1 - y0 }; } catch { return null; }
     };
-    const fails = [];
-    let checked = 0;
-    for (const el of document.querySelectorAll('#hud *, #screen *, #hotbar *, #prompt, .toast')) {
+    // Canvas pixels under rect r (sub-sampled to <= ~900 points); null when unreadable.
+    const canvasUnder = (r) => {
+      const v = view && pixels(view, r); if (!v) return null;
+      const n = night && pixels(night, r);
+      const step = Math.max(1, Math.round(Math.sqrt((v.w * v.h) / 900))), out = [];
+      for (let y = 0; y < v.h; y += step) for (let x = 0; x < v.w; x += step) {
+        const i = (y * v.w + x) * 4;
+        let p = { r: v.d[i], g: v.d[i + 1], b: v.d[i + 2], a: 1 };
+        if (n && n.w === v.w && n.h === v.h && n.d[i + 3]) p = blend({ r: n.d[i], g: n.d[i + 1], b: n.d[i + 2], a: n.d[i + 3] / 255 }, p);
+        out.push(p);
+      }
+      return out;
+    };
+    const app = document.getElementById('app');
+    const backdrop = (el) => {
+      const stack = []; let opaque = false, fade = 1;
+      for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+        const cs = getComputedStyle(e); fade *= +cs.opacity;
+        const c = parse(cs.backgroundColor);
+        if (c && c.a > 0) { stack.push(c); if (c.a >= 0.99) { opaque = true; break; } }
+        if (e === app) break;
+      }
+      const under = opaque ? [{ r: 0, g: 0, b: 0, a: 1 }] : (canvasUnder(el.getBoundingClientRect()) || [{ r: 255, g: 255, b: 255, a: 1 }, { r: 0, g: 0, b: 0, a: 1 }]);
+      return { fade, bgs: under.map((p) => { let bg = p; for (let i = stack.length - 1; i >= 0; i--) bg = blend(stack[i], bg); return bg; }), canvas: !opaque };
+    };
+    const fails = [], details = [];
+    let checked = 0, onCanvas = 0;
+    for (const el of document.querySelectorAll('#hud *, #screen *, #hotbar *, #prompt, .toast, #touch *')) {
       if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       if (!own) continue;
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
-      if (el.closest('[disabled]')) continue;
+      if (el.tagName === 'H1' && el.closest('.brand')) continue; // logotype (WCAG 1.4.3 exception)
       const fg = parse(cs.color); if (!fg) continue;
-      const bg = bgOf(el);
-      const L1 = lum(blend(fg, bg)), L2 = lum(bg);
-      const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+      const bd = backdrop(el);
+      const ink = { ...fg, a: fg.a * bd.fade };
+      const ratio = Math.min(...bd.bgs.map((bg) => ratioOf(ink, bg)));
       const size = parseFloat(cs.fontSize), bold = +cs.fontWeight >= 700;
       const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
-      checked++;
+      checked++; if (bd.canvas) onCanvas++;
+      if (detail && el.matches(detail)) details.push({ text: el.textContent.trim().slice(0, 40), ratio: +ratio.toFixed(2), canvas: bd.canvas, samples: bd.bgs.length });
       if (ratio < need) fails.push({ text: el.textContent.trim().slice(0, 40), ratio: +ratio.toFixed(2), need, tag: el.tagName, cls: el.className });
     }
-    return { checked, fails };
-  });
+    return { checked, onCanvas, fails, details };
+  }, { detail: opts.detail || null });
 }

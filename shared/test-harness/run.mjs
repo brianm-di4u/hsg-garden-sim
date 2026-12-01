@@ -248,12 +248,31 @@ function makeT({ page, viewportName, shotDir, milestone, origin, results, test }
       const r = await page.evaluate(() => {
         const de = document.documentElement;
         const issues = [];
+        // Owner Decision 170 (garden-sim ruling 7, this repo only): a control past the viewport edge is still
+        // reachable when it sits in a sideways-scrolling strip. All three must hold: (a) its nearest scroll
+        // container has overflow-x auto or scroll and scrollWidth > clientWidth; (b) that container is fully
+        // inside the viewport; (c) the control lies fully inside the container's scrollable area.
+        const inScrollStrip = (el, b) => {
+          let c = el.parentElement;
+          while (c && c !== document.body && c !== de) {
+            const s = getComputedStyle(c);
+            if (!/^(visible|clip)$/.test(s.overflowX) || !/^(visible|clip)$/.test(s.overflowY)) break;
+            c = c.parentElement;
+          }
+          if (!c || c === document.body || c === de) return false;
+          if (getComputedStyle(el).position === 'fixed') return false; // a fixed control does not scroll with the strip
+          if (!/^(auto|scroll)$/.test(getComputedStyle(c).overflowX) || c.scrollWidth <= c.clientWidth) return false; // (a)
+          const cr = c.getBoundingClientRect();
+          if (cr.width === 0 || cr.left < 0 || cr.top < 0 || cr.right > innerWidth + 1 || cr.bottom > innerHeight + 1) return false; // (b)
+          const x0 = cr.left + c.clientLeft - c.scrollLeft; // the scrollable area's left edge, in viewport pixels
+          return b.left >= x0 - 1 && b.right <= x0 + c.scrollWidth + 1; // (c)
+        };
         if (de.scrollWidth > innerWidth + 1) issues.push(`horizontal overflow: scrollWidth ${de.scrollWidth} > ${innerWidth}`);
         for (const el of document.querySelectorAll('button, a[href], input, select, [role=button]')) {
           const b = el.getBoundingClientRect();
           const cs = getComputedStyle(el);
           if (b.width === 0 || b.height === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;
-          if (b.right < 0 || b.left > innerWidth + 1 || b.right > innerWidth + 1)
+          if ((b.right < 0 || b.left > innerWidth + 1 || b.right > innerWidth + 1) && !inScrollStrip(el, b))
             issues.push(`control off-screen horizontally: ${el.tagName} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30)}"`);
         }
         return { issues, scrollHeight: de.scrollHeight, innerHeight };

@@ -6,6 +6,8 @@
   "license": "MIT",
   "scripts": {
     "setup": "cd shared/test-harness && npm install && npx playwright install chromium",
+    "fonts": "node tools/build-fonts.mjs",
+    "check": "node tools/check-facts.mjs && node tools/check-assets.mjs && node tools/check-file-url.mjs",
     "build": "node shared/tools/inline.mjs .",
     "test": "node shared/test-harness/run.mjs ."
   }

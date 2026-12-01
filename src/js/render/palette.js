@@ -1,45 +1,13 @@
-// Colors. One modern garden palette with season shifts; ground and foliage tones are game choices tuned for
-// readability. The menu theme borrows the garden's greens and the chapel's yellow pine.
-
-const BASE = {
-  grass: '#5c9a46', lawn: '#62a84a', forest: '#2f5a38', path: '#c8b48e', gravel: '#b8ac98', stone: '#c4bcac', street: '#5a5a60', water: '#2f6a8a', deep: '#1f4e6e',
-  pond: '#3a7a7a', sand: '#c8b490', dirt: '#8a6a48', bed: '#8a5a32', wood: '#9c7a55', woodDark: '#5e4b3c', wall: '#b8a080', roof: '#4a3a34', trim: '#f6f3ec',
-  glass: '#2a4a5a', sign: '#2f4a34', ink: '#f6efd8',
-};
-
-const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const toHex = (r, g, b) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
-export const mix = (a, b, t) => { const A = hex(a), B = hex(b); return toHex(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t); };
-export const shade = (a, t) => (t < 0 ? mix(a, '#000000', -t) : mix(a, '#ffffff', t));
-export const rgba = (h, a) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
-
-// Season shifts for living things.
-const SEASON = {
-  sp: { grass: ['#8fc85a', 0.2], leaf: '#7cbf4a', accent: '#e86aa0' },
-  su: { grass: ['#3f8a2f', 0.1], leaf: '#3f8a34', accent: '#e8d860' },
-  fa: { grass: ['#a8902a', 0.28], leaf: '#d0702a', accent: '#c8501f' },
-  wi: { grass: ['#8a8070', 0.42], leaf: '#7a6a58', accent: '#e8e8f0' },
-};
-
-export function palette(sea) {
-  const b = BASE, s = SEASON[sea] || SEASON.sp;
-  return {
-    ...b, ch: 6, sea,
-    grass: mix(b.grass, s.grass[0], s.grass[1]),
-    lawn: mix(b.lawn, s.grass[0], s.grass[1] * (sea === 'wi' ? 0.8 : 0.6)),
-    forest: mix(b.forest, s.grass[0], s.grass[1] * 0.6),
-    leaf: s.leaf, flower: s.accent, oak: s.leaf,
-    pine: sea === 'wi' ? '#2f4a34' : '#2f5a32', pineDark: '#1f3a24',
-    soil: '#6a4a30', soilWet: '#4a3424',
-  };
-}
-
-// Menu theme.
-export const UI_THEME = { bg: '#1f3326', fg: '#f2efe4', accent: '#e0b048', accentFg: '#1f3326', muted: '#c2ccb8', border: '#6a8a5a', font: 'var(--font-body-sans)', display: 'var(--disp-modern)' };
-
-// Canvas sign face (loaded from assets/fonts.css).
-export const SIGN_FONT = 'Outfit, system-ui, sans-serif';
-export const FONT_FAMILIES = ['Outfit', 'Nunito Sans', 'Alegreya'];
-
-export const LIGHT = { led: { col: '#ffe6b8', r: 2.8 }, warm: { col: '#ffd8a0', r: 3.0 } };
-export const NIGHT = '#0a1a30';
+const BASE={grass:'#5c9a46',lawn:'#62a84a',forest:'#2f5a38',path:'#c8b48e',gravel:'#b8ac98',stone:'#c4bcac',street:'#5a5a60',water:'#2f6a8a',deep:'#1f4e6e',pond:'#3a7a7a',sand:'#c8b490',dirt:'#8a6a48',bed:'#8a5a32',wood:'#9c7a55',woodDark:'#5e4b3c',wall:'#b8a080',roof:'#4a3a34',trim:'#f6f3ec',glass:'#2a4a5a',sign:'#2f4a34',ink:'#f6efd8',};const hex=(h)=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];const toHex=(r,g,b)=>'#'+[r,g,b].map((v)=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+export const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return toHex(A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,A[2]+(B[2]-A[2])*t)};
+export const shade=(a,t)=>(t<0?mix(a,'#000000',-t):mix(a,'#ffffff',t));
+export const rgba=(h,a)=>{const[r,g,b]=hex(h);return`rgba(${r},${g},${b},${a})`};const SEASON={sp:{grass:['#8fc85a',.2],leaf:'#7cbf4a',accent:'#e86aa0'},su:{grass:['#3f8a2f',.1],leaf:'#3f8a34',accent:'#e8d860'},fa:{grass:['#a8902a',.28],leaf:'#d0702a',accent:'#c8501f'},wi:{grass:['#8a8070',.42],leaf:'#7a6a58',accent:'#e8e8f0'},};
+export function palette(sea){const b=BASE,s=SEASON[sea]||SEASON.sp;return{...b,ch:6,sea,grass:mix(b.grass,s.grass[0],s.grass[1]),lawn:mix(b.lawn,s.grass[0],s.grass[1]*(sea==='wi'?.8:.6)),forest:mix(b.forest,s.grass[0],s.grass[1]*.6),leaf:s.leaf,flower:s.accent,oak:s.leaf,pine:sea==='wi'?'#2f4a34':'#2f5a32',pineDark:'#1f3a24',soil:'#6a4a30',soilWet:'#4a3424',}}
+export const UI_THEME={bg:'#1f3326',fg:'#f2efe4',accent:'#e0b048',accentFg:'#1f3326',muted:'#c2ccb8',border:'#6a8a5a',font:'var(--font-body-sans)',display:'var(--disp-modern)'};
+export const SIGN_FONT='Outfit, system-ui, sans-serif';
+export const FONT_FAMILIES=[
+[700,'Playfair Display'],[700,'Josefin Sans'],[600,'Outfit'],[400,'Nunito Sans'],[700,'Nunito Sans'],];
+const fz=(o)=>{for(const v of Object.values(o))if(v&&typeof v==='object')fz(v);return Object.freeze(o)};
+// Frozen material/lighting tables. tint: palette key or colour. alpha: a or [a, winter]. edge: 'colour width alpha shade|...'. calm: [mean, a, skip under snow]
+export const SURFACE_SHADER_CONFIG=fz({terrain:{stone:{tex:'tex-flagstone',tint:'#c4bcac',alpha:.15,edge:'#5a5246 .08 .5'},path:{tex:'tex-path',tint:'#d6c8ad',alpha:.38,fb:'tex-gravel',edge:'grass .09 .35 -.45',hi:'#e8dcc0 .03 .3'},gravel:{tex:'tex-gravel',tint:'#9c9488',alpha:.28,calm:['#958571',.3],fb:'tex-path',edge:'grass .09 .35 -.45'},rail:{tex:'tex-gravel',tint:'#7c7468',alpha:.42,fb:'tex-path'},grass:{alpha:[.42,.62],mottle:[.22,.18,.4]},forest:{tex:'tex-forest',tint:'forest',alpha:[.28,.45],calm:['#70532a',.3,1],edge:'forest .2 .18 -.25'},lawn:{tex:'tex-grass',tint:'lawn',alpha:[.55,.6],edge:'lawn .05 .4 -.35',stripe:[.07,.5]},sand:{tex:'tex-sand',tint:'sand',alpha:.2},rock:{tex:'tex-rock',tint:'#8a847a',alpha:.2,edge:'rgba(20,16,12,0.5) .12 .6'},gorge:{tex:'tex-rock',tint:'#4a463e',alpha:.55,mode:'multiply',shade:['#0e100c',.35],drop:['rgba(20,16,12,0.55)',.3,.12],edge:'#9a9080 .08 .8'},bed:{tex:'tex-pinestraw',calm:['#a4572e',.35,1],edge:'#4a3622 .16 .55',wash:['bed',[.1,.3]],bare:'#a8642a'},tulip:{edge:'#3a2c1e .19 .48|#b9aa90 .11 .92|#e6decb .04 .62',snow:'#b9aa90 .08 .65|#f2ede0 .03 .5'},road:{tex:'tex-asphalt',tint:'street',alpha:.2,edge:'#d8d2c4 .16'},lake:{tex:'tex-lake',tint:'water',alpha:.45,edge:'#6a5034 .3 .75|#3a2c1e .14 .5'},creek:{tex:'tex-creek',tint:'pond',alpha:.25,deep:[.38,-.35],foam:'#cfe8e0 .22 .22|#ffffff .035 .55'},snow:{tint:'#f4f6f8',alpha:.95,light:.5},damp:{reach:[2,1],tint:'#5c6870',alpha:.6,sheen:'#e4f0f2',sheenW:.035,sheenA:.4},stop:{col:'#d8d2c4',sh:'rgba(30,26,20,0.4)',w:.9,h:.13,y:{44:-.36,53:.62}}},petals:{kinds:['dogwood','redbud','azalea'],rate:.3,spots:[[0,0],[-1,0],[1,0],[0,1],[-1,1],[1,1]],shade:-.15},mulch:{freshMaxAge:40,fresh:'rgba(218,148,54,0.14)',staleMinAge:60,stale:'rgba(110,104,96,0.42)'},thirst:{hpThreshold:50,leafTint:'#9a7a3a',leafMix:.45,dropFill:'#56c4f5',dropBg:'#162a36'},flora:{contour:'#423124',contourAlpha:.3,hi:.16,lo:-.22},footing:{circular:['pavilion','treehouse','carillon'],doorMats:['barn','greenhouse','storage','cafe','welcome'],alpha:.24,snowAlpha:.17,rgb:['16,20,14','28,38,52']},snowRoof:{default:.85,pavilion:.28,greenhouse:.28,chapel:.35,carillon:.35},snowWash:{top:'235,240,248',low:'225,232,242',mid:.65,depth:.42},treeTint:{'tree-oak-su':['#3f7a2a',.38],'tree-oak-sp':['#7cc048',.45]},fallGlaze:{'tree-jmaple-fa':[['#7c1a18',.16,-.06],null,['#f06c28',.16,.06]],'tree-oak-fa':[['#7e401a',.16,-.06],null,['#eab034',.16,.06]],'tree-dogwood-fa':[['#761e1c',.16,-.06],null,['#dc5e30',.16,.06]]},rockMoss:['#5a6e38',.24,-.04],});
+export const LIGHTING_CONFIG=fz({litDarkness:.22,lightsOpenMin:1020,dawnWindow:[360,450],duskWindowStart:1000,beaconCutoutTiles:.75,lamp:{led:{col:'#ffe6b8',r:2.8},warm:{col:'#ffd8a0',r:3.0}},night:['#0a1a30',480,.55],windows:{barn:{dawn:true,col:'#ffcf7a',pts:[[.2,.75,.55,.45],[.73,.75,.55,.45]]},greenhouse:{dawn:true,col:'#ffdc8a',pts:[[.23,.68,.75,.58],[.5,.52,.72,.54],[.77,.68,.75,.58]]},welcome:{dawn:false,col:'#ffcf7a',pts:[[.17,.69,.62,.46],[.3,.69,.62,.46],[.5,.73,.68,.48],[.7,.69,.62,.46],[.83,.69,.62,.46]]},cafe:{dawn:false,col:'#ffd27d',pts:[[.41,.27,.48,.38],[.38,.56,.62,.48],[.73,.68,.72,.52]]},chapel:{dawn:false,col:'#ffe8b8',pts:[[.34,.56,.82,.7],[.34,.76,.85,.72],[.54,.76,.78,.66],[.74,.63,.72,.6],[.88,.49,.62,.52]]},pavilion:{dawn:false,col:'#ffe2a6',pts:[[.5,.48,.85,.65]]},storage:{dawn:false,col:'#ffcf7a',pts:[[.28,.72,.48,.4],[.72,.72,.48,.4]]},brides:{dawn:false,col:'#ffcf7a',pts:[[.32,.68,.48,.4],[.68,.68,.48,.4]]},grooms:{dawn:false,col:'#ffcf7a',pts:[[.32,.68,.48,.4],[.68,.68,.48,.4]]}},beacons:{faultFill:'#ff5a4a',inspectFill:'#f4c542',plateFill:'#1f3326',plateBorder:'#f2efe4'},tod:{dawn:[[450,'#ff9a7a',.2,360,-1]],lights:[[930],[1010,'#ffa848',.24,930,1],[1065,'#9a5a9a',.14,1010,-1]],day:[[960],[1110,'#ffa848',.3,960,1],[1160,'#e8806a',.15],[1220,'#9a5a9a',.15]]},wash:{rain:'rgba(40,52,72,0.22)',storm:'rgba(40,52,72,0.22)',snow:'rgba(214,226,240,0.14)',ice:'rgba(214,226,240,0.14)',heat:'rgba(255,220,150,0.08)'},fog:{end:720,ramp:200,layers:[[.006,.55,0],[.011,.4,1]],rgb:'232,238,240',a:.22},sun:{a:.26,wx:{rain:.3,snow:.3,storm:.3,ice:.3,fog:.45},col:'#0c1410',blob:[.46,1.55],glint:{clear:1,heat:1,fog:.35},glintDark:1.2},hlGlow:{w:['#ffd860','#ffae42','#fff2cc'],i:['#7ae0ff','#c4f0ff','#ffffff'],j:['#ff5a6a','#ffd860','#6ae0ff','#8aff8a','#ff8ae0']},});

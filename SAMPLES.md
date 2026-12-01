@@ -1,4 +1,4 @@
-# Code-sample survey (carried over from the farm game this sim was converted from)
+# Code-sample survey — Woodland Gardens Keeper
 
 Surveyed 2026-10-28. Licenses were read from each repo's license file or the page's own license text.
 Commits come from the GitHub API (`/commits?per_page=1`, `/license`, `/tags`). The few relevant source
@@ -11,8 +11,13 @@ collection and a narrative runtime. None is a clone or fan remake of a commercia
 and no repo whose name or readme references one was considered.
 
 **No third-party code is copied into the game except the 6-line mulberry32 PRNG** (public domain, with MIT
-as fallback), which the collection already uses in other games. Everything else is reimplemented from
-the ideas listed in the Foundation section.
+as fallback), which the collection already uses in other games. Everything else is written from scratch;
+the "As built" section below says what the game actually does, and the Foundation section keeps the plan
+the survey produced.
+
+The survey was run on 2026-10-28 for this repository's first prototype, a farm sim, before it became
+Woodland Gardens Keeper. The licenses, verdicts and attribution below still hold; the planning notes
+have been reworded where they described farm mechanics the game does not have.
 
 | # | Sample | URL | License | Commit / version | Verdict |
 |---|---|---|---|---|---|
@@ -25,7 +30,8 @@ the ideas listed in the Foundation section.
 Companion article (no download): Glenn Fiedler, "Fix Your Timestep!" (https://gafferongames.com/post/fix_your_timestep/,
 published 2004-06-10, page footer "Copyright © Glenn Fiedler, 2004 - 2026", no license stated). Reference only.
 
-Downloaded files (`games/farm-sim/reference-samples/`):
+Downloaded files (`reference-samples/`, git-ignored; it was `games/farm-sim/reference-samples/` while the
+game lived in the collection's monorepo):
 
 - `mozdevs-gamedev-js-tiles/`: `LICENSE`, `README.md`, `common.js`, `scroll.js`, `layers.js`, `logic-grid.js`, `offcanvas.js`
 - `redblob-astar/`: `implementation.py`
@@ -73,7 +79,8 @@ Downloaded files (`games/farm-sim/reference-samples/`):
 - **Does badly / doesn't fit:** Python (with C++ and C# on the page), not JS. Dict-keyed by tuples,
   where in JS we want flat `Int32Array`s indexed by `row * cols + col`. No binary heap in JS (Python
   uses `heapq`). No diagonal moves or corner-cutting rules. No path smoothing. No handling of a goal that
-  moves, or of a tile that becomes blocked after the path was computed (crops, placed objects).
+  moves, or of a tile that becomes blocked after the path was computed (plantings, fallen limbs, placed
+  displays).
 - **Verdict:** **adapt with attribution is allowed** (Apache-2.0). We plan to rewrite in JS from the
   algorithm, which needs no attribution. If any structure stays close to the original, keep a
   `// Based on Red Blob Games A* sample code (Apache-2.0), https://www.redblobgames.com/pathfinding/a-star/implementation.html`
@@ -110,7 +117,7 @@ Downloaded files (`games/farm-sim/reference-samples/`):
   serializes trivially into save files. The license is about as permissive as it gets.
 - **Does badly / doesn't fit:** the file itself notes, citing the original author, that mulberry32
   "skip[s] a third of all 32-bit values" and suggests splitmix32 for serious use. That is irrelevant for
-  crop rolls and NPC choices, but worth knowing. The closure form (`mulberry32(a)` returns a function)
+  weather rolls and NPC choices, but worth knowing. The closure form (`mulberry32(a)` returns a function)
   hides state, which we can't save, so we step it on a plain object instead (the collection's existing
   pattern).
 - **Verdict:** **adapt** (verbatim algorithm, state moved onto an object).
@@ -127,16 +134,16 @@ Downloaded files (`games/farm-sim/reference-samples/`):
   carry side data (speaker, portrait, emote). Dialogue state is serializable.
 - **Does badly / doesn't fit:** a large runtime (plus a compiler, or a pre-compiled JSON story) written in
   TypeScript. We ship a single HTML file with no runtime libraries and want dialogue as plain JS data
-  that a test harness can inspect. Ink's text-scripting language is overkill for short villager chats.
-  It covers dialogue only: no inventory, crafting, schedules or calendar.
+  that a test harness can inspect. Ink's text-scripting language is overkill for short staff chats.
+  It covers dialogue only: no inventory, schedules or calendar.
 - **Verdict:** adapt with attribution is allowed (MIT), but we take **ideas only** (node/choice/condition
   shape, visit counts, tags, a flag store). No code.
 
 ### Gaps (no sample adopted)
 
-Inventory slots and stacks, recipe tables, NPC schedules and the calendar/day-night cycle have no
-sample in this survey; no separate search was run for them. These systems are plain data plus small pure
-functions, so they are designed from scratch (see Foundation).
+Inventory slots and stacks, NPC schedules and the calendar/day-night cycle have no sample in this
+survey; no separate search was run for them. These systems are plain data plus small pure functions, so
+they are designed from scratch (see As built).
 
 ---
 
@@ -152,28 +159,43 @@ functions, so they are designed from scratch (see Foundation).
 | Fixed step + accumulator | No (variable dt, 0.25 s cap) | — | **Yes** (60 Hz, alpha, panic) | — | — |
 | Seeded RNG | — | — | — | **Yes** (mulberry32, sfc32, splitmix32) | — |
 | Dialogue nodes + conditions | — | — | — | — | **Yes** (choices, conditions, visit counts, tags) |
-| Inventory / recipes | — | — | — | — | — |
+| Inventory | — | — | — | — | — |
 | Calendar / day-night / schedules | — | — | — | — | Variables only |
 | License fit for code reuse | No (MPL-2.0) | Yes (Apache-2.0) | Yes (MIT) | Yes (PD/MIT) | Yes (MIT), unused |
 
-## Foundation
+## Foundation (the 2026-10-28 plan)
+
+The plan the survey produced, kept for the record. Where it differs from the shipped game, the As built
+table after it is what the code does.
 
 | System | Base idea | Taken from | Code reuse |
 |---|---|---|---|
-| Chunked tile rendering + camera | Map = `{cols, rows, ts, layers: {ground, soil, objects, overhead}}` of `Uint16Array`s indexed `r * cols + c`, plus an atlas-index → source-rect table. World split into 16×16-tile chunks. Each chunk caches one offscreen canvas per static layer, drawn only when that chunk is dirty: tilling, watering and crop growth mark one chunk dirty instead of redrawing the map. Each frame, blit only the chunks the camera overlaps. Camera follows the player, clamped to map bounds, with integer-rounded draw positions. Entities are y-sorted between `objects` and `overhead`. | Sample 1 (layers, atlas index, clamped camera, chunks-as-big-tiles from the article) | None; reimplemented |
+| Chunked tile rendering + camera | Map = `{cols, rows, ts, layers: {ground, soil, objects, overhead}}` of `Uint16Array`s indexed `r * cols + c`, plus an atlas-index → source-rect table. World split into 16×16-tile chunks. Each chunk caches one offscreen canvas per static layer, drawn only when that chunk is dirty: a change to one tile marks one chunk dirty instead of redrawing the map. Each frame, blit only the chunks the camera overlaps. Camera follows the player, clamped to map bounds, with integer-rounded draw positions. Entities are y-sorted between `objects` and `overhead`. | Sample 1 (layers, atlas index, clamped camera, chunks-as-big-tiles from the article) | None; reimplemented |
 | AABB-vs-tile collision | Player/NPC feet hitbox smaller than a tile. Move X, then resolve against every solid tile the box overlaps (not just corners). Then move Y and resolve. This handles diagonal input and boxes of any size. Solidity comes from a separate `solid` logic grid rebuilt per changed tile. | Sample 1 (logic grid; its corner-only, single-axis resolution is the thing we fix) | None |
 | BFS / A* NPC pathing | Flat-array A* with a small binary heap, Manhattan heuristic, 4-way neighbours with Red Blob's parity tie-break for straighter paths, per-tile cost (path tiles cheaper than grass). BFS when costs are uniform. Re-path when the next step becomes blocked, and cache paths between schedule waypoints. | Sample 2 | None (rewrite); attribution comment above if structure stays close |
 | Fixed 60 Hz step with accumulator | `acc += min(now - last, 250)`; `while (acc >= STEP) { update(STEP); acc -= STEP; if (++n > 240) { acc = 0; break; } }`; `render(acc / STEP)`. Pause on `visibilitychange`. Expose `step(n)` for the test harness. | Samples 3 + Fiedler article | None (our own ~20 lines) |
-| Seeded RNG | mulberry32 stepped on `{rs}` inside the save state. Separate streams for the world (forage, weather) and for each day (derived from `seed ^ dayIndex`), so a reload replays the same day. | Sample 4 | **Verbatim algorithm** (see below) |
+| Seeded RNG | mulberry32 stepped on `{rs}` inside the save state. Separate streams for the world (weather, weeds, litter) and for each day (derived from `seed ^ dayIndex`), so a reload replays the same day. | Sample 4 | **Verbatim algorithm** (see below) |
 | Data-driven dialogue | JS data: `{id, speaker, text, tags, next | choices: [{text, if, set, next}]}`. Conditions are small predicate objects over a flag/variable store (friendship, season, day, item owned, visit count) rather than `eval`. Track visit counts per node. The dialogue state (current node, flags, counts) is JSON in the save. | Sample 5 (ideas) | None |
-| Inventory slots/stacks + recipes | Fixed slot array of `{id, qty}`. Item table gives `maxStack`, category and price. `add()` fills existing stacks first, then empty slots, and returns the overflow. Recipes are data: `{out: {id, qty}, in: [{id, qty}], station}`. `canCraft`/`craft` are pure functions over the slot array. | Original | None |
+| Inventory slots/stacks | Fixed slot array of `{id, qty}`. Item table gives `maxStack`, category and price. `add()` fills existing stacks first, then empty slots, and returns the overflow. | Original | None |
 | Calendar / day-night / schedules | Game clock in minutes (for example 10 game-min per real 7 s), a day from 06:00 to 02:00, 4 seasons × 28 days. Day-night is a tinted overlay blended from a keyframed color table by time of day, plus lit-window sprites. NPC schedules are data: `{season?, weekday?, weather?, entries: [{time, map, tile, anim}]}`, chosen by specificity and then walked with the pathfinder. | Original | None |
 
-### Verbatim code we plan to adapt
+### As built (Woodland Gardens Keeper)
+
+| System | What the game does | Where | Code reuse |
+|---|---|---|---|
+| Map and ground rendering | A 120×90-tile peninsula: one ground code per tile plus keyed maps for plantings, beds, litter, leaves and displays. The painted ground (terrain textures and contour edges) is baked into 16×16-tile chunk canvases, keyed by season, zoom, painted or Simple mode and snow, and kept in a 24-chunk least-recently-used cache; plantings, people, peafowl, weather and lights are drawn each frame over the chunks the camera overlaps. | `src/js/sim/world.js`, `src/js/render/scene.js`, `src/js/render/terrain.js` | None; written from scratch (ideas from sample 1) |
+| NPC and auto-walk pathing | Breadth-first search over 4-way neighbours on a flat `Int32Array` of tile indexes, with paths cached until the walkable map changes. No A* or heap. | `src/js/sim/path.js` | None; no Red Blob structure copied, so no attribution comment is needed |
+| Fixed 60 Hz step | `requestAnimationFrame` loop with a 1/60 s accumulator, at most 10 simulation steps per frame and the frame delta clamped to 0.25 s; paused while a modal is open and when the tab is hidden. | `src/js/main.js` | None; MainLoop.js and Fiedler as ideas only |
+| Seeded RNG | mulberry32 stepped on `{rs}`; FNV-1a hashes of (seed, purpose, day) give separate streams for weather, weeds, leaves, storms, orders and weddings, so a day replays the same from its seed. | `src/js/sim/rng.js` | **Verbatim mulberry32** (sample 4, below) |
+| Dialogue | Plain JS data per staff member: lines gated by hearts, some linked to a garden note, plus gift likes and dislikes. No ink runtime. | `src/js/sim/data.js` (`PEOPLE`), `src/js/sim/sim.js` (`talk`) | None; inkjs as ideas only |
+| Pack | 24 slots of `{id, n}`; stacks up to 99 (tools 1); `addItem` fills stacks first and returns what did not fit. Nothing is made from other items. | `src/js/sim/core.js` | None |
+| Calendar and day | A game minute is 18 ticks at 60 Hz (0.3 s); the day runs 06:00 to 02:00; 4 seasons × 28 days, with dated garden events and staff schedules as data. | `src/js/sim/data.js`, `src/js/sim/calendar.js` | None |
+
+### Verbatim code we adapt
 
 Only mulberry32, from sample 4, written in the collection's existing "state on an object" form
-(same arithmetic as `PRNGs.md`, with state on `o.rs` instead of a closure). Attribution comment to put
-directly above it in source:
+(same arithmetic as `PRNGs.md`, with state on `o.rs` instead of a closure). The attribution, as first
+written directly above it in source:
 
 ```js
 // mulberry32 PRNG (Tommy Ettinger), JS form from bryc/code jshash/PRNGs.md
@@ -188,8 +210,10 @@ function rnd(o) {
 }
 ```
 
-Nothing else is copied. If implementation ends up mirroring Red Blob's search structure or
-MainLoop.js's phases closely, add the attribution comments given in sections 2 and 3.
+This is the code in `src/js/sim/rng.js`. The comment above it was removed in the W2-B21 whitespace
+compaction (`93085b5`, to fit the page budget), and later batches leave compacted code as it is
+(garden-sim ruling 4), so this file is where the attribution is recorded. Nothing else is copied: the pathing and the loop share no structure with
+samples 2 and 3, so their attribution comments are not needed.
 
 ### Not verified
 
@@ -203,20 +227,17 @@ MainLoop.js's phases closely, add the attribution comments given in sections 2 a
 
 ## Visual pass (2026-10-29): vendored fonts
 
-Seven font families, latin subsets only, from npm `@fontsource/*` **5.2.5** (`npm pack`), each under the
+Four retained font families (five faces), latin subsets only, from npm `@fontsource/*` **5.2.5** (`npm pack`), each under the
 SIL Open Font License 1.1 (license text copied beside each file as `vendor/fonts/LICENSE-<family>.txt`).
 `tools/build-fonts.mjs` inlines them as base64 into `assets/fonts.css`, which the build inlines into
 `index.html` (Chrome blocks `@font-face url()` from file://).
 
 | Family | Weight(s) | npm package | Used for |
 |---|---|---|---|
-| IM Fell English | 400 | @fontsource/im-fell-english@5.2.5 | 1807 and 1871 display type and signs |
-| Playfair Display | 700 | @fontsource/playfair-display@5.2.5 | 1886 display, signs, the title wordmark |
-| Josefin Sans | 700 | @fontsource/josefin-sans@5.2.5 | 1931 display and signs, title subtitle |
-| Righteous | 400 | @fontsource/righteous@5.2.5 | 1955 display and signs |
-| Outfit | 600 | @fontsource/outfit@5.2.5 | 2026 display and signs |
-| Alegreya | 400, 700 | @fontsource/alegreya@5.2.5 | body text, chapters 1–3 |
-| Nunito Sans | 400, 700 | @fontsource/nunito-sans@5.2.5 | body text, chapters 4–6 |
+| Playfair Display | 700 | @fontsource/playfair-display@5.2.5 | Title wordmark |
+| Josefin Sans | 700 | @fontsource/josefin-sans@5.2.5 | Title subtitle |
+| Outfit | 600 | @fontsource/outfit@5.2.5 | Display headings, HUD metrics, and building signs |
+| Nunito Sans | 400, 700 | @fontsource/nunito-sans@5.2.5 | Body text, controls, and tables |
 
 No other third-party code or art is used: painted images are generated for this game and characters are rendered
 in Blender (see the next section).
@@ -225,9 +246,9 @@ in Blender (see the next section).
 
 | Art | Count | Made with | Record |
 |---|---|---|---|
-| Painted images in `assets/` (buildings, terrain textures, trees, props, vehicles, crops, animals, lamps, item icons, title and era panoramas, the spring boxes, soaking basin and creek culvert) | 225 WebP files | The image generation tool of the OpenAI Codex CLI (session model GPT-6.1 Sol), 14 prompts, 2026-10-29 | Every prompt, verbatim, in `art-src/PROMPTS.md`; per-image packing settings in `art-src/art.json` |
-| Characters (three layered atlases) | 3 | Blender 5.2, rendered from a script (background mode) | `art-src/blender/characters.py` and `characters.blend` |
-| Packing | — | `tools/pack-art.mjs` (keys out the white background, trims, resizes, makes textures seamless, encodes WebP) | `art-src/art.json` |
+| Painted images in `assets/` (11 buildings, 12 terrain textures, 16 trees, 3 props, 3 peafowl, 1 title vista) | 46 WebP files | The image generation tool of the OpenAI Codex CLI (session model GPT-6.1 Sol) for 45 of them: 20 from the 2026-10-29 prototype batches that the Garvan game still uses (`PROMPTS.md` sections 1, 3, 4 and 11: the summer oak, grass texture, three seasonal oaks, pine, magnolia, rock, blank sign, 10 more terrain textures and the park bench) and 25 from the 2026-11-01 Garvan batch (section 15: 10 garden buildings, 10 trees, 3 peafowl, the pine-straw texture and the title vista). The grounds shed `bld-barn.webp` was regenerated with Gemini image generation on 2026-11-27 (section 16, owner decision 107). Groom's Quarters has no image of its own: the game draws `bld-brides.webp` mirrored and tinted | Every prompt, verbatim, in `art-src/PROMPTS.md`; per-image packing settings in `art-src/art.json` |
+| Characters (three layered atlases) | 3 WebP files | Blender 5.2, rendered from a script (background mode) | `art-src/blender/characters.py` and `characters.blend` |
+| Packing | 49 WebP files total | `tools/pack-art.mjs` (keys out the white background, trims, resizes, makes textures seamless, encodes WebP) | `art-src/art.json` (`assets/manifest.json`) |
 
 - **Style references.** The first prompt (the style pilot) used none. Every later prompt names earlier generated
   images from `art-src/` (mostly the approved pilot) as its style reference; `PROMPTS.md` shows which.

@@ -38,11 +38,15 @@ export const tests = [
         const bad = Object.entries(gm.world.places).filter(([k, p]) => k !== 'staffLot' && !seen[p.y * W + p.x]).map(([k]) => k);
         const loopBad = gm.world.routes.loop.filter(([x, y]) => window.__game.act('blocked', x, y) || window.__game.act('blocked', x + 1, y + 1));
         const markersBad = gm.world.markers.filter((m) => ![[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => seen[(m.y + dy) * W + m.x + dx])).map((m) => m.id);
-        return { bad, loopBad, markersBad, reach: q.length };
+        const fps = gm.world.fixed.filter((f) => f.t === 'fingerpost');
+        const fpBad = fps.filter((f) => ![[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => seen[(f.y + dy) * W + f.x + dx])).map((f) => f.id);
+        return { bad, loopBad, markersBad, fpCount: fps.length, fpBad, reach: q.length };
       });
       t.equal(r.bad, [], 'every named place can be walked to from the maintenance yard');
       t.equal(r.loopBad.length, 0, 'the visitor loop runs on walkable ground');
       t.equal(r.markersBad, [], 'every display stake can be reached');
+      t.equal(r.fpCount, 7, 'all 7 trail-junction fingerposts are placed');
+      t.equal(r.fpBad, [], 'every trail-junction fingerpost is adjacent-reachable');
       t.log(`${r.reach} walkable tiles reachable`);
     },
   },
