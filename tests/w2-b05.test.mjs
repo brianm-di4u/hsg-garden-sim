@@ -167,7 +167,7 @@ export const tests = [
     },
   },
   {
-    name: 'W3-S5-05: theme-color meta, two-tab storage conflict toast (no locking), and CD-WF4-08 audioList/audioRender hooks',
+    name: 'W3-S5-05: theme-color meta, two-tab storage conflict prompt (no locking; a toast before W4-B17), and CD-WF4-08 audioList/audioRender hooks',
     viewports: ['desktop', 'mobile'],
     async run(t) {
       // 1) Owner Decision 2: <meta name="theme-color" content="#1f3326">.
@@ -177,7 +177,7 @@ export const tests = [
       });
       t.equal(themeColor, '#1f3326', 'src/index.html ships <meta name="theme-color" content="#1f3326">');
 
-      // 2) Owner Decision 14: two-tab window 'storage' conflict toast without locking saves.
+      // 2) Owner Decision 14 (no locking): two-tab window 'storage' conflict notice; since W4-B17 it is the Reload / Overwrite prompt.
       await garden(t, { seed: 9, day: 0, at: 'gate', time: 620 });
       await t.game('act', 'save');
       const beforeToasts = (await t.state()).toasts.length;
@@ -189,8 +189,10 @@ export const tests = [
       });
       await t.waitFrames(2);
       t.equal((await t.state()).toasts.length, beforeToasts, 'unrelated key and older savedAt do not emit conflict toast');
+      t.equal((await t.state()).modal, null, 'unrelated key and older savedAt do not open the conflict prompt');
 
-      // Newer save from another tab fires a one-line warning toast, and does NOT lock saving.
+      // Newer save from another tab: since W4-B17 (W6-S6-06, farm-sim's pattern) the player is asked at once with the
+      // "Saved in another tab" prompt (Reload / Overwrite) where this used to be a one-line toast; it does NOT lock saving.
       await t.page.evaluate(() => {
         window.dispatchEvent(new StorageEvent('storage', {
           key: 'garvan-save',
@@ -199,12 +201,9 @@ export const tests = [
       });
       await t.waitFrames(2);
       const afterConflict = await t.state();
-      t.expect(
-        afterConflict.toasts.some((msg) => /Another tab saved a newer game/i.test(msg)),
-        `two-tab storage event emits conflict toast (toasts: ${afterConflict.toasts.join(' | ')})`,
-      );
+      t.equal(afterConflict.modal, 'tab', 'two-tab storage event opens the "Saved in another tab" prompt');
       t.equal(afterConflict.saveLocked, false, 'two-tab notice does not lock saves (Owner Decision 14)');
-      t.equal(await t.game('act', 'save'), true, 'manual save still succeeds after two-tab notice');
+      t.equal(await t.game('act', 'save'), true, 'manual save still succeeds after two-tab notice (the stored save is still this tab’s own)');
 
       // 3) CD-WF4-08 exact HSAR audioList() / audioRender() offline probe hooks.
       const list = await t.game('audioList');
