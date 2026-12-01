@@ -51,9 +51,13 @@ await page.evaluate(async ({ atl, looks }) => {
   const g = document.getElementById('c').getContext('2d');
   g.imageSmoothingQuality = 'high';
   const frames = ['idle', 'walk0', 'walk1', 'walk2', 'walk3', 'use0', 'use1'];
-  // Row 1: Keeper facing down/left/up/right (idle + walk0..3).
+  // Row 1: Keeper facing down/left/up/right (idle + walk0..3). Right is the left cell mirrored at draw time, as the game does.
   let x = 0;
-  for (const face of ['down', 'left', 'up', 'right']) for (const f of frames.slice(0, 5)) { g.drawImage(window.composeCell(imgs, looks[0], looks[0].skin, face, f), x, 0, 64, 96); x += 64; }
+  for (const face of ['down', 'left', 'up', 'right']) for (const f of frames.slice(0, 5)) {
+    const cell = window.composeCell(imgs, looks[0], looks[0].skin, face === 'right' ? 'left' : face, f);
+    if (face === 'right') { g.save(); g.translate(x + 64, 0); g.scale(-1, 1); g.drawImage(cell, 0, 0, 64, 96); g.restore(); } else g.drawImage(cell, x, 0, 64, 96);
+    x += 64;
+  }
   // Row 2: Ruth Okafor (broad brim hat) facing down/left/up across all 7 frames.
   x = 0;
   for (const face of ['down', 'left', 'up']) for (const f of frames) { g.drawImage(window.composeCell(imgs, looks[1], looks[1].skin, face, f), x, 100, 64, 96); x += 66; }
