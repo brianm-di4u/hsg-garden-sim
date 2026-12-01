@@ -111,4 +111,31 @@ export const tests = [
       t.equal((await t.state()).settings.keys.mute, ['KeyN'], 'without a KeyN conflict, mute still defaults to KeyN');
     },
   },
+  {
+    name: 'Decision 172: expanded #h-quest keeps tap-to-expand and shows an Open Journal link at the foot',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      await t.waitForStable();
+      const vis = () => t.page.evaluate(() => {
+        const b = document.querySelector('#h-quest .q-open');
+        if (!b) return { exists: false };
+        const cs = getComputedStyle(b), r = b.getBoundingClientRect();
+        return { exists: true, shown: cs.display !== 'none' && r.height > 0, h: Math.round(r.height), text: b.textContent.trim(), exp: document.getElementById('h-quest').getAttribute('aria-expanded') };
+      });
+      t.equal((await vis()).shown, false, 'Open Journal link is hidden while #h-quest is collapsed');
+      await t.page.click('#h-quest');
+      const exp = await vis();
+      t.equal([exp.exp, exp.shown, exp.text], ['true', true, 'Open Journal'], 'tapping #h-quest expands it and reveals Open Journal');
+      t.expect(exp.h >= 44, `Open Journal touch target height ${exp.h}px >= 44px`);
+      await t.checkLayout();
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'expanded #h-quest with Open Journal passes WCAG contrast');
+      if (t.viewport === 'mobile') await t.shot('w4-b24-hquest-open-journal');
+      await t.page.click('#h-quest .q-open');
+      t.equal((await t.state()).modal, 'journal', 'clicking Open Journal opens the Journal modal');
+      await t.game('act', 'closeAll');
+      await t.page.click('#h-quest');
+      t.equal((await vis()).exp, 'false', 'tapping #h-quest again still collapses it');
+    },
+  },
 ];
