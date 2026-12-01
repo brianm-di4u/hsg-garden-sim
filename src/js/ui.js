@@ -219,10 +219,10 @@ ${sim.hours(S).mode==='lights'&&S.time<1290?'<p class="small">Holiday Lights is 
 export function signScreen(kind){const s=D.SIGNS[kind];if(!s)return;show(`<div class="panel panel--md panel--plaque">${head(s.title)}${s.facts.map(factHtml).join('')}</div>`)}
 export function cardScreen(card){const factsHtml=(card.facts||[]).map(factHtml).join('');const factsBlock=factsHtml
 ?(card.collapseFacts?`<details class="card-src"><summary class="small">Source</summary>${factsHtml}</details>`:factsHtml)
-:'';show(`<div class="panel panel--md panel--postcard" role="dialog" aria-label="${esc(card.title)}">
+:'';show(`<div class="panel panel--md panel--postcard${card.list?' panel--cer':''}" role="dialog" aria-label="${esc(card.title)}">
 ${card.kicker?`<div class="card-era">${esc(card.kicker)}</div>`:''}<h2>${esc(card.title)}</h2>
 ${(card.paras||[]).map((p)=>`<p>${esc(p)}</p>`).join('')}
-${card.list?`<ul class="list">${card.list.map((x)=>`<li class="li ${x.done?'done':''}"><div class="grow">${x.done?'✓':'◇'} ${esc(x.title)}<div class="small muted">${esc(x.text||'')}</div></div></li>`).join('')}</ul>`:''}
+${card.list?`<ul class="list cer-list">${card.list.map((x,i)=>`<li class="li ${x.done?'done':''}" style="--i:${Math.min(i,8)}"><div class="grow">${x.done?'✓':'◇'} ${esc(x.title)}<div class="small muted">${esc(x.text||'')}</div></div></li>`).join('')}</ul>`:''}
 ${factsBlock}
 ${card.note?`<p class="small muted">${esc(card.note)}</p>`:''}
 <div class="row end"><button class="btn primary" data-act="cardnext" data-focus>${esc(card.button||'Continue')}</button></div></div>`)}
@@ -231,12 +231,12 @@ if(sum.celebrateFall){const cf=sum.celebrateFall;notes.push(`Celebrate Fall fest
 if(sum.openingNight){const on=sum.openingNight;notes.push(`Holiday Lights Opening Night: ${on.lightsPct}% lit at switch-on${on.fuseRescues?` · ${on.fuseRescues} Fuse-Box Rescue${on.fuseRescues===1?'':'s'}!`:''}.`)}
 const b=sum.breakdown;const breakdownHtml=b&&sum.rating!=null?`<div class="report-breakdown small"><div>Grounds score: <b>${b.baseStars.toFixed(1)}★</b> (${b.visitorAvg}/100${b.lightsPct!=null?` · Holiday Lights ${b.lightsPct}%`:''}${b.almanacBonus?` · Almanac +${b.almanacBonus}`:''}${b.sweepUsed?' · closing check':''}) · Orders: <b>${b.bonusStars>=0?'+':''}${b.bonusStars.toFixed(2)}★</b> (+${b.earnedBonus} done / ${b.openPenalty} open)</div>
 ${b.lowestZone?`<div class="muted">Lowest-scoring area: <b>${esc(b.lowestZone.name)}</b> (${b.lowestZone.score}/100${b.lowestZone.issues.length?' — '+esc(b.lowestZone.issues.join(', ')):''})</div>`:''}
-</div>`:'';const fc=forecastLine(S);show(`<div class="panel panel--md" role="dialog" aria-label="Day report"><div class="card-era">Day report · ${esc(sum.date)} (${esc(sum.real)})</div><h2>${esc(sim.dateLabel(S))}</h2>
+</div>`:'';const fc=forecastLine(S);const pay=sum.wage+(sum.excellence||0)+sum.orders.reduce((a,o)=>a+o.pay,0);show(`<div class="panel panel--md panel--cer" role="dialog" aria-label="Day report"><div class="card-era">Day report · ${esc(sum.date)} (${esc(sum.real)})</div><h2>${esc(sim.dateLabel(S))}</h2>
 ${sum.passOut?`<p><b>You worked past 2:00 AM.</b> A security guard drove you home. You woke tired.</p>`:''}
-<p>Garden Rating yesterday: <b>${sum.rating!=null?sum.rating.toFixed(1)+' ★':'no visitors'}</b> (${sum.visitors} visitor${sum.visitors===1?'':'s'} surveyed) · Pay: <b>${money(sum.wage+(sum.excellence||0)+sum.orders.reduce((a,o)=>a+o.pay,0))}</b>${sum.excellence?` <span class="small muted">(incl. +$${sum.excellence} 4★+ bonus)</span>`:''}</p>
+<p>Garden Rating yesterday: <b>${sum.rating!=null?sum.rating.toFixed(1)+' ★':'no visitors'}</b> (${sum.visitors} visitor${sum.visitors===1?'':'s'} surveyed) · Pay: <b class="pay-num">${money(pay)}</b>${sum.excellence?` <span class="small muted">(incl. +$${sum.excellence} 4★+ bonus)</span>`:''}</p>
 ${breakdownHtml}
-<ul class="list">${sum.orders.map((o)=>`<li class="li ${o.done?'done':''}"><div class="grow">${o.done?'<span class="sb ok" role="img" aria-label="Done">✓</span>':'<span class="sb no" role="img" aria-label="Missed">✗</span>'}${esc(o.title)}</div>${o.pay?`<span class="price">+$${o.pay}</span>`:''}</li>`).join('')||'<li class="muted">No orders.</li>'}</ul>
+<ul class="list cer-list">${sum.orders.map((o,i)=>`<li class="li ${o.done?'done':''}" style="--i:${Math.min(i,8)}"><div class="grow">${o.done?'<span class="sb ok" role="img" aria-label="Done">✓</span>':'<span class="sb no" role="img" aria-label="Missed">✗</span>'}${esc(o.title)}</div>${o.pay?`<span class="price">+$${o.pay}</span>`:''}</li>`).join('')||'<li class="muted">No orders.</li>'}</ul>
 ${notes.map((n)=>`<p class="small">${esc(n)}</p>`).join('')}
 <p>Weather today: ${esc((WX[S.weather]||WX.clear)[1])}${S.freezeTonight?' · <b>hard freeze forecast tonight</b>':''}.${S.wedding?` Wedding today: <b>${esc(S.wedding.name)}</b> at ${sim.clockOf(S.wedding.at)}.`:''}${(()=>{const nw=sim.tomorrowWedding(S);return nw?` Heads up for tomorrow: wedding at <b>${esc(nw.name)}</b> (${sim.clockOf(nw.at)}).`:''})()}</p>
 ${fc?`<p class="small muted">${esc(fc)}</p>`:''}
-<div class="row end"><button class="btn primary" data-act="cardnext" data-focus>Start the day</button></div></div>`)}
+<div class="row end"><button class="btn primary" data-act="cardnext" data-focus>Start the day</button></div></div>`);const el=qs('#screen .pay-num');if(el&&!renderPatch&&pay>0&&!document.body.classList.contains('reduced')){el.dataset.rolling='1';el.textContent=money(0);const t0=performance.now(),dur=220;const step=(now)=>{if(!el.isConnected)return;const p=Math.min(1,(now-t0)/dur);el.textContent=money(Math.round(pay*(1-(1-p)*(1-p))));if(p<1)requestAnimationFrame(step);else{el.textContent=money(pay);delete el.dataset.rolling}};requestAnimationFrame(step)}}

@@ -295,4 +295,154 @@ export const tests = [
       await t.game('act', 'closeAll');
     },
   },
+  {
+    name: 'Decision 175: Day Report and Year-End Review carry ceremony pacing (50 ms stagger, 220 ms brass rule sweep, 220 ms pay roll-up; instant under reduced)',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 15, at: 'gate', time: 620 });
+      await t.waitForStable();
+      await t.game('setState', {
+        summary: {
+          date: 'Spring 15',
+          real: 'Mar 15',
+          rating: 4.3,
+          visitors: 18,
+          wage: 96,
+          excellence: 15,
+          orders: [
+            { title: 'Sweep the Welcome Center', done: true, pay: 20 },
+            { title: 'Weed the Rose Garden', done: true, pay: 18 },
+            { title: 'Water the Bonsai House', done: false, pay: 0 },
+          ],
+        },
+      });
+      // Capture initial frame immediately on open (before animations/roll-up settle).
+      const start = await t.page.evaluate(() => {
+        window.__game.scene('summary');
+        const p = document.querySelector('#screen > .panel');
+        const h2 = p?.querySelector('h2');
+        const rule = h2 ? getComputedStyle(h2, '::after') : null;
+        const pay = p?.querySelector('.pay-num');
+        const delays = [...p.querySelectorAll('.cer-list .li')].map((li) => getComputedStyle(li).animationDelay);
+        const names = [...p.querySelectorAll('.cer-list .li')].map((li) => getComputedStyle(li).animationName);
+        return {
+          cer: p?.classList.contains('panel--cer'),
+          ruleName: rule?.animationName,
+          ruleDur: rule?.animationDuration,
+          delays,
+          names,
+          rolling: pay?.dataset.rolling || '',
+          initText: pay?.textContent || '',
+          idle: window.__game.isIdle(),
+        };
+      });
+      t.equal([start.cer, start.ruleName, start.ruleDur], [true, 'ruleIn', '0.22s'], 'Day Report heading carries 220 ms one-shot ruleIn brass rule sweep');
+      t.equal(start.delays, ['0s', '0.05s', '0.1s'], 'Day Report order items stagger by 50 ms');
+      t.equal(start.names, ['pin', 'pin', 'pin'], 'Day Report order items reveal via pin');
+      t.equal([start.rolling, start.initText, start.idle], ['1', '$0', false], 'Day Report pay starts rolling from $0 and holds isIdle() false');
+      t.expect(await t.waitForStable(4000), 'Day Report ceremony settles and isIdle() returns true');
+      const done = await t.page.evaluate(() => {
+        const pay = document.querySelector('#screen .pay-num');
+        return { rolling: pay?.dataset.rolling || '', text: pay?.textContent || '' };
+      });
+      t.equal(done, { rolling: '', text: '$149' }, 'Day Report pay finishes at $149 (96 + 15 + 20 + 18) with data-rolling cleared');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Day Report ceremony passes WCAG contrast');
+      await t.shot('w4-b24-day-report');
+      await t.game('act', 'closeAll');
+
+      // Year-End Review card (triggered via year-end review list on cardScreen) carries panel--cer + 50 ms stagger + ruleIn.
+      const yr = await t.page.evaluate(() => {
+        window.__gwApp.gm.S.day = 364;
+        window.__gwApp.gm.S.time = 1090;
+        window.__game.act('sleep');
+        window.__game.act('cardNext');
+        const p = document.querySelector('#screen > .panel');
+        const h2 = p?.querySelector('h2');
+        const rule = h2 ? getComputedStyle(h2, '::after') : null;
+        const delays = [...p.querySelectorAll('.cer-list .li')].map((li) => getComputedStyle(li).animationDelay);
+        return {
+          title: h2?.textContent.trim() || '',
+          cer: p?.classList.contains('panel--cer'),
+          postcard: p?.classList.contains('panel--postcard'),
+          ruleName: rule?.animationName,
+          ruleDur: rule?.animationDuration,
+          delays,
+        };
+      });
+      t.expect(/Year-end review/i.test(yr.title), `Year-End Review opened (${yr.title})`);
+      t.equal([yr.cer, yr.postcard, yr.ruleName, yr.ruleDur], [true, true, 'ruleIn', '0.22s'], 'Year-End Review keeps .panel--postcard and adds .panel--cer 220 ms ruleIn sweep');
+      t.equal(yr.delays, ['0s', '0.05s', '0.1s', '0.15s'], 'Year-End Review 4 goals stagger by 50 ms');
+      t.expect(await t.waitForStable(4000), 'Year-End Review settles cleanly');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Year-End Review passes WCAG contrast');
+      await t.game('act', 'closeAll');
+
+      // Reduced motion: instant final pay ($149), 0 rolling, no animations on h2::after or .li.
+      await t.game('scene', 'settings');
+      await t.waitForStable();
+      await t.page.click('[data-act="motion"][data-arg="reduced"]');
+      await t.game('act', 'closeAll');
+      await t.game('setState', {
+        summary: {
+          date: 'Spring 15', real: 'Mar 15', rating: 4.3, visitors: 18, wage: 96, excellence: 15,
+          orders: [{ title: 'Sweep the Welcome Center', done: true, pay: 20 }, { title: 'Weed the Rose Garden', done: true, pay: 18 }],
+        },
+      });
+      const red = await t.page.evaluate(() => {
+        window.__game.scene('summary');
+        const p = document.querySelector('#screen > .panel');
+        const h2 = p?.querySelector('h2');
+        const pay = p?.querySelector('.pay-num');
+        return {
+          rolling: pay?.dataset.rolling || '',
+          text: pay?.textContent || '',
+          ruleAnim: getComputedStyle(h2, '::after').animationName,
+          liAnim: getComputedStyle(p.querySelector('.cer-list .li')).animationName,
+        };
+      });
+      t.equal(red, { rolling: '', text: '$149', ruleAnim: 'none', liAnim: 'none' }, 'Reduced motion renders Day Report pay and list immediately with zero animation');
+      await t.game('scene', 'settings');
+      await t.page.click('[data-act="motion"][data-arg="auto"]');
+      await t.game('act', 'closeAll');
+    },
+  },
+  {
+    name: 'W4-B24: live page size (in-play + worst modal-open) and shipped payload stay under PAGE_GUARD and PAYLOAD_CAP',
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      await t.waitForStable();
+      const inPlay = await pageChars(t);
+      t.expect(inPlay < PAGE_GUARD, `${t.viewport} in-play ${inPlay} < ${PAGE_GUARD} (${GUARD_TEXT})`);
+
+      // Check worst modal across day 0 and late-year day 300 (inventory, settings, shop, help, board, journal all tabs).
+      let worst = { label: 'in-play', n: inPlay };
+      for (const day of [0, 300]) {
+        await garden(t, { seed: 7, day, at: 'gate', time: 620 });
+        await t.waitForStable();
+        for (const sc of ['inventory', 'settings', 'shop', 'help', 'board', 'summary']) {
+          await t.game('scene', sc);
+          await t.waitForStable();
+          const n = await pageChars(t);
+          if (n > worst.n) worst = { label: `${sc}(d${day})`, n };
+          t.expect(n < PAGE_GUARD, `${t.viewport} ${sc}(d${day}) ${n} < ${PAGE_GUARD}`);
+        }
+        await t.game('scene', 'journal');
+        await t.waitForStable();
+        for (const tab of ['orders', 'year', 'calendar', 'garden', 'map', 'staff', 'notes']) {
+          await t.page.click(`[data-act="jtab"][data-arg="${tab}"]`);
+          await t.waitForStable();
+          const n = await pageChars(t);
+          if (n > worst.n) worst = { label: `journal:${tab}(d${day})`, n };
+          t.expect(n < PAGE_GUARD, `${t.viewport} journal:${tab}(d${day}) ${n} < ${PAGE_GUARD}`);
+        }
+        await t.game('act', 'closeAll');
+      }
+
+      const shipped = shippedBytes(ROOT);
+      const htmlBytes = fs.statSync(path.join(ROOT, 'index.html')).size;
+      t.expect(shipped <= PAYLOAD_CAP, `shipped payload ${shipped} <= ${PAYLOAD_CAP} (${PAYLOAD_CAP - shipped} B left); index.html = ${htmlBytes} B; ${t.viewport} in-play = ${inPlay}, worst modal = ${worst.label} ${worst.n} (${PAGE_GUARD - worst.n} left)`);
+      // Verify hotbar images restore synchronously on closeDialog.
+      const restored = await t.page.evaluate(() => [...document.querySelectorAll('#hotbar img')].every((i) => /^data:image\/png;base64,/.test(i.getAttribute('src') || '')));
+      t.equal(restored, true, 'all #hotbar img data:image/png srcs restore synchronously after closing modals');
+    },
+  },
 ];
