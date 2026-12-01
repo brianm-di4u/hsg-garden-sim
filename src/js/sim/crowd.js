@@ -23,7 +23,7 @@ if(D.inEvent('celebrateFall',d)){let best=null,bd=12.25;for(const m of gm.world.
 return best;}
 return null;}
 function spawn(gm,mode){const S=gm.S,route=mode==='lights'?'lights':rnd(S.crs)<.6?'loop':'short',pts=gm.world.routes[route],o=.4+rnd(S.crs)*1.2,id=++S.vseq;S.visitors.push({id,route,i:1,x:pts[0][0]+o,y:pts[0][1]+o,o,sp:V_SPEED*(.8+rnd(S.crs)*.4),stop:0,face:'left',dog:mode==='day'&&rnd(S.crs)<.12,sat:0,n:0,saw:0,emote:null,emoteT:0});}
-function stepVisitor(gm,v,z){const S=gm.S,pts=gm.world.routes[v.route];if(v.emoteT>0)v.emoteT--;if(v.stop>0){v.stop--;v.moving=false;return false}
+function stepVisitor(gm,v,z){const S=gm.S,pts=gm.world.routes[v.route];if(v.emoteT>0)v.emoteT--;if(v.tr>1)v.tr--;if(v.stop>0){v.stop--;v.moving=false;return false}
 const[px,py]=pts[v.i],tx=px+v.o,ty=py+v.o,dx=tx-v.x,dy=ty-v.y,dist=Math.hypot(dx,dy);if(dist<=v.sp){v.x=tx;v.y=ty;v.i++;if(v.i>=pts.length)return true;if(rnd(S.crs)<.22)v.stop=ri(S.crs,60,300)}
 else{v.x+=dx/dist*v.sp;v.y+=dy/dist*v.sp;v.face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up')}
 v.moving=true;if(S.tick===(v.id%D.TICKS_PER_MIN)){const d=doy(S),tx0=Math.floor(v.x),ty0=Math.floor(v.y-.1),score=sampleScore(gm,z,gm.world.zone[ty0*W+tx0],d);v.sat+=score;v.n++;if(rnd(S.crs)<.006)dropLitter(gm,tx0,ty0,'litter');if(v.dog&&rnd(S.crs)<.006)dropLitter(gm,tx0+(rnd(S.crs)<.5?1:-1),ty0,'dog');if(!v.saw)for(const b of S.peafowl)if(Math.hypot(b.x-v.x,b.y-v.y)<3.2&&b.mode!=='roost'){v.saw=1;v.emote='♥';v.emoteT=120;break}
