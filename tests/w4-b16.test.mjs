@@ -9,6 +9,10 @@
 // shadow (weeds and dog mess already had shadows and outlines, W2-B13); tulips sit at deterministic per-tile offsets of the 5-flower
 // layout (5 layouts, picked by noise(x, y)), so the beds stop repeating one tile. CD-WF2-02 (meadow wildflowers, snow
 // tufts) is untouched: tests/w4-b07 hashes their source, and the evidence fingerprints show the frames unchanged.
+// W6-S4-06: the subtitle already sat in a dark-pine ribbon (e2259b5 W3-B07, >= 7:1, tests/w3-b07). Built here: a deeper,
+// wider soft scrim behind the wordmark and a tight dark halo in its text-shadow, so the letters separate from the
+// sunlit chapel lattice, sky and foliage at every size (a little deeper below 385 px wide or 521 px tall, where the
+// block hugs the letters), while the chapel stays visible around the brand block.
 import { garden, yd } from './helpers.mjs';
 
 // Leg and toe pixels (opaque, warm grey-brown, not the green, blue or gold of the tail) of an animal sprite near its anchor.
@@ -63,6 +67,52 @@ const GROUND_FN = ({ grounds, per }) => {
   }
   return out;
 };
+
+// The Title's wordmark and subtitle against what is behind them. Three screenshots: as shown; text and its shadow
+// hidden (the backdrop: vista, scrim, ribbon); text in magenta without shadow (the glyph mask). under = the glyph
+// colour against the backdrop pixel under each glyph pixel; halo = against the pixels 2 CSS px outside the glyphs as
+// shown (the scrim plus the text-shadow halo, which is what separates each letter from the chapel and sky).
+// dark = share of the viewport the brand block darkens by more than 8 levels (scrim and ribbon on vs off).
+async function titleLegibility(t) {
+  const snap = async () => t.page.evaluate(async (b64) => { const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); window.__w4b16 = window.__w4b16 || []; window.__w4b16.push(x.getImageData(0, 0, c.width, c.height)); return window.__w4b16.length - 1; }, (await t.page.screenshot()).toString('base64'));
+  const css = (s) => t.page.evaluate((s) => { let e = document.getElementById('w4b16css'); if (!e) { e = document.createElement('style'); e.id = 'w4b16css'; document.head.appendChild(e); } e.textContent = s; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, s);
+  await t.page.evaluate(() => { window.__w4b16 = []; });
+  const hide = '.title-wrap h1,.title-wrap .sub{color:transparent!important;text-shadow:none!important}';
+  await css(''); await snap();
+  await css(hide); await snap();
+  await css('.title-wrap h1,.title-wrap .sub{color:#ff00ff!important;text-shadow:none!important}'); await snap();
+  await css(hide + '.title-wrap .brand,.title-wrap .sub{background:none!important;box-shadow:none!important;border-color:transparent!important}'); await snap();
+  await css('');
+  return t.page.evaluate(() => {
+    const [norm, back, mag, bare] = window.__w4b16, W = back.width, H = back.height, k = W / innerWidth;
+    const lum = (r, g, b) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const inM = (x, y) => { const i = (y * W + x) * 4, m = mag.data, b = back.data; return m[i] > 200 && m[i + 1] < 90 && m[i + 2] > 200 && Math.abs(m[i] - b[i]) + Math.abs(m[i + 1] - b[i + 1]) + Math.abs(m[i + 2] - b[i + 2]) > 120; };
+    const near = (x, y, r) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < W && yy < H && inM(xx, yy)) return true; } return false; };
+    const pct = (a, p) => +(a[Math.floor(a.length * p)] || 0).toFixed(2);
+    const measure = (sel) => {
+      const el = document.querySelector(sel), r = el.getBoundingClientRect(), L = lum(...getComputedStyle(el).color.match(/[\d.]+/g).map(Number));
+      const x0 = Math.max(0, Math.floor(r.left * k)), y0 = Math.max(0, Math.floor(r.top * k)), x1 = Math.min(W, Math.ceil(r.right * k)), y1 = Math.min(H, Math.ceil(r.bottom * k)), rr = Math.max(2, Math.round(2 * k));
+      const under = [], halo = [];
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const i = (y * W + x) * 4;
+        if (inM(x, y)) { under.push(ratio(L, lum(back.data[i], back.data[i + 1], back.data[i + 2]))); continue; }
+        const m = mag.data; if (m[i] > 120 && m[i + 2] > 120 && m[i + 1] < 160) continue;
+        if (near(x, y, rr - 1) || !near(x, y, rr + 1)) continue;
+        halo.push(ratio(L, lum(norm.data[i], norm.data[i + 1], norm.data[i + 2])));
+      }
+      under.sort((a, b) => a - b); halo.sort((a, b) => a - b);
+      return { glyphPx: under.length, underP1: pct(under, 0.01), underMedian: pct(under, 0.5), haloPx: halo.length, haloP1: pct(halo, 0.01), haloP5: pct(halo, 0.05), haloWorst: pct(halo, 0) };
+    };
+    let dark = 0; for (let i = 0; i < back.data.length; i += 4) if ((bare.data[i] + bare.data[i + 1] + bare.data[i + 2]) - (back.data[i] + back.data[i + 1] + back.data[i + 2]) > 24) dark++;
+    delete window.__w4b16;
+    return { h1: measure('.title-wrap h1'), sub: measure('.title-wrap .sub'), dark: +(dark / (W * H)).toFixed(3) };
+  });
+}
+
+// Measured before this batch (84dcb14), 99th percentile: the ring round the wordmark 1.27-2.48:1, under its letters
+// 1.03-1.64:1 (5 of the 6 sizes under 1.6). After: 3.31-6.35:1 and 2.20-3.31:1; the brand block darkens 4-17% of the screen.
+const TITLE_MIN = { halo: 3, bigHalo: 4, under: 2, dark: 0.2 };
 
 export const tests = [
   {
@@ -148,6 +198,27 @@ export const tests = [
       t.expect(r.maxOff > 0.02 && r.maxOff <= 0.12, `each tulip moves at most an eighth of a tile from its place (${r.maxOff})`);
       t.expect(r.order, 'every layout keeps three tulips behind and two in front, left to right, so the rows still read');
       await t.shot('w4-b16-tulips-y1', { wait: false });
+    },
+  },
+  {
+    name: 'W6-S4-06: the Title wordmark and subtitle read over the brightest chapel, sky and foliage pixels at every size',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      const sizes = t.viewport === 'mobile' ? [[390, 844], [844, 390], [320, 568]] : [[1280, 800], [1920, 1080], [2560, 1080]];
+      for (const [w, h] of sizes) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.page.waitForFunction(([w2]) => { const a = window.__gwApp, v = document.getElementById('view'); return a && a.lastRenderTitle && a.titleArt && Math.abs(v.getBoundingClientRect().width - w2) < 1 && document.querySelector('.title-wrap h1'); }, [w], { timeout: 10000 });
+        await t.page.evaluate(() => document.fonts.ready); await t.waitFrames(3);
+        const r = await titleLegibility(t);
+        t.log(`${w}x${h}: ${JSON.stringify(r)}`);
+        const big = (w >= 390 && h >= 800) || w >= 1280;
+        t.expect(r.h1.glyphPx > 2000 && r.h1.haloPx > 2000, `${w}x${h}: wordmark glyphs and their surround measured (${r.h1.glyphPx}, ${r.h1.haloPx})`);
+        t.expect(r.h1.haloP1 >= (big ? TITLE_MIN.bigHalo : TITLE_MIN.halo), `${w}x${h}: the wordmark against its surround: 99% of the ring 2 px around the letters is >= ${big ? TITLE_MIN.bigHalo : TITLE_MIN.halo}:1 (${r.h1.haloP1}, worst ${r.h1.haloWorst})`);
+        t.expect(r.h1.underP1 >= TITLE_MIN.under, `${w}x${h}: the scrim under the letters keeps 99% of them >= ${TITLE_MIN.under}:1 over the brightest vista pixels (${r.h1.underP1})`);
+        t.expect(r.sub.underP1 >= 7 && r.sub.haloP1 >= 7, `${w}x${h}: the subtitle ribbon still keeps >= 7:1 (${r.sub.underP1}, halo ${r.sub.haloP1})`);
+        t.expect(r.dark <= TITLE_MIN.dark, `${w}x${h}: the brand block darkens ${Math.round(r.dark * 100)}% of the screen (<= ${Math.round(TITLE_MIN.dark * 100)}%), so the chapel stays in view`);
+        if (w === 390 || w === 844 || w === 320 || w === 1280) await t.shot(`w4-b16-title-${w}x${h}`, { wait: false });
+      }
     },
   },
 ];
