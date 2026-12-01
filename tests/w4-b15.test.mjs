@@ -200,4 +200,30 @@ export const tests = [
       t.equal(off.length, 0, 'the night after the rain adds +8 health once to each rain-watered planting');
     },
   },
+  {
+    name: 'W6-S3-10 (Decision 184): sheltered bonsai stay dry on rain and storm nights unless watered; only sheltered tiles change',
+    node: true,
+    async run(t) {
+      const { sim, garden: G } = await load();
+      for (const wx of ['rain', 'storm']) {
+        const gm = sim.newGame({ seed: 7, day: 50 }), S = gm.S;
+        S.weather = wx;
+        G.hydrateForRain(gm);
+        const bonsai = Object.entries(S.objs).filter(([, o]) => o.t === 'plant' && o.k === 'bonsai');
+        t.expect(bonsai.length >= 2, `${wx}: found ${bonsai.length} sheltered bonsai`);
+        for (const [k, o] of bonsai) { o.hp = 60; delete S.watered[k]; }
+        // Water only the first bonsai by hand; leave the rest unwatered.
+        const [wk, wo] = bonsai[0];
+        S.watered[wk] = 1;
+        const outdoor = Object.entries(S.objs).filter(([, o]) => o.t === 'plant' && o.k === 'hydrangea');
+        for (const [k, o] of outdoor) { o.hp = 60; delete S.watered[k]; }
+        G.overnight(gm, {});
+        t.equal(wo.hp, 68, `${wx}: hand-watered bonsai gains +8 overnight (60 -> ${wo.hp})`);
+        const dryOff = bonsai.slice(1).filter(([, o]) => o.hp !== 51);
+        t.equal(dryOff.length, 0, `${wx}: every unwatered sheltered bonsai dries by -9 overnight (60 -> 51, got ${bonsai.slice(1).map(([, o]) => o.hp).join(',')})`);
+        const outOff = outdoor.filter(([, o]) => o.hp !== 68);
+        t.equal(outOff.length, 0, `${wx}: outdoor thirsty plantings still get +8 from the rain (60 -> 68)`);
+      }
+    },
+  },
 ];
