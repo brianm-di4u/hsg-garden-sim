@@ -24,7 +24,9 @@ export function rockTransform(x=0,y=0){return{flip:(Math.abs(x*5+y*3)&1)===1,rot
 export function propSprite(t,u,x=0,y=0){const w0=PROP[t],name=PROP_IMG[t]||t;if(!w0||!img(name))return null;const w=w0*u,h=w*aspect(name);if(t==='rock'){const tf=rockTransform(x,y);return{c:scaled(name,w,h,false,tf.moss?SC.rockMoss:null),ox:-w/2,oy:-h,...tf}}
 return{c:scaled(name,w,h,false),ox:-w/2,oy:-h,flip:t!=='sign'&&(Math.abs(x+y)&1)===1};}
 export const ANIMAL_W={peacock:1,'peacock-fan':1.45,peahen:.78};
-export function animalSprite(kind,face,u){const name='animal-'+kind;if(!img(name))return null;const w=(ANIMAL_W[kind]||1)*u,h=w*aspect(name);return{c:scaled(name,w,h,false),ox:-w/2,oy:-h,flip:face==='left'};}
+// W6-S4-05: feet in each image (x,y share)
+export const ANIMAL_FOOT={peacock:[.79,.72],'peacock-fan':[.67,.97],peahen:[.66,.96]};
+export function animalSprite(kind,face,u,c){const name='animal-'+kind;if(!img(name))return null;const w=(ANIMAL_W[kind]||1)*u,h=w*aspect(name),f=!c&&ANIMAL_FOOT[kind]||[.5,1];return{c:scaled(name,w,h,false),ox:-w*f[0],oy:-h*f[1],flip:face==='left'};}
 export const peopleReady=()=>!!(img('chars-trousers')&&img('chars-dress')&&img('chars-overlay'));
 export const FEET=164/192;
 export function personSprite(id,look,face,frame,u){if(!peopleReady())return null;const w=Math.round(u*1.3),h=Math.round(w*CELL_H/CELL_W),flip=face==='right',kf=flip?'left':face;const c=cached(`pp|${id}|${kf}|${frame}|${w}`,w,h,(g)=>{const cell=composeCell({trousers:img('chars-trousers'),dress:img('chars-dress'),overlay:img('chars-overlay')},kf==='up'?{...look,glasses:false}:look,SKINS[look.skin??1],kf,frame);let src=cell,sw=CELL_W;while(sw/2>=w){const t=document.createElement('canvas');t.width=Math.ceil(src.width/2);t.height=Math.ceil(src.height/2);const tg=t.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(src,0,0,t.width,t.height);src=t;sw=t.width}
