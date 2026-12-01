@@ -29,7 +29,7 @@ export const tests = [
       // A toast fired inside a modal (Pause -> Save now) sits above the scrim, in the top lane on desktop.
       await t.game('scene', 'pause');
       await t.game('act', 'toast', 'Game saved.', 'good');
-      await t.waitFrames(2);
+      await t.waitForStable();
       let r = await rects(t.page, { toasts: '#toasts', toast: '#toasts .toast', panel: '#screen .panel' });
       t.expect(r.toast && r.toast.shown, 'in-modal toast is rendered');
       if (t.viewport === 'desktop') {
@@ -43,7 +43,7 @@ export const tests = [
       await t.page.evaluate(() => { document.getElementById('toasts').innerHTML = ''; });
       await t.game('act', 'talk', 'opal');
       await t.game('act', 'toast', 'You have plenty of that.', 'warn');
-      await t.waitFrames(2);
+      await t.waitForStable();
       r = await rects(t.page, { toast: '#toasts .toast', dialog: '.dialog' });
       t.expect(!overlap(r.toast, r.dialog), `toast (${r.toast?.top.toFixed(1)}-${r.toast?.bottom.toFixed(1)}) clears .dialog (${r.dialog?.top.toFixed(1)})`);
       await t.shot('w3-b05-n01-dialog-toast');
@@ -216,7 +216,7 @@ export const tests = [
         if (t.viewport === 'mobile') await t.page.setViewportSize({ width: w, height: w === 320 ? 568 : 844 });
         for (const sc of ['supplies', 'inventory']) {
           await t.game('scene', sc);
-          await t.waitFrames(2);
+          await t.waitForStable();
           const h = await header();
           t.equal(h.wrap, 'nowrap', `${w}px ${sc} header does not wrap`);
           t.expect(h.btn.top < h.h2.bottom && h.h2.top < h.btn.bottom, `${w}px ${sc} title and Close share one row`);
@@ -303,11 +303,11 @@ export const tests = [
       for (const [w, h] of sizes) {
         await t.page.setViewportSize({ width: w, height: h });
         await t.game('scene', 'supplies');
-        await t.waitFrames(2);
+        await t.waitForStable();
         check(`${w}px supplies`, await rows('#screen .li'), t.viewport === 'mobile');
         if (w === 320) await t.shot('w3-b05-n05-supplies-320');
         await t.game('scene', 'shop');
-        await t.waitFrames(2);
+        await t.waitForStable();
         check(`${w}px shop`, await rows('#screen .li'), t.viewport === 'mobile');
         await t.game('act', 'closeAll');
       }
@@ -323,7 +323,7 @@ export const tests = [
         await t.game('scene', 'settings');
         await click(t, 'text', '1.5');
         await t.game('scene', 'supplies');
-        await t.waitFrames(2);
+        await t.waitForStable();
         check('desktop 150% supplies', await rows('#screen .li'), true);
         await t.shot('w3-b05-n05-supplies-150');
         await t.game('scene', 'settings');
