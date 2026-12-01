@@ -204,17 +204,25 @@ export const tests = [
       await t.page.click('[data-act="jtab"][data-arg="year"]');
       const yr = await t.page.evaluate(() => {
         const b = document.querySelector('#jpanel-year .readiness-banner');
+        // Ruling 18 / Decision 198: read the painted layers, not only the class, so a later shorthand that resets
+        // background-image (as .li's `background` did) fails here.
+        const paint = (el) => { const cs = getComputedStyle(el); return { img: cs.backgroundImage, size: cs.backgroundSize }; };
         const rows = [...document.querySelectorAll('#jpanel-year .list .li')].map((li) => ({
           rb: li.classList.contains('rb'),
           p: li.style.getPropertyValue('--p'),
+          ...paint(li),
         }));
-        return { bannerRb: !!b?.classList.contains('rb'), bannerP: b?.style.getPropertyValue('--p') || '', rows };
+        return { bannerRb: !!b?.classList.contains('rb'), bannerP: b?.style.getPropertyValue('--p') || '', banner: b ? paint(b) : null, rows };
       });
       t.equal([yr.bannerRb, yr.bannerP], [true, '45%'], 'Journal -> Year shows the Holiday Lights readiness bar at 45%');
       t.equal(yr.rows.length, 4, 'Journal -> Year lists 4 goals');
       t.expect(yr.rows.every((r) => r.rb && /^\d+%$/.test(r.p)), `all 4 Year goals carry .rb progress bars (${JSON.stringify(yr.rows)})`);
       t.equal(yr.rows[1].p, '45%', 'Holiday Lights goal row bar matches live 45%');
       t.equal(yr.rows[3].p, '100%', 'Garden Rating goal row bar reflects live 3.0/3.0 = 100%');
+      // Each bar is two gradient layers (the --p fill over a full-width track), sized --p and 100% wide by 3 px.
+      const drawn = (x) => !!x && (x.img.match(/linear-gradient\(/g) || []).length === 2 && x.size.startsWith(`${x.p} 3px`) && x.size.endsWith('100% 3px');
+      t.expect(drawn({ ...yr.banner, p: yr.bannerP }), `the readiness banner paints its bar (${JSON.stringify(yr.banner)})`);
+      yr.rows.forEach((r, i) => t.expect(drawn(r), `Year goal row ${i + 1} paints its .rb bar: computed background-image has the 2 linear-gradient layers sized ${r.p} / 100% (${r.img.slice(0, 60)} | ${r.size})`));
       t.equal((await contrastReport(t.page)).fails.length, 0, 'Journal -> Year readiness bars pass WCAG contrast');
       await t.checkLayout();
       if (t.viewport === 'desktop') await t.shot('w4-b24-journal-year-bars');
