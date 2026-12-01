@@ -83,6 +83,37 @@ export const tests = [
     },
   },
   {
+    name: 'W1-S1-03: coachTile() names the chosen Year 2+ palette cultivar and keeps Garvan\'s design in Year 1',
+    node: true,
+    async run(t) {
+      const [sim, world, D] = await Promise.all([imp('sim.js'), imp('world.js'), imp('data.js')]);
+      const probe = (day, pal) => {
+        const gm = sim.newGame({ seed: 7, day });
+        const St = gm.S;
+        St.tier = 3; St.tulipPal = pal; St.beds = {}; St.weeds = {}; St.leaves = {}; St.litter = {};
+        St.sel = 0; // hand pruners (not a bulb, so useItemAt falls through to coachTile)
+        const yr = sim.yearNo(St);
+        for (const bed of gm.world.beds) for (const [x, y] of bed.tiles) {
+          const defC = world.tulipDesign(bed, x, y, yr, -1);
+          const customC = world.tulipDesign(bed, x, y, yr, pal);
+          if (yr > 1 && customC === defC) continue;
+          if (yr === 1 && world.tulipDesign(bed, x, y, 2, pal) === defC) continue;
+          gm.events.length = 0;
+          sim.useItemAt(gm, x, y);
+          const msg = (gm.events.find((e) => e.type === 'toast') || {}).text || '';
+          return { defC, customC, want: D.TULIP_BADGES[customC], msg };
+        }
+        return null;
+      };
+      const y2 = probe(Y + yd('wi', 11), 2);
+      t.expect(!!y2 && y2.customC !== y2.defC, `found Year-2 bed tile where palette 2 differs from default (${JSON.stringify(y2)})`);
+      t.equal(y2.msg, `Design calls for ${y2.want.name} (${y2.want.code}) tulip bulbs from the greenhouse.`, 'Year 2 coachTile() names the chosen palette cultivar, not Garvan\'s default');
+      const y1 = probe(yd('wi', 11), 2);
+      t.expect(!!y1, 'found Year-1 bed tile');
+      t.equal(y1.msg, `Design calls for ${y1.want.name} (${y1.want.code}) tulip bulbs from the greenhouse.`, 'Year 1 coachTile() still names Garvan\'s prescribed cultivar (CD-WF6-04)');
+    },
+  },
+  {
     name: 'W1-S1-03: Year 1 shows no palette choice and plants the prescribed string-line',
     viewports: ['desktop'],
     async run(t) {
