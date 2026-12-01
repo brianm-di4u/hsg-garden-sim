@@ -18,6 +18,7 @@ function loadSettings(){let s={};try{s=JSON.parse(load(save.SETTINGS_KEY)||'{}')
 const keys={};for(const[a,def]of Object.entries(DEFAULT_KEYS)){const raw=Array.isArray(s.keys&&s.keys[a])?s.keys[a].filter((c)=>typeof c==='string'):def;keys[a]=raw.slice()}
 const used=new Set(Object.values(keys).flat().filter((c)=>c!=='Tab'));for(const[a,codes]of Object.entries(keys)){if(codes.includes('Tab')){let next=codes.filter((c)=>c!=='Tab');if(a==='inv'&&!next.includes('KeyB')&&!used.has('KeyB')){next.push('KeyB');used.add('KeyB')}
 if(!next.length)next=DEFAULT_KEYS[a].filter((c)=>!used.has(c));if(!next.length)next=DEFAULT_KEYS[a].slice();keys[a]=next}}
+if(!Array.isArray(s.keys?.mute)&&Object.entries(keys).some(([a,c])=>a!=='mute'&&c.includes('KeyN')))keys.mute=[];
 return{text:s.text||1,motion:s.motion||'auto',touch:s.touch||'auto',mute:!!s.mute,volume:s.volume??.5,music:s.music||'on',contrast:!!s.contrast,gfx:s.gfx==='simple'?'simple':'painted',smartAuto:s.smartAuto!==false,holdRepeat:!!s.holdRepeat,lefty:!!s.lefty,keys}}
 function saveSettings(){store(save.SETTINGS_KEY,JSON.stringify(app.settings))}
 const sAt=(t)=>+(String(t).match(/"savedAt":(\d+)/)||[])[1]||0,tabQ=()=>openModal('tab');function askTab(){if(app.storageOK&&app.ui.scene==='game'&&app.ui.modal!=='tab'&&!app.modalQueue.includes(tabQ))!app.ui.modal||app.ui.modal==='pause'?tabQ():app.modalQueue.push(tabQ)}

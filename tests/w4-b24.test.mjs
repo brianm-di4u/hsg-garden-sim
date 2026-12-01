@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { garden, contrastReport } from './helpers.mjs';
+import { PAGE_GUARD, GUARD_TEXT, PAYLOAD_CAP, pageSize, pageChars, shippedBytes } from './page-guard.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INLINE = path.join(ROOT, 'shared', 'tools', 'inline.mjs');
@@ -71,6 +73,42 @@ export const tests = [
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
       }
+    },
+  },
+  {
+    name: 'Decision 176: loadSettings() leaves mute unbound when an older save already bound KeyN to another action',
+    viewports: ['desktop'],
+    initScript: () => {
+      if (!sessionStorage.getItem('__d176')) {
+        sessionStorage.setItem('__d176', '1');
+        localStorage.setItem('garvan-settings', JSON.stringify({
+          keys: { eat: ['KeyN'] },
+        }));
+      }
+    },
+    async run(t) {
+      const s = await t.state();
+      t.equal(s.settings.keys.eat, ['KeyN'], 'returning player keeps KeyN on Eat');
+      t.equal(s.settings.keys.mute, [], 'mute stays unbound instead of duplicating KeyN');
+      const flat = Object.values(s.settings.keys).flat();
+      t.equal(flat.filter((k) => k === 'KeyN').length, 1, 'KeyN appears only once across all bindings');
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      await t.page.keyboard.press('KeyN');
+      t.equal((await t.state()).settings.mute, false, 'pressing KeyN does not mute when KeyN belongs to Eat');
+      await t.game('scene', 'settings');
+      const muteRow = await t.page.evaluate(() => {
+        const rows = [...document.querySelectorAll('#screen table.keys tr')];
+        const r = rows.find((tr) => tr.textContent.includes('Sound on / off'));
+        const ns = [...document.querySelectorAll('#screen table.keys .kbd')].filter((k) => k.textContent.trim() === 'N').length;
+        return { text: r ? r.textContent : '', nCount: ns };
+      });
+      t.expect(/Unbound/.test(muteRow.text), `Settings shows Sound on / off as Unbound (${muteRow.text})`);
+      t.equal(muteRow.nCount, 1, 'Settings Keys table lists N only once');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Settings with Unbound mute passes WCAG contrast');
+      // Clean up settings for subsequent checks.
+      await t.page.evaluate(() => localStorage.removeItem('garvan-settings'));
+      await t.reload();
+      t.equal((await t.state()).settings.keys.mute, ['KeyN'], 'without a KeyN conflict, mute still defaults to KeyN');
     },
   },
 ];
