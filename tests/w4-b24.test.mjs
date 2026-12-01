@@ -221,4 +221,49 @@ export const tests = [
       await t.game('act', 'closeAll');
     },
   },
+  {
+    name: 'Decision 175: #prompt fades in over 110 ms (isIdle waits, skipped under reduced) and HUD-opened modals anchor transformOrigin',
+    viewports: ['desktop'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      await t.waitForStable();
+      const tgt = (await t.state()).target;
+      // Start with empty prompt, then spawn litter ahead so #prompt transitions hidden -> visible.
+      const pr = await t.page.evaluate(([x, y]) => {
+        window.__game.setState({ litter: {} });
+        const p = document.getElementById('prompt');
+        const wasHidden = p.hidden;
+        window.__game.setState({ litter: { [`${x},${y}`]: 'litter' } });
+        const an = p.getAnimations().map((a) => ({ name: a.animationName, ms: a.effect.getTiming().duration }));
+        return { wasHidden, nowHidden: p.hidden, an, idle: window.__game.isIdle() };
+      }, [tgt.x, tgt.y]);
+      t.equal([pr.wasHidden, pr.nowHidden], [true, false], '#prompt transitions from hidden to visible');
+      t.equal(pr.an, [{ name: 'prIn', ms: 110 }], '#prompt plays 110 ms prIn fade');
+      t.equal(pr.idle, false, 'isIdle() is false while #prompt fades in');
+      t.expect(await t.waitForStable(4000), 'isIdle() returns true once #prompt settles');
+
+      // Opening Pack from the HUD button sets origin-anchored transformOrigin on the panel.
+      await t.page.focus('#hud button[data-arg="inventory"]');
+      await t.page.keyboard.press('Enter');
+      const origin = await t.page.evaluate(() => document.querySelector('#screen > .panel')?.style.transformOrigin || '');
+      t.expect(/^\d+px \d+px$/.test(origin), `HUD-opened modal sets origin-anchored transformOrigin (${origin})`);
+      await t.game('act', 'closeAll');
+
+      // Reduced motion: #prompt appears without animation.
+      await t.game('scene', 'settings');
+      await t.waitForStable();
+      await t.page.click('[data-act="motion"][data-arg="reduced"]');
+      await t.game('act', 'closeAll');
+      const redPr = await t.page.evaluate(([x, y]) => {
+        window.__game.setState({ litter: {} });
+        window.__game.setState({ litter: { [`${x},${y}`]: 'litter' } });
+        const p = document.getElementById('prompt');
+        return { hidden: p.hidden, an: p.getAnimations().length };
+      }, [tgt.x, tgt.y]);
+      t.equal(redPr, { hidden: false, an: 0 }, 'Reduced motion: #prompt appears with 0 animations');
+      await t.game('scene', 'settings');
+      await t.page.click('[data-act="motion"][data-arg="auto"]');
+      await t.game('act', 'closeAll');
+    },
+  },
 ];

@@ -369,6 +369,7 @@ export const tests = [
 
       // 4) patchModalBody() keeps the outer .panel mounted, preserves scrollTop, and keeps focus on active [data-act][data-arg].
       await t.game('scene', 'settings');
+      await t.waitForStable();
       const beforePatch = await t.page.evaluate(() => {
         const panel = document.querySelector('#screen .panel');
         panel.__keepMarker = 'same-panel-node';

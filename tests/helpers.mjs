@@ -48,6 +48,7 @@ export const gm = (t, fn, arg) => t.page.evaluate(fn, arg);
 // pure white and pure black stands in. Element and ancestor opacity fade the text. The title wordmark (h1 in
 // .brand) is a logotype, which WCAG 1.4.3 exempts. opts.detail: a selector whose elements' ratios are returned.
 export async function contrastReport(page, opts = {}) {
+  await page.waitForFunction(() => [...document.querySelectorAll('#screen>*,#prompt')].every((el) => !el.getAnimations || el.getAnimations({ subtree: true }).every((a) => !a.animationName || a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity)), null, { timeout: 2000 }).catch(() => {});
   return page.evaluate(({ detail }) => {
     const parse = (c) => {
       let m = c && c.match(/rgba?\(([^)]+)\)/);
