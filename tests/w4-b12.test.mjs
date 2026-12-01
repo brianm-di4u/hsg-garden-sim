@@ -153,6 +153,51 @@ export const tests = [
     },
   },
   {
+    name: 'W5-S2-16 / Decision 198: a control focused in the scrolled Settings panel and its halo are never under the sticky header (WCAG 2.4.11), 100% and 150% text',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });
+      // Where the focused control and its 7 px halo sit against the sticky header (px from the panel's scrollport top).
+      const where = () => t.page.evaluate(() => {
+        const p = document.querySelector('#screen>.panel'), h = p.querySelector(':scope>.row.spread:first-child'), e = document.activeElement;
+        const top = p.getBoundingClientRect().top + p.clientTop, hr = h.getBoundingClientRect();
+        const in_ = p.contains(e) && e !== p, r = in_ ? e.getBoundingClientRect() : null;
+        return { inPanel: in_, inHeader: h.contains(e), id: in_ ? `${e.dataset.act || e.tagName}:${e.dataset.arg || ''}` : '', top: r && +(r.top - top).toFixed(1), headerBottom: +(hr.bottom - top).toFixed(1), headerPos: getComputedStyle(h).position };
+      });
+      const clear = (w) => w.top - 7 >= w.headerBottom - 0.5;
+      for (const tx of ['1', '1.5']) {
+        await t.game('scene', 'settings');
+        await click(t, 'text', tx);
+        await t.game('scene', 'game');
+        await t.game('scene', 'settings');
+        t.expect(await t.waitForStable(4000), `text ${tx}: Settings settled`);
+        // The W5-S2-16 path: clicking High contrast scrolls the panel down, then the Motion pill takes keyboard focus.
+        await click(t, 'contrast', 'on');
+        t.equal(await focusVisible(t, '#screen [data-act="motion"][aria-checked="true"]'), true, `text ${tx}: the Motion pill has keyboard focus`);
+        const m = await where();
+        t.equal(m.headerPos, 'sticky', `text ${tx}: the Settings header is sticky`);
+        t.expect(clear(m), `text ${tx}: the focused Motion pill (top ${m.top}) and its halo clear the sticky header (bottom ${m.headerBottom})`);
+        await t.shot(`w4b12-focus-clear-of-header-text-${tx.replace('.', '')}`);
+        await click(t, 'contrast', 'off');
+        // Shift+Tab up from the last control: every control focused on the way is scrolled clear of the header.
+        await t.page.evaluate(() => { const p = document.querySelector('#screen>.panel'); p.scrollTop = p.scrollHeight; const f = [...p.querySelectorAll('button:not([disabled]),summary,[tabindex="0"]')].filter((e) => e.offsetParent); f[f.length - 1].focus(); });
+        const seen = new Set(), bad = [];
+        for (let i = 0; i < 120; i++) {
+          await t.page.keyboard.press('Shift+Tab');
+          const w = await where();
+          if (!w.inPanel || w.inHeader || seen.has(w.id)) break;
+          seen.add(w.id);
+          if (!clear(w)) bad.push(`${w.id} top ${w.top} / header ${w.headerBottom}`);
+        }
+        t.expect(seen.size >= 20, `text ${tx}: the Shift+Tab sweep reached ${seen.size} Settings controls`);
+        t.equal(bad, [], `text ${tx}: no control focused by Shift+Tab sits under the sticky header`);
+      }
+      await t.game('scene', 'settings');
+      await click(t, 'text', '1');
+      await t.game('scene', 'game');
+    },
+  },
+  {
     name: 'W5-S3-18: Settings Touch layout Left-handed mirrors the pad and the A/B arc in portrait and at 844x390; default, saving and older settings stay right-handed',
     viewports: ['mobile'],
     async run(t) {
