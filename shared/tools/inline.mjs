@@ -17,6 +17,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const args = process.argv.slice(2);
 const target = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
@@ -181,10 +182,11 @@ function bundleModules(entryFile) {
       }
       return '';
     });
-    const stray = /^[ \t]*export\b.*$/m.exec(blankLiterals(code));
+    const stray = /(?<![.\w$])(export|import)\b(?!\s*:)/.exec(blankLiterals(code));
     if (stray) {
       const line = code.slice(0, stray.index).split('\n').length;
-      throw new Error(`unsupported export form in ${where} (bundled line ${line}): ${stray[0].trim().slice(0, 80)}`);
+      const snippet = code.split('\n')[line - 1].trim().slice(0, 80);
+      throw new Error(`stray ${stray[1]} keyword in ${where} (bundled line ${line}): ${snippet}`);
     }
     parts.push(`// ── ${path.relative(srcDir, file).replace(/\\/g, '/')}\nconst ${id} = (() => {\n${code}\nreturn { ${exportsList.join(', ')} };\n})();`);
   }
@@ -202,8 +204,14 @@ function build() {
   html = html.replace(/<script\s+([^>]*)src=["']([^"']+)["']([^>]*)><\/script>/gi, (tag, pre, src, post) => {
     if (isRemote(src)) throw new Error('remote script not allowed: ' + src);
     const file = path.resolve(srcDir, src);
-    if (/type=["']module["']/i.test(pre + post)) return `<script>\n"use strict";\n${safeScript(bundleModules(file))}\n</script>`;
-    return `<script>\n${safeScript(read(file))}\n</script>`;
+    if (/type=["']module["']/i.test(pre + post)) {
+      const bundled = `"use strict";\n${bundleModules(file)}`;
+      new vm.Script(bundled, { filename: src });
+      return `<script>\n${safeScript(bundled)}\n</script>`;
+    }
+    const raw = read(file);
+    new vm.Script(raw, { filename: src });
+    return `<script>\n${safeScript(raw)}\n</script>`;
   });
   html = html.replace(/<!--\s*@inline\s+(\S+)\s+as\s+(\w+)\s*-->/g, (m, rel, name) => {
     const file = path.resolve(srcDir, rel);
