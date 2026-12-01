@@ -351,8 +351,8 @@ export const tests = [
       await t.game('act', 'closeAll');
 
       // Year-End Review card (triggered via year-end review list on cardScreen) carries panel--cer + 50 ms stagger + ruleIn.
-      const yr = await t.page.evaluate(() => {
-        window.__gwApp.gm.S.day = 364;
+      const yr = await t.page.evaluate((d) => {
+        window.__gwApp.gm.S.day = d;
         window.__gwApp.gm.S.time = 1090;
         window.__game.act('sleep');
         window.__game.act('cardNext');
@@ -368,7 +368,7 @@ export const tests = [
           ruleDur: rule?.animationDuration,
           delays,
         };
-      });
+      }, yd('wi', 28));
       t.expect(/Year-end review/i.test(yr.title), `Year-End Review opened (${yr.title})`);
       t.equal([yr.cer, yr.postcard, yr.ruleName, yr.ruleDur], [true, true, 'ruleIn', '0.22s'], 'Year-End Review keeps .panel--postcard and adds .panel--cer 220 ms ruleIn sweep');
       t.equal(yr.delays, ['0s', '0.05s', '0.1s', '0.15s'], 'Year-End Review 4 goals stagger by 50 ms');
@@ -437,9 +437,9 @@ export const tests = [
         await t.game('act', 'closeAll');
       }
 
-      const shipped = shippedBytes(ROOT);
-      const htmlBytes = fs.statSync(path.join(ROOT, 'index.html')).size;
-      t.expect(shipped <= PAYLOAD_CAP, `shipped payload ${shipped} <= ${PAYLOAD_CAP} (${PAYLOAD_CAP - shipped} B left); index.html = ${htmlBytes} B; ${t.viewport} in-play = ${inPlay}, worst modal = ${worst.label} ${worst.n} (${PAGE_GUARD - worst.n} left)`);
+      const { indexBytes: htmlBytes, payload: shipped } = shippedBytes(ROOT);
+      t.log(`shipped payload=${shipped} (${PAYLOAD_CAP - shipped} B left under ${PAYLOAD_CAP}); index.html=${htmlBytes} B; ${t.viewport} in-play=${inPlay}, worst modal=${worst.label} ${worst.n} (${PAGE_GUARD - worst.n} left under ${GUARD_TEXT}; ${t.gpu ? 'HS_GPU=1' : 'software'})`);
+      t.expect(shipped <= PAYLOAD_CAP, `shipped payload ${shipped} <= ${PAYLOAD_CAP} (${PAYLOAD_CAP - shipped} B left)`);
       // Verify hotbar images restore synchronously on closeDialog.
       const restored = await t.page.evaluate(() => [...document.querySelectorAll('#hotbar img')].every((i) => /^data:image\/png;base64,/.test(i.getAttribute('src') || '')));
       t.equal(restored, true, 'all #hotbar img data:image/png srcs restore synchronously after closing modals');
