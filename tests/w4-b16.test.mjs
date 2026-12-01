@@ -65,6 +65,11 @@ const GROUND_FN = ({ grounds, per }) => {
     for (const k of Object.keys(acc)) acc[k] = +acc[k].toFixed(2);
     out[nm] = acc;
   }
+  // Paper litter's own grounding shadow: soft dark translucent pixels round 6 pieces drawn on a clear canvas.
+  { const u = Math.round(R.cu), c = document.createElement('canvas'); c.width = c.height = u; const cg = c.getContext('2d'); let sh = 0;
+    for (let k = 0; k < 6; k++) { cg.clearRect(0, 0, u, u); cg.save(); cg.translate(-k * u, -k * u); GA.drawLitter(cg, k, k, 'cup', u); cg.restore();
+      const d = cg.getImageData(0, 0, u, u).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 45 && d[i + 3] < 160 && d[i] <= 40 && d[i + 1] <= 40 && d[i + 2] <= 40) sh++; }
+    out.paperShadow = sh; }
   return out;
 };
 
@@ -153,6 +158,7 @@ export const tests = [
       await t.page.waitForFunction(() => { const s = window.__game.getState(); return s.artPending === 0 && s.artLoaded >= s.artTotal; }, null, { timeout: 20000 });
       const r = await t.page.evaluate(GROUND_FN, { grounds: { BED: 15, GRAVEL: 18, FOREST: 1 }, per: 6 });
       t.log(JSON.stringify(r));
+      t.expect(r.paperShadow >= 60, `paper litter casts a soft grounding shadow (${r.paperShadow} shadow pixels round 6 pieces)`);
       for (const [nm, b] of Object.entries(BEFORE)) {
         const a = r[nm];
         t.expect(a.tiles >= 2, `${nm}: ${a.tiles} bare tiles measured`);
