@@ -119,7 +119,7 @@ export const tests = [
           if (!cal.shopOpen(S, 'cafe') || !cocoa || cocoa.price !== 4) missing.push(`${cal.dateLabel(S)} ${time}`);
         }
       }
-      t.expect(nights.length >= 30, `${nights.length / 2} Holiday Lights nights checked`);
+      t.equal(new Set(nights).size, 11, 'all 11 open Holiday Lights nights checked (Fall 26 to Winter 10, less Thanksgiving and Christmas)');
       t.equal(missing, [], 'on every Holiday Lights night the café is open at 5:00 PM and 9:00 PM with hot chocolate at $4 (the stand\'s price)');
       for (const d of [D.yd('sp', 10), D.yd('su', 10), D.yd('fa', 10)]) {
         const S = sim.newGame({ seed: 7, day: d }).S; S.time = 660;
