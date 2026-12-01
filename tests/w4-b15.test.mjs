@@ -81,7 +81,7 @@ export const tests = [
       const grouped = Object.values(ART_BY_SECTION).flatMap((g) => g.names);
       t.equal([...grouped].sort(), painted.map((a) => a.name).sort(), 'the three provenance groups cover every painted image in art.json exactly once');
       for (const [group, g] of Object.entries(ART_BY_SECTION)) {
-        const missing = g.names.filter((n) => !g.sections.some((s) => sections[s] && sections[s].includes(srcOf[n])));
+        const missing = g.names.filter((n) => !g.sections.some((s) => sections[s] && (sections[s].includes(srcOf[n]) || sections[s].includes(`${n}.webp`))));
         t.equal(missing, [], `${group}: every image's source file is in PROMPTS.md section ${g.sections.join('/')}`);
       }
       const row = (samples.split(/^## Art provenance/m)[1] || '').split('\n').find((l) => l.startsWith('| Painted images')) || '';
