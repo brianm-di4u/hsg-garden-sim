@@ -7,24 +7,8 @@
 // (3) Wedding Parties: staggered breathing phases (2.8-3.6s), 180ms celebration clap/sway wired to live 'bells' events,
 //     and eased petal flutter arcs;
 // All honoring R.reduced (zero motion) and keeping transient animation state strictly in scene.js (never in gm.S).
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { garden, yd } from './helpers.mjs';
-import { PAGE_GUARD, GUARD_TEXT, pageSize, pageChars } from './page-guard.mjs';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PAYLOAD_CAP = 3984588;
-
-function dirBytes(p) {
-  if (!fs.existsSync(p)) return 0;
-  let total = 0;
-  for (const e of fs.readdirSync(p, { withFileTypes: true })) {
-    const fp = path.join(p, e.name);
-    total += e.isDirectory() ? dirBytes(fp) : fs.statSync(fp).size;
-  }
-  return total;
-}
+import { PAGE_GUARD, GUARD_TEXT, PAYLOAD_CAP, pageSize, pageChars, shippedBytes } from './page-guard.mjs';
 
 export const tests = [
   {
@@ -409,8 +393,7 @@ export const tests = [
       t.expect(worst.chars < PAGE_GUARD, `worst modal (${worst.modal}) ${worst.chars} < ${GUARD_TEXT}`);
 
       if (t.viewport === 'desktop') {
-        const idx = fs.statSync(path.join(ROOT, 'index.html')).size;
-        const payload = idx + dirBytes(path.join(ROOT, 'assets')) + dirBytes(path.join(ROOT, 'vendor'));
+        const { indexBytes: idx, payload } = shippedBytes();
         t.log(`shipped bytes: index.html=${idx}, payload=${payload} (${PAYLOAD_CAP - payload} left under ${PAYLOAD_CAP})`);
         t.expect(payload <= PAYLOAD_CAP, `shipped payload ${payload} <= ${PAYLOAD_CAP} (3.8 MiB)`);
       }

@@ -1,7 +1,15 @@
-// The one runtime page guard (Owner Decision 171, rulings 8 and 9): document.documentElement.outerHTML must stay
-// under 690 KB = 706,560 chars, measured in play. Every size test imports this constant and helper and keeps no copy.
+// The one runtime page guard (Owner Decision 171, rulings 8 and 9) and shipped payload cap (Owner Decision 180,
+// ruling 14): document.documentElement.outerHTML must stay under 690 KB = 706,560 chars (in play and modal-open),
+// and the shipped portal payload (index.html + assets/ + vendor/) must stay <= 3.8 MiB = 3,984,588 bytes.
+// Every size test imports these constants and helpers and keeps no copy.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PAGE_GUARD = 690 * 1024;
 export const GUARD_TEXT = PAGE_GUARD.toLocaleString('en-US');
+export const PAYLOAD_CAP = 3984588; // 3.8 MiB (Owner Decision 180)
 
 export const pageChars = (t) => t.page.evaluate(() => document.documentElement.outerHTML.length);
 
@@ -10,4 +18,20 @@ export async function pageSize(t, what = 'in play') {
   const n = await pageChars(t);
   t.log(`outerHTML chars ${what}: ${n} (${PAGE_GUARD - n} left under ${GUARD_TEXT}; ${t.gpu ? 'HS_GPU=1' : 'software, HS_GPU unset'})`);
   return n;
+}
+
+function dirBytes(p) {
+  if (!fs.existsSync(p)) return 0;
+  let total = 0;
+  for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+    const fp = path.join(p, e.name);
+    total += e.isDirectory() ? dirBytes(fp) : fs.statSync(fp).size;
+  }
+  return total;
+}
+
+export function shippedBytes(root = ROOT) {
+  const indexBytes = fs.statSync(path.join(root, 'index.html')).size;
+  const payload = indexBytes + dirBytes(path.join(root, 'assets')) + dirBytes(path.join(root, 'vendor'));
+  return { indexBytes, payload };
 }

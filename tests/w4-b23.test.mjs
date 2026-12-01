@@ -6,24 +6,8 @@
 //   (e.g., A: Weed, A: Plant, A: Pick, A: Eat, B: Board, B: Bench, B: Lights, B: Café, B: Shop, B: Read, B: Talk, B: Eat)
 //   without leaking plant/object nouns onto A;
 // - Page size (in-play + worst modal-open) under PAGE_GUARD (706,560 chars) and shipped payload <= 3.8 MiB.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { garden, contrastReport, yd } from './helpers.mjs';
-import { PAGE_GUARD, GUARD_TEXT, pageChars, pageSize } from './page-guard.mjs';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PAYLOAD_CAP = 3984588;
-
-function dirBytes(p) {
-  if (!fs.existsSync(p)) return 0;
-  let total = 0;
-  for (const e of fs.readdirSync(p, { withFileTypes: true })) {
-    const fp = path.join(p, e.name);
-    total += e.isDirectory() ? dirBytes(fp) : fs.statSync(fp).size;
-  }
-  return total;
-}
+import { PAGE_GUARD, GUARD_TEXT, PAYLOAD_CAP, pageChars, pageSize, shippedBytes } from './page-guard.mjs';
 
 const readVerbs = (t) => t.page.evaluate(() => ({
   a: document.querySelector('#btn-a small').textContent,
@@ -282,10 +266,10 @@ export const tests = [
         await t.game('act', 'closeAll');
       }
       t.log(`${t.viewport} worst modal-open: ${worst.label} = ${worst.n} chars (${PAGE_GUARD - worst.n} vs ${GUARD_TEXT})`);
+      t.expect(worst.n < PAGE_GUARD, `${t.viewport} worst modal-open (${worst.label}) ${worst.n} < ${GUARD_TEXT}`);
 
       if (t.viewport === 'desktop') {
-        const idx = fs.statSync(path.join(ROOT, 'index.html')).size;
-        const payload = idx + dirBytes(path.join(ROOT, 'assets')) + dirBytes(path.join(ROOT, 'vendor'));
+        const { indexBytes: idx, payload } = shippedBytes();
         t.log(`shipped index.html: ${idx} bytes; combined payload (index.html + assets/ + vendor/): ${payload} bytes (${PAYLOAD_CAP - payload} left under ${PAYLOAD_CAP})`);
         t.expect(payload <= PAYLOAD_CAP, `payload ${payload} <= ${PAYLOAD_CAP}`);
       }
