@@ -4,11 +4,22 @@
 // gone from src/ and the built page and that every CSS custom property main.css defines is read somewhere. SAMPLES.md
 // now describes the game as built (no farm mechanics), records where each shipped painted image came from (by
 // art-src/PROMPTS.md section) and keeps the attribution and licence of every surveyed source.
+// W6-S3-10: the café rules already matched Tomás's lines (W1-P-N04 and W1-S5-03, efb930a): the grill runs 10:00-15:00,
+// on Holiday Lights nights the café is open late with hot chocolate, his 3-heart "next sandwich is on me" is the day's
+// first sandwich free (shared with the hot chocolate stand), and rain/storm mornings water what the rain reaches
+// (garden.hydrateForRain in startDay). Built here: the café's comp note names hot chocolate only when the café pours it.
+// The rest of this file guards those rules, the forecast they follow, the can, the night after, and older saves.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { garden, yd } from './helpers.mjs';
 
 const GAME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SIM = path.join(GAME_DIR, 'src', 'js', 'sim');
+const load = async () => {
+  const [sim, save, cal, D, gardenSim] = await Promise.all(['sim.js', 'save.js', 'calendar.js', 'data.js', 'garden.js'].map((f) => import(pathToFileURL(path.join(SIM, f)).href)));
+  return { sim, save, cal, D, garden: gardenSim };
+};
 const read = (...p) => fs.readFileSync(path.join(GAME_DIR, ...p), 'utf8');
 const jsFiles = (dir) => fs.readdirSync(path.join(GAME_DIR, dir), { withFileTypes: true })
   .flatMap((e) => (e.isDirectory() ? jsFiles(path.join(dir, e.name)) : e.name.endsWith('.js') ? [path.join(dir, e.name)] : []));
@@ -88,6 +99,105 @@ export const tests = [
       }
       t.expect(/function rnd\(o\)\{o\.rs=\(o\.rs\+0x6D2B79F5\)\|0;/.test(read('src', 'js', 'sim', 'rng.js')) && /This is the code in `src\/js\/sim\/rng\.js`/.test(samples),
         'the verbatim mulberry32 is the one in rng.js, and SAMPLES.md says the attribution is recorded there');
+    },
+  },
+  {
+    name: 'W6-S3-10: the café keeps Tomás\'s word: grill ten to three, and on every Holiday Lights night it is open late and pours hot chocolate',
+    node: true,
+    async run(t) {
+      const { sim, cal, D } = await load();
+      const line = D.PEOPLE.tomas.lines.find((l) => l.h === 0).t;
+      t.equal([/Grill opens at ten, closes at three\./.test(line), D.SHOPS.cafe.open], [true, [600, 900]], 'Tomás\'s "ten to three" is the café\'s grill hours (10:00 to 15:00)');
+      t.expect(/Holiday Lights nights we stay open late and pour hot chocolate/.test(line), 'Tomás promises late Holiday Lights nights with hot chocolate');
+      const nights = [], missing = [];
+      for (let d = D.yd('fa', 26); d <= D.yd('wi', 10); d++) {
+        const gm = sim.newGame({ seed: 7, day: d }), S = gm.S;
+        if (cal.hours(S).mode !== 'lights') continue;
+        for (const time of [1020, 1260]) {
+          S.time = time; nights.push(d);
+          const cocoa = sim.shopList(S, 'cafe').find((e) => e.id === 'cocoa');
+          if (!cal.shopOpen(S, 'cafe') || !cocoa || cocoa.price !== 4) missing.push(`${cal.dateLabel(S)} ${time}`);
+        }
+      }
+      t.expect(nights.length >= 30, `${nights.length / 2} Holiday Lights nights checked`);
+      t.equal(missing, [], 'on every Holiday Lights night the café is open at 5:00 PM and 9:00 PM with hot chocolate at $4 (the stand\'s price)');
+      for (const d of [D.yd('sp', 10), D.yd('su', 10), D.yd('fa', 10)]) {
+        const S = sim.newGame({ seed: 7, day: d }).S; S.time = 660;
+        t.expect(cal.shopOpen(S, 'cafe') && !sim.shopList(S, 'cafe').some((e) => e.id === 'cocoa'), `${cal.dateLabel(S)}: the grill is open, no hot chocolate on the menu`);
+      }
+    },
+  },
+  {
+    name: 'W6-S3-10: "Next sandwich is on me": at 3 hearts the day\'s first sandwich is free, every day, also for an older save without flags',
+    node: true,
+    async run(t) {
+      const { sim, save, D } = await load();
+      const gm = sim.newGame({ seed: 7, day: D.yd('sp', 10) }), S = gm.S;
+      S.time = 660; S.money = 0; S.npcs.tomas.pts = 60;
+      t.expect(/Next sandwich is on me/.test(D.PEOPLE.tomas.lines.find((l) => l.h === 3).t), 'Tomás\'s 3-heart line promises the sandwich');
+      t.equal([sim.buy(gm, 'cafe', 'sandwich', 1), S.money, S.inv.some((i) => i && i.id === 'sandwich')], [true, 0, true], 'the first sandwich of the day is free at $0');
+      t.equal([sim.hasTomasComp(S), sim.buy(gm, 'cafe', 'sandwich', 1)], [false, false], 'the second is not');
+      sim.sleep(gm); S.time = 660;
+      t.equal(sim.hasTomasComp(gm.S), true, 'the next day it is on the house again');
+      // An older save: no flags at all, or flags without tomasCompDay.
+      for (const drop of [(o) => { delete o.flags; }, (o) => { o.flags = {}; }]) {
+        const raw = JSON.parse(JSON.stringify(gm.S)); drop(raw);
+        const v = save.parse(save.serialize(raw));
+        t.expect(sim.hasTomasComp(v), `an older save at 3 hearts (flags ${JSON.stringify(raw.flags)}) still gets the free sandwich`);
+      }
+      const low = sim.newGame({ seed: 7, day: D.yd('sp', 10) }); low.S.npcs.tomas.pts = 0;
+      t.equal(sim.hasTomasComp(low.S), false, 'below 3 hearts there is no free sandwich');
+    },
+  },
+  {
+    name: 'W6-S3-10: at 3 hearts the café\'s note offers hot chocolate only when the café pours it',
+    viewports: ['desktop'],
+    async run(t) {
+      const note = async (o) => {
+        await garden(t, { seed: 7, at: 'cafeDoor', money: 50, ...o });
+        await t.game('setState', { npcs: { tomas: { pts: 60 } } });
+        await t.game('act', 'interact');
+        t.equal((await t.state()).modal, 'shop', `the café opens (${o.label})`);
+        const txt = await t.page.textContent('#screen');
+        await t.game('act', 'closeAll');
+        return { comp: (txt.match(/Tomás waves from the grill:[^.]*\./) || [''])[0], cocoa: /Hot chocolate/.test(txt) };
+      };
+      let r = await note({ day: yd('sp', 10), time: 660, label: 'Spring 10, 11:00' });
+      t.equal(r, { comp: 'Tomás waves from the grill: today\'s first sandwich is on the house.', cocoa: false }, 'spring: the note offers the sandwich, and the menu has no hot chocolate');
+      r = await note({ day: yd('wi', 3), time: 1080, label: 'Holiday Lights, Winter 3, 18:00' });
+      t.equal(r, { comp: 'Tomás waves from the grill: today\'s first sandwich or hot chocolate is on the house.', cocoa: true }, 'Holiday Lights night: the note offers the sandwich or hot chocolate, and hot chocolate is on the menu');
+    },
+  },
+  {
+    name: 'W6-S3-10: rain and storm mornings water what the rain reaches, as forecast; the can does not count it again, and the night adds +8 once',
+    node: true,
+    async run(t) {
+      const { sim, garden: G, D } = await load();
+      const thirsty = (gm) => Object.entries(gm.S.objs).filter(([, o]) => o.t === 'plant' && D.PLANTS[o.k] && D.PLANTS[o.k].thirsty && !D.PLANTS[o.k].invasive);
+      // Seed 7: Summer 4 (day 31) -> Summer 5 storm -> Summer 6 rain -> Summer 7 clear.
+      const gm = sim.newGame({ seed: 7, day: 31 }), S = gm.S;
+      for (const [, o] of thirsty(gm)) o.hp = 30;
+      const tk = gm.tulipTiles[0]; S.beds[tk] = { p: 'annual', c: 0, dry: true };
+      const seen = sim.forecast(S, 3).map((f) => f.weather);
+      t.equal(seen, ['storm', 'rain', 'clear'], 'Summer 4\'s forecast: storm, rain, then clear');
+      for (const [i, wx] of [[0, 'storm'], [1, 'rain']]) {
+        sim.sleep(gm);
+        t.equal(S.weather, seen[i], `the morning's weather is the forecast's (${wx})`);
+        const th = thirsty(gm), out = th.filter(([, o]) => o.k !== 'bonsai'), bonsai = th.filter(([, o]) => o.k === 'bonsai');
+        t.expect(out.length > 20 && out.every(([k, o]) => S.watered[k] && o.hp >= 60), `${wx}: all ${out.length} thirsty outdoor plantings are rain-watered (hp >= 60)`);
+        t.expect(S.watered[tk] && !S.beds[tk].dry, `${wx}: the annual bed is rain-watered`);
+        t.expect(bonsai.length > 0 && bonsai.every(([k]) => !S.watered[k]), `${wx}: the sheltered bonsai still need the can`);
+        t.equal(S.orders.some((o) => o.type === 'water'), false, `${wx}: no watering order`);
+        const [x, y] = out[0][0].split(',').map(Number), before = [S.can, S.energy, out[0][1].hp];
+        const r = G.careAt(gm, x, y, 'can', () => { throw new Error('recorded a watering'); });
+        t.equal([r, [S.can, S.energy, out[0][1].hp]], [{ none: true }, before], `${wx}: the can on a rain-watered plant spends no water or energy and adds no health`);
+      }
+      const hp = Object.fromEntries(thirsty(gm).map(([k, o]) => [k, o.hp]));
+      sim.sleep(gm);
+      t.equal(S.weather, 'clear', 'Summer 7 is clear, as forecast');
+      t.equal(Object.keys(S.watered).length, 0, 'a clear morning waters nothing');
+      const off = thirsty(gm).filter(([k, o]) => o.k !== 'bonsai' && o.hp !== Math.min(100, hp[k] + 8));
+      t.equal(off.length, 0, 'the night after the rain adds +8 health once to each rain-watered planting');
     },
   },
 ];
