@@ -5,7 +5,7 @@
 // - main.js:render() dynamically updates BOTH #btn-a and #btn-b <small> sub-labels to exact live contextual verbs
 //   (e.g., A: Weed, A: Plant, A: Pick, A: Eat, B: Board, B: Bench, B: Lights, B: Café, B: Shop, B: Read, B: Talk, B: Eat)
 //   without leaking plant/object nouns onto A;
-// - Page size (in-play + worst modal-open) under PAGE_GUARD (706,560 chars) and shipped payload <= 3.8 MiB.
+// - Page size (in-play + worst modal-open) under PAGE_GUARD (737,280 chars) and shipped payload <= 3.8 MiB.
 import { garden, contrastReport, yd } from './helpers.mjs';
 import { PAGE_GUARD, GUARD_TEXT, PAYLOAD_CAP, pageChars, pageSize, shippedBytes } from './page-guard.mjs';
 

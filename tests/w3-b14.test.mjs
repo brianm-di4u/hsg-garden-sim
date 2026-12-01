@@ -2,7 +2,7 @@
 // Tab refused, a stolen sole key swaps instead of doubling up, Reset and toggles disarm a pending rebind) and
 // keyboard activation of the touch A/B buttons. W5-S5-04: measured AAA high-contrast tokens and a solid #ffd54f reticle,
 // #sr as the only polite live region plus an assertive #sr-alert, debounced hotbar/zone announcements and the N mute hotkey.
-// W5-S5-03: prompts name the primary key (Space / A) with the action verb, and the A button shows the live verb. Each test logs the page size against the 706,560-char guard (Decision 171).
+// W5-S5-03: prompts name the primary key (Space / A) with the action verb, and the A button shows the live verb. Each test logs the page size against the 737,280-char guard (Decision 186).
 import { garden, click, yd } from './helpers.mjs';
 import { pageSize } from './page-guard.mjs';
 

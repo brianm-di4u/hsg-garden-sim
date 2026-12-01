@@ -1,6 +1,6 @@
 // Wave 3 Batch W3-B13 regression tests (WF-5 ux_architecture): W5-P-N02 gifting from anywhere in the Pack with
 // operational supplies blocked, and W5-S1-03 Pause/Board sub-modals that return to their parent plus a 1-tap
-// Sound toggle in Pause, and a check that W5-S1-04's intro postcard (built in W2-S4-01) fits 320x568. Each test logs the page size against the 706,560-char guard (Decision 171).
+// Sound toggle in Pause, and a check that W5-S1-04's intro postcard (built in W2-S4-01) fits 320x568. Each test logs the page size against the 737,280-char guard (Decision 186).
 import { garden } from './helpers.mjs';
 import { pageSize } from './page-guard.mjs';
 

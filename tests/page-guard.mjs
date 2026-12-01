@@ -1,13 +1,13 @@
-// The one runtime page guard (Owner Decision 171, rulings 8 and 9) and shipped payload cap (Owner Decision 180,
-// ruling 14): document.documentElement.outerHTML must stay under 690 KB = 706,560 chars (in play and modal-open),
-// and the shipped portal payload (index.html + assets/ + vendor/) must stay <= 3.8 MiB = 3,984,588 bytes.
+// The one runtime page guard (Owner Decision 186, ruling 16, replacing Decision 171) and shipped payload cap (Owner
+// Decision 180, ruling 14): document.documentElement.outerHTML must stay under 720 KB = 737,280 chars (in play and
+// modal-open), and the shipped portal payload (index.html + assets/ + vendor/) must stay <= 3.8 MiB = 3,984,588 bytes.
 // Every size test imports these constants and helpers and keeps no copy.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const PAGE_GUARD = 690 * 1024;
+export const PAGE_GUARD = 720 * 1024;
 export const GUARD_TEXT = PAGE_GUARD.toLocaleString('en-US');
 export const PAYLOAD_CAP = 3984588; // 3.8 MiB (Owner Decision 180)
 

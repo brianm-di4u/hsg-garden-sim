@@ -371,7 +371,7 @@ export const tests = [
     },
   },
   {
-    name: 'W4-S1-04 (4): Page size guard (in play + modal-open states under 690 KB) and 3.8 MiB shipped payload cap',
+    name: `W4-S1-04 (4): Page size guard (in play + modal-open states under ${PAGE_GUARD / 1024} KB) and 3.8 MiB shipped payload cap`,
     viewports: ['desktop', 'mobile'],
     async run(t) {
       await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 });

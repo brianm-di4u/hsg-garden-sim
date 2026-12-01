@@ -4,7 +4,7 @@
 // buttons/tabs/slots (zero-duration under reduced), the selected hotbar slot lifts 2px, and the touch pad no longer dims to .5 while focused.
 // W5-S4-02: refreshModal() patches the open panel in place (same .panel, scrollTop, focused control); toasts enter from their
 // lane (150 ms), bump 110 ms on a repeat and fade 180 ms before removal, all instant under reduced motion.
-// W5-S4-03: the energy meter slides by transform over --mo-meter, low energy pulses once, a payout and a finished order bump once. Each test logs the page size against the 706,560-char guard (Decision 171).
+// W5-S4-03: the energy meter slides by transform over --mo-meter, low energy pulses once, a payout and a finished order bump once. Each test logs the page size against the 737,280-char guard (Decision 186).
 // Every wait is on state (a class, a computed style, a game hook), never on time.
 import { garden, click, useOn } from './helpers.mjs';
 import { PAGE_GUARD, GUARD_TEXT, pageChars, pageSize } from './page-guard.mjs';
@@ -280,7 +280,7 @@ export const tests = [
     },
   },
   {
-    name: `W3-B15 page size: in play, under the ${GUARD_TEXT}-char guard (Decision 171)`,
+    name: `W3-B15 page size: in play, under the ${GUARD_TEXT}-char guard (Decision 186)`,
     viewports: ['desktop'],
     async run(t) {
       await garden(t, { seed: 7, day: 0, at: 'gate', time: 620 }); // the same state as the w3-b05 page-size log
