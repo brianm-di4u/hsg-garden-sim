@@ -15,7 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const artReady = (t) => t.page.waitForFunction(() => { const s = window.__game.getState(); return s.artPending === 0 && s.artLoaded >= s.artTotal; }, null, { timeout: 20000 });
 
 // In-page: stands the keeper (facing right) where the most flipped trees and props are in view, puts 16 visitors round
-// him facing every way and two peafowl facing left and right, then renders one frame from an empty art cache while
+// him facing every way and two peafowl of one kind facing left and right, then renders one frame from an empty art cache while
 // recording every canvas the game creates and every negative ctx.scale() (a draw-time mirror). Then it looks for a
 // baked mirror: two created bitmaps of one size where one is the other flipped left to right but not the same image.
 const MIRROR_FN = () => {
@@ -34,7 +34,8 @@ const MIRROR_FN = () => {
   window.__game.act('teleport', best.x, best.y, 'right');
   const px = S.player.x, py = S.player.y, dirs = ['down', 'up', 'left', 'right'];
   S.visitors = Array.from({ length: 16 }, (_, i) => ({ id: i, x: px + ((i % 4) - 1.5) * 0.9, y: py + (Math.floor(i / 4) - 1.5) * 0.7, face: dirs[i % 4], moving: false, dog: false, emoteT: 0, emote: '' }));
-  S.peafowl.slice(0, 2).forEach((b, i) => { b.x = px + (i ? 2.2 : -2.2); b.y = py + 0.6; b.mode = 'walk'; b.face = i ? 'right' : 'left'; });
+  // Two birds of one kind (the same image) facing opposite ways: a baked flip would leave a mirrored twin.
+  S.peafowl.slice(0, 2).forEach((b, i) => { b.x = px + (i ? 2.2 : -2.2); b.y = py + 0.6; b.mode = 'walk'; b.sex = S.peafowl[0].sex; b.face = i ? 'right' : 'left'; });
   sc.snapCamera(gm);
   const made = [], ce = Document.prototype.createElement, P = CanvasRenderingContext2D.prototype, scale0 = P.scale;
   let neg = 0;
@@ -48,6 +49,7 @@ const MIRROR_FN = () => {
   for (const { o, x, y } of things) if (inView(x, y)) { if (o.t === 'tree') { shown.trees++; if (flipped(o, x, y)) shown.flippedTrees++; } else if (flipped(o, x, y)) shown.flippedProps++; }
   shown.rightVisitors = S.visitors.filter((p) => p.face === 'right' && inView(p.x, p.y)).length;
   shown.leftPeafowl = S.peafowl.filter((b) => b.face === 'left' && inView(b.x, b.y)).length;
+  shown.rightPeafowl = S.peafowl.filter((b) => b.face === 'right' && b.sex === S.peafowl[0].sex && inView(b.x, b.y)).length;
   // Baked mirrors among the bitmaps created for this frame (the terrain chunks are left out: same size, never mirrored).
   const info = made.filter((c) => c.width > 2 && c.height > 2 && c.width * c.height <= 300000).map((c) => {
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, col = new Float64Array(c.width);
@@ -114,6 +116,7 @@ export const tests = [
       t.expect(r.shown.flippedTrees >= 2 && r.shown.trees >= 4, `the frame shows flipped and unflipped painted trees (${r.shown.flippedTrees} of ${r.shown.trees} flipped)`);
       t.expect(r.shown.flippedProps >= 1, `the frame shows a flipped rock or bench (${r.shown.flippedProps})`);
       t.expect(r.shown.rightVisitors >= 2 && r.shown.leftPeafowl >= 1, `right-facing visitors (${r.shown.rightVisitors}) and a left-facing peafowl (${r.shown.leftPeafowl}) are in view`);
+      t.expect(r.shown.rightPeafowl >= 1, `a right-facing peafowl of the same kind is in view too (${r.shown.rightPeafowl})`);
       t.expect(r.neg >= r.shown.rightVisitors + r.shown.leftPeafowl + 1, `mirrors are drawn with a negative ctx.scale (${r.neg} calls)`);
       t.expect(r.compared >= 40, `the check saw the frame's bitmaps (${r.compared})`);
       t.equal(r.pairs, [], 'no cached bitmap is a left-right mirror of another (one bitmap per flipped and unflipped twin)');
