@@ -13,8 +13,8 @@ const SEAS = ['sp', 'su', 'fa', 'wi'];
 const fairyAt = (t) => t.page.evaluate(() => { const f = window.__gwApp.gm.world.fixed.find((o) => o.t === 'fairy'); return { x: f.x, y: f.y }; });
 // The keeper stands well below the village, the decorating effects (particles, item pops) are cleared and the camera
 // snaps, so nothing but the decor can change the crop.
-async function frame(t, fairy) {
-  await t.page.evaluate((f) => { window.__game.act('teleport', f.x, f.y + 4, 'up'); window.__gwScene.R.particles.length = 0; window.__gwScene.R.pops.length = 0; window.__gwScene.snapCamera(window.__gwApp.gm); }, fairy);
+async function frame(t, fairy, dy = 4) {
+  await t.page.evaluate(([f, dy]) => { window.__game.act('teleport', f.x, f.y + dy, 'up'); window.__gwScene.R.particles.length = 0; window.__gwScene.R.pops.length = 0; window.__gwScene.snapCamera(window.__gwApp.gm); }, [fairy, dy]);
   await t.waitForStable();
 }
 const setFairy = (t, v) => t.page.evaluate((v) => { window.__gwApp.gm.S.fairy = v; }, v);
@@ -87,11 +87,13 @@ export const tests = [
       await grab(t, 'after');
       t.equal((await diff(t, 'su', 'after')).n, 0, 'after decorating, the village wears the summer decor');
       t.expect((await diff(t, 'stale', 'after')).n >= need, 'and no longer the spring decor');
-      // Each season's decor in its own season, for the owner's look.
+      // Each season's decor in its own season, for the owner's look: the keeper two tiles below, so on a phone the
+      // village sits under the HUD and the toasts rather than behind them.
+      await t.page.evaluate(() => { for (const el of document.querySelectorAll('.toast')) el.remove(); });
       for (const sea of SEAS) {
         await garden(t, { seed: 7, day: yd(sea, 10), time: 720, weather: 'clear' });
         await setFairy(t, sea + '1');
-        await frame(t, fairy);
+        await frame(t, fairy, 2);
         await t.game('step', 0);
         await t.shot(`w4-b20-fairy-${sea}`);
       }
