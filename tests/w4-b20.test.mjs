@@ -6,8 +6,13 @@
 // season's decor shows until the keeper brings this season's. At night the lit decor (spring, summer, winter) gets one
 // glow in the night pass, like the Holiday Lights pieces. The Explorer stamps half (S.zv, 'Explorer stamps n/14' on the
 // Journal Map) was built by W4-B11 and is covered by tests/w4-b11.
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { garden, yd, standBy } from './helpers.mjs';
 import { pageSize } from './page-guard.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const loadSim = () => import(pathToFileURL(path.join(ROOT, 'src', 'js', 'sim', 'sim.js')).href);
 
 const SEAS = ['sp', 'su', 'fa', 'wi'];
 const fairyAt = (t) => t.page.evaluate(() => { const f = window.__gwApp.gm.world.fixed.find((o) => o.t === 'fairy'); return { x: f.x, y: f.y }; });
@@ -122,6 +127,32 @@ export const tests = [
           t.expect(d.lum > 0 && d.n >= 60, `${v} at night: the village is brighter (${JSON.stringify(d)})`);
           await t.shot(`w4-b20-fairy-night-${v}`);
         } else t.equal(b.glows - a.glows, 0, `${v} (unlit pumpkins) at night: no glow added (${a.glows} -> ${b.glows})`);
+      }
+    },
+  },
+  {
+    name: 'W2-S5-04 (Decision 193): each season\'s Fairy Village decorate message names the pieces shown',
+    node: true,
+    async run(t) {
+      const sim = await loadSim();
+      const want = {
+        sp: [/light pole/i, /blossom/i],
+        su: [/cedar kiosk/i, /lanterns/i],
+        fa: [/pumpkins/i, /mums/i],
+        wi: [/arch of lights/i],
+      };
+      for (const sea of SEAS) {
+        const gm = sim.newGame({ seed: 7, day: yd(sea, 10) });
+        const fairy = gm.world.fixed.find((o) => o.t === 'fairy');
+        t.expect(!!fairy, `${sea}: Fairy Village fixture exists`);
+        gm.S.fairy = null;
+        sim.addItem(gm.S, 'decor', 1);
+        gm.events.length = 0;
+        sim.interactAt(gm, fairy.x, fairy.y);
+        const msg = (gm.events.find((e) => e.type === 'toast' && e.kind === 'good') || {}).text || '';
+        t.equal(gm.S.fairy, `${sea}1`, `${sea}: decorating sets S.fairy to ${sea}1`);
+        for (const re of want[sea]) t.expect(re.test(msg), `${sea}: message matches ${re} ("${msg}")`);
+        t.expect(!/tulips|scarecrow|moss wreaths/i.test(msg), `${sea}: message drops mismatched pieces ("${msg}")`);
       }
     },
   },
