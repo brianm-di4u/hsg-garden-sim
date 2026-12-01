@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { garden, contrastReport } from './helpers.mjs';
+import { garden, contrastReport, yd } from './helpers.mjs';
 import { PAGE_GUARD, GUARD_TEXT, PAYLOAD_CAP, pageSize, pageChars, shippedBytes } from './page-guard.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -136,6 +136,89 @@ export const tests = [
       await t.game('act', 'closeAll');
       await t.page.click('#h-quest');
       t.equal((await vis()).exp, 'false', 'tapping #h-quest again still collapses it');
+    },
+  },
+  {
+    name: 'Decision 175: Journal -> Year shows readiness progress bars and Title screen has a 1-tap Sound button',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      // 1) Title-screen 1-tap Sound corner button (outside .title-menu so 5 menu buttons stay intact).
+      await t.game('scene', 'title');
+      await t.waitForStable();
+      const checkTitle = async (tag) => {
+        const info = await t.page.evaluate(() => {
+          const b = document.querySelector('#screen .title-snd');
+          const menuBtns = document.querySelectorAll('.title-menu button').length;
+          const r = b ? b.getBoundingClientRect() : null;
+          const hit = (sel) => {
+            const el = document.querySelector(sel);
+            if (!el || !r) return false;
+            const o = el.getBoundingClientRect();
+            return !(r.right <= o.left + 1 || r.left >= o.right - 1 || r.bottom <= o.top + 1 || r.top >= o.bottom - 1);
+          };
+          return {
+            exists: !!b,
+            text: b?.textContent.trim() || '',
+            h: r ? Math.round(r.height) : 0,
+            inView: r ? r.top >= 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 : false,
+            overlapBrand: hit('.title-wrap .brand'),
+            overlapMenu: hit('.title-menu'),
+            menuBtns,
+          };
+        });
+        t.equal([info.exists, info.inView, info.overlapBrand, info.overlapMenu, info.menuBtns], [true, true, false, false, 5], `${tag}: Title Sound button fits without overlapping brand/menu and keeps 5 menu buttons (${JSON.stringify(info)})`);
+        t.expect(info.h >= 44, `${tag}: Title Sound button height ${info.h}px >= 44px`);
+        return info;
+      };
+      const t0 = await checkTitle(t.viewport);
+      t.equal(t0.text, 'Sound: On', 'Title Sound button starts Sound: On');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Title with Sound button passes WCAG contrast');
+      await t.checkLayout();
+      if (t.viewport === 'mobile') {
+        await t.page.setViewportSize({ width: 320, height: 568 });
+        await t.waitFrames(2);
+        await checkTitle('320x568');
+        await t.shot('w4-b24-title-sound-320');
+        await t.page.setViewportSize({ width: 844, height: 390 });
+        await t.waitFrames(2);
+        await checkTitle('844x390');
+        await t.shot('w4-b24-title-sound-844');
+        await t.page.setViewportSize({ width: 390, height: 844 });
+        await t.waitFrames(2);
+      } else {
+        await t.shot('w4-b24-title-sound-desktop');
+      }
+      await t.page.click('#screen .title-snd');
+      t.equal([(await t.state()).settings.mute, await t.page.textContent('#screen .title-snd')], [true, 'Sound: Muted'], '1 tap on Title Sound mutes immediately');
+      await t.page.click('#screen .title-snd');
+      t.equal([(await t.state()).settings.mute, await t.page.textContent('#screen .title-snd')], [false, 'Sound: On'], 'second tap unmutes immediately');
+
+      // 2) Journal -> Year shows the live readiness campaign strip + filled .rb bars on the 4 goals.
+      await garden(t, { seed: 7, day: yd('fa', 10), at: 'board', time: 600 });
+      await t.page.evaluate(() => {
+        const gm = window.__gwApp.gm, S = gm.S;
+        gm.world.markers.filter((k) => k.show === 'hl').slice(0, 20).forEach((k) => { S.disp[k.id] = { st: 'ok' }; });
+        S.ys.ratingSum = 45; S.ys.ratingDays = 15; // 3.0 avg -> 100% of Year 1 target 3.0
+      });
+      await t.game('scene', 'journal');
+      await t.page.click('[data-act="jtab"][data-arg="year"]');
+      const yr = await t.page.evaluate(() => {
+        const b = document.querySelector('#jpanel-year .readiness-banner');
+        const rows = [...document.querySelectorAll('#jpanel-year .list .li')].map((li) => ({
+          rb: li.classList.contains('rb'),
+          p: li.style.getPropertyValue('--p'),
+        }));
+        return { bannerRb: !!b?.classList.contains('rb'), bannerP: b?.style.getPropertyValue('--p') || '', rows };
+      });
+      t.equal([yr.bannerRb, yr.bannerP], [true, '45%'], 'Journal -> Year shows the Holiday Lights readiness bar at 45%');
+      t.equal(yr.rows.length, 4, 'Journal -> Year lists 4 goals');
+      t.expect(yr.rows.every((r) => r.rb && /^\d+%$/.test(r.p)), `all 4 Year goals carry .rb progress bars (${JSON.stringify(yr.rows)})`);
+      t.equal(yr.rows[1].p, '45%', 'Holiday Lights goal row bar matches live 45%');
+      t.equal(yr.rows[3].p, '100%', 'Garden Rating goal row bar reflects live 3.0/3.0 = 100%');
+      t.equal((await contrastReport(t.page)).fails.length, 0, 'Journal -> Year readiness bars pass WCAG contrast');
+      await t.checkLayout();
+      if (t.viewport === 'desktop') await t.shot('w4-b24-journal-year-bars');
+      await t.game('act', 'closeAll');
     },
   },
 ];
